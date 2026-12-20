@@ -1,0 +1,16 @@
+node_modules/
+dist/
+*.local
+.vite/
+coverage/
+
+# Machine-specific dev-server launch config (contains a local Node path)
+.claude/launch.json
+.claude/settings.local.json
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

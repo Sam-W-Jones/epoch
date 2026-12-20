@@ -1,0 +1,35 @@
+/* Epoch UI theme: lapis panels, gold line-work, warm parchment text. */
+:root {
+  --lapis-900: #0e1424;
+  --lapis-800: #151d33;
+  --lapis-700: #1d2947;
+  --lapis-500: #2f4a86;
+  --gold: #d4a53c;
+  --gold-dim: #8f7030;
+  --clay: #c8a57a;
+  --ochre: #a8472f;
+  --ink: #f0e6d2;
+  --ink-soft: #c9bda4;
+  --ink-faint: #8d846f;
+
+  /* System faces for now; bundled open-licence fonts arrive with the real UI. */
+  --font-display: 'Palatino Linotype', 'Book Antiqua', Palatino, 'Iowan Old Style', Georgia, serif;
+  --font-text: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--lapis-900);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}

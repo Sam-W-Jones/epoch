@@ -1,0 +1,66 @@
+import type { ReactNode } from 'react';
+import type { ResourceId } from '../../data/resources';
+
+const svg = (children: ReactNode): ReactNode => (
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+    {children}
+  </svg>
+);
+
+/** Small glyphs for the four goods, for people and for building crews. */
+export const ICON: Record<ResourceId | 'people' | 'crew' | 'time', ReactNode> = {
+  // An ear of barley.
+  food: svg(
+    <g fill="currentColor">
+      <rect x="7.4" y="6" width="1.2" height="9" rx="0.6" />
+      <ellipse cx="8" cy="3" rx="1.5" ry="2.4" />
+      <ellipse cx="5.2" cy="5.6" rx="1.3" ry="2.2" transform="rotate(-28 5.2 5.6)" />
+      <ellipse cx="10.8" cy="5.6" rx="1.3" ry="2.2" transform="rotate(28 10.8 5.6)" />
+      <ellipse cx="5.2" cy="9.2" rx="1.2" ry="2" transform="rotate(-28 5.2 9.2)" />
+      <ellipse cx="10.8" cy="9.2" rx="1.2" ry="2" transform="rotate(28 10.8 9.2)" />
+    </g>,
+  ),
+  // Two stacked logs, seen end on.
+  timber: svg(
+    <g>
+      <rect x="1" y="8.6" width="11" height="5.4" rx="2.7" fill="currentColor" />
+      <rect x="4" y="2.6" width="11" height="5.4" rx="2.7" fill="currentColor" opacity="0.8" />
+      <circle cx="12.3" cy="5.3" r="1.5" fill="none" stroke="#0e1424" strokeWidth="0.9" opacity="0.6" />
+      <circle cx="3.7" cy="11.3" r="1.5" fill="none" stroke="#0e1424" strokeWidth="0.9" opacity="0.6" />
+    </g>,
+  ),
+  // Three bricks.
+  brick: svg(
+    <g fill="currentColor">
+      <rect x="1" y="9.4" width="6.5" height="4.2" rx="0.6" />
+      <rect x="8.5" y="9.4" width="6.5" height="4.2" rx="0.6" />
+      <rect x="4.7" y="4.2" width="6.5" height="4.2" rx="0.6" opacity="0.85" />
+    </g>,
+  ),
+  // An altar flame.
+  favour: svg(
+    <g fill="currentColor">
+      <path d="M8 1.2c.5 2.2 3.4 3.6 3.4 6.6A3.4 3.4 0 0 1 8 11.2a3.4 3.4 0 0 1-3.4-3.4c0-1.5.8-2.5 1.6-3.3.2 1 .7 1.6 1.3 1.8C7.2 4.600 7.300 2.700 8 1.200Z" />
+      <rect x="3.5" y="12.2" width="9" height="2.4" rx="0.6" opacity="0.8" />
+    </g>,
+  ),
+  people: svg(
+    <g fill="currentColor">
+      <circle cx="8" cy="4.4" r="2.7" />
+      <path d="M2.600 14.400c0-3.200 2.400-5.400 5.400-5.400s5.400 2.200 5.400 5.400Z" />
+    </g>,
+  ),
+  // A mallet.
+  crew: svg(
+    <g fill="currentColor">
+      <rect x="2.2" y="2.2" width="8.4" height="4.6" rx="1" transform="rotate(-20 6.4 4.5)" />
+      <rect x="7.2" y="5.6" width="1.9" height="9.4" rx="0.9" transform="rotate(-20 8.1 10.3)" />
+    </g>,
+  ),
+  time: svg(
+    <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+      <circle cx="8" cy="8" r="5.8" />
+      <path d="M8 4.600V8l2.400 1.600" />
+    </g>,
+  ),
+};
