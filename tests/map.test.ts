@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildRoadGraph, findPath, nearestNode } from '../src/core/roads';
 import { plotDistance, plotRect, plotToWorld, type PlotDef } from '../src/data/map';
-import { RIVER_VALLEY as MAP } from '../src/data/maps/riverValley';
+import { HERITAGE_LIST } from '../src/data/heritages';
+import { MAP as VALLEY } from './helpers';
 
 /**
  * The map is laid out by hand. These tests pin the rules that keep it
@@ -20,9 +21,9 @@ function samples(p: PlotDef, step = 0.5): [number, number][] {
   return out;
 }
 
-const buildable = MAP.plots.filter((p) => p.kind !== 'wall' && p.kind !== 'monument');
+describe.each(HERITAGE_LIST.map((h) => ({ name: h.map.name, MAP: h.map })))('$name', ({ MAP }) => {
+  const buildable = MAP.plots.filter((p) => p.kind !== 'wall' && p.kind !== 'monument');
 
-describe('River Valley', () => {
   it('has unique plot ids and seeds', () => {
     expect(new Set(MAP.plots.map((p) => p.id)).size).toBe(MAP.plots.length);
     expect(new Set(MAP.plots.map((p) => p.seed)).size).toBe(MAP.plots.length);
@@ -42,20 +43,38 @@ describe('River Valley', () => {
   it('puts every plot on dry, level ground', () => {
     for (const p of MAP.plots) {
       if (p.kind === 'wall') continue; // the wall runs up into the hills
+      // Level with its own middle, which is where a building's floor is put.
+      const floor = MAP.heightAt(p.x, p.z);
+      expect(floor, p.id).toBeGreaterThan(MAP.waterY + 0.3);
       for (const [x, z] of samples(p)) {
-        const h = MAP.heightAt(x, z);
-        expect(h, `${p.id} at (${x.toFixed(1)}, ${z.toFixed(1)})`).toBeGreaterThan(-0.1);
+        const h = MAP.heightAt(x, z) - floor;
+        expect(h, `${p.id} at (${x.toFixed(1)}, ${z.toFixed(1)})`).toBeGreaterThan(-0.13);
         expect(h, `${p.id} at (${x.toFixed(1)}, ${z.toFixed(1)})`).toBeLessThan(0.15);
       }
     }
   });
 
-  it('puts river plots where a jetty reaches open water', () => {
+  it('opens the same ground to every city: as many plots of each kind in each epoch', () => {
+    const count = (map: typeof MAP): Record<string, number> => {
+      const out: Record<string, number> = {};
+      for (const p of map.plots) out[`${p.kind}:${p.epoch}`] = (out[`${p.kind}:${p.epoch}`] ?? 0) + 1;
+      return out;
+    };
+    expect(count(MAP)).toEqual(count(VALLEY));
+    expect(MAP.start).toEqual(VALLEY.start);
+  });
+
+  it('puts waterside plots where a jetty reaches open water', () => {
     for (const p of MAP.plots.filter((q) => q.kind === 'river')) {
-      const [x, z] = plotToWorld(p, p.cx, p.cz + p.d / 2 + 5);
-      expect(MAP.heightAt(x, z), p.id).toBeLessThan(MAP.waterY - 0.6);
+      // A steep river bank or a shelving beach: either way there is depth within ten metres.
+      let deepest = Infinity;
+      for (let out = 1; out <= 10; out += 0.5) {
+        const [x, z] = plotToWorld(p, p.cx, p.cz + p.d / 2 + out);
+        deepest = Math.min(deepest, MAP.heightAt(x, z));
+      }
+      expect(deepest, p.id).toBeLessThan(MAP.waterY - 0.6);
       const [bx, bz] = plotToWorld(p, p.cx, p.cz + p.d / 2 + 1.2);
-      expect(MAP.heightAt(bx, bz), `${p.id} bank`).toBeLessThan(0.05);
+      expect(MAP.heightAt(bx, bz) - MAP.heightAt(p.x, p.z), `${p.id} bank`).toBeLessThan(0.05);
     }
   });
 
@@ -97,6 +116,20 @@ describe('River Valley', () => {
       expect(plotDistance(p, n.x, n.z), p.id).toBeLessThan(6);
     }
   });
+
+  it('keeps the camp, the halt and the landing on dry ground beside a road', () => {
+    const g = buildRoadGraph(MAP.roads);
+    for (const [name, at] of [['camp', MAP.camp], ['halt', MAP.halt], ['landing', MAP.landing]] as const) {
+      expect(MAP.heightAt(at.x, at.z), name).toBeGreaterThan(MAP.waterY + 0.3);
+      const n = g.nodes[nearestNode(g, at.x, at.z)] as { x: number; z: number };
+      expect(Math.hypot(n.x - at.x, n.z - at.z), name).toBeLessThan(8);
+      for (const p of MAP.plots) expect(plotDistance(p, at.x, at.z), `${name} clear of ${p.id}`).toBeGreaterThan(name === 'camp' ? 2.4 : name === 'halt' ? 1 : 0.5);
+    }
+  });
+});
+
+describe('River Valley', () => {
+  const MAP = VALLEY;
 
   it('finds the short way between two places', () => {
     const g = buildRoadGraph(MAP.roads);

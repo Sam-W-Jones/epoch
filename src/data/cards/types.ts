@@ -58,7 +58,8 @@ export const EMBLEMS = [
   'merchant', 'caravan', 'pilgrim', 'stranger', 'sage', 'builder',
   'fire', 'sickness', 'fish', 'grain', 'ore', 'omen', 'quarrel', 'feast', 'boat', 'beast',
   'spear', 'tree', 'jar',
-  'garden', 'tower', 'weir',
+  'olive', 'quake', 'column', 'bull', 'wave',
+  'garden', 'tower', 'weir', 'labyrinth', 'beacon', 'tholos',
 ] as const;
 export type Emblem = (typeof EMBLEMS)[number];
 

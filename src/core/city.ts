@@ -1,10 +1,10 @@
-import { BUILDINGS, levelDef, maxLevel, type BuildingId, type LegendId, type LevelDef } from '../data/buildings';
-import { CARDS } from '../data/cards';
+import type { BuildingId, LegendId, LevelDef } from '../data/buildings';
 import type { CardDef, Grade, Outcome } from '../data/cards/types';
 import { EPOCHS, LAST_PLAYABLE_EPOCH, epochDef, type EpochDef } from '../data/epochs';
+import type { Heritage, HeritageId } from '../data/heritage';
 import type { MapDef, PlotDef } from '../data/map';
-import { BASE_STORAGE, RESOURCES, RESOURCE_INFO, emptyBundle, type Bundle, type ResourceId } from '../data/resources';
-import { MASTERY, TECHS, TECH_LIST, TREES, gateOf, masteryKey, techCost, techsIn, type MasteryKey, type TechId, type TreeId } from '../data/techs';
+import { BASE_STORAGE, RESOURCES, emptyBundle, type Bundle, type ResourceId } from '../data/resources';
+import { TREES, masteryKey, techCost, type MasteryKey, type TechId, type TreeId } from '../data/techs';
 import { DAY_SECONDS, dayAt } from './clock';
 import { CHRONICLE_MAX, FIRST_HAND_AT, LOOM_DAYS, OWED_MAX, deal, effectMods, judge, newFortune, outcomeAt, priceOf, realise, strikeRoll, type FortuneState, type Realised } from './fortune';
 import { addMods, totalMods, type Totals } from './tech';
@@ -83,6 +83,8 @@ export interface PlotState {
 }
 
 export interface CityState {
+  /** Whose city this is. It decides everything the city can build, learn and be dealt. */
+  heritage: HeritageId;
   map: string;
   seed: number;
   /** Game seconds since the founding. */
@@ -181,6 +183,7 @@ export function shortfall(have: Record<ResourceId, number>, cost: Bundle): Resou
 }
 
 export class City {
+  readonly heritage: Heritage;
   readonly map: MapDef;
   state: CityState;
   private readonly plotDefs = new Map<string, PlotDef>();
@@ -188,18 +191,22 @@ export class City {
   private cached: Economy | null = null;
   private totals: Totals | null = null;
 
-  constructor(map: MapDef, state?: CityState) {
-    this.map = map;
+  constructor(heritage: Heritage, state?: CityState) {
+    this.heritage = heritage;
+    const map = (this.map = heritage.map);
     for (const p of map.plots) this.plotDefs.set(p.id, p);
-    this.state = state ?? City.found(map);
+    if (state && state.heritage !== heritage.id) throw new Error(`A city of ${state.heritage} cannot be run as one of ${heritage.id}`);
+    this.state = state ?? City.found(heritage);
   }
 
-  /** A newly founded city on a map. */
-  static found(map: MapDef, seed = 1): CityState {
+  /** A newly founded city of a heritage, on its home ground. */
+  static found(heritage: Heritage, seed = 1): CityState {
+    const map = heritage.map;
     const plots: Record<string, PlotState> = {};
     for (const p of map.plots) plots[p.id] = { building: null, level: 0, job: null };
     for (const b of map.start.buildings) plots[b.plot] = { building: b.building, level: b.level, job: null };
     return {
+      heritage: heritage.id,
       map: map.id,
       seed,
       time: 0,
@@ -267,11 +274,11 @@ export class City {
    */
   get mods(): Totals {
     if (!this.totals) {
-      const totals = totalMods(this.state.techs, this.state.mastery);
+      const totals = totalMods(this.heritage, this.state.techs, this.state.mastery);
       for (const p of Object.values(this.state.plots)) {
-        if (p.building && p.level > 0) addMods(totals, levelDef(p.building, p.level)?.mods);
+        if (p.building && p.level > 0) addMods(totals, this.heritage.level(p.building, p.level)?.mods);
       }
-      for (const e of this.state.fortune.effects) addMods(totals, effectMods(CARDS[e.card], e));
+      for (const e of this.state.fortune.effects) addMods(totals, effectMods(this.heritage.cards[e.card], e));
       this.totals = totals;
     }
     return this.totals;
@@ -292,14 +299,14 @@ export class City {
     this.map.plots.forEach((p, index) => {
       const ps = s.plots[p.id];
       if (!ps || !ps.building || ps.level < 1) return;
-      const def = levelDef(ps.building, ps.level);
+      const def = this.heritage.level(ps.building, ps.level);
       if (!def) return;
       if (def.housing) housing += def.housing + mods.perHouse;
       if (def.storage) for (const r of ['food', 'timber', 'brick'] as const) caps[r] += def.storage;
       caps.favour += def.favourCap ?? 0;
       growth += def.growth ?? 0;
       barter = Math.max(barter, def.barter ?? 0);
-      working.push({ id: p.id, building: ps.building, def, order: BUILDINGS[ps.building].staffOrder, index });
+      working.push({ id: p.id, building: ps.building, def, order: this.heritage.buildings[ps.building].staffOrder, index });
     });
     working.sort((a, b) => a.order - b.order || a.index - b.index);
 
@@ -334,7 +341,7 @@ export class City {
 
   /** What a level of a building costs this city, after whatever it has learned. */
   cost(building: BuildingId, level: number): Bundle {
-    const def = levelDef(building, level);
+    const def = this.heritage.level(building, level);
     if (!def) return {};
     const k = Math.min(MAX_COST, Math.max(MIN_COST, 1 + this.mods.cost + this.mods.costOf[building]));
     const out: Bundle = {};
@@ -351,7 +358,8 @@ export class City {
     if (!def || !ps) return no('There is no such plot.');
     if (!this.unlocked(plotId)) return no(`This ground opens in the ${epochDef(def.epoch).name} epoch.`);
     if (ps.building) return no('Something already stands here.');
-    const b = BUILDINGS[building];
+    const b = this.heritage.buildings[building];
+    if (!b) return no('These people build no such thing.');
     if (b.kind !== def.kind) return no(`A ${b.name.toLowerCase()} cannot be built on this ground.`);
     if (b.unique && this.count(building) > 0) return no(b.legend ? `${b.name} already stands.` : `The city already has a ${b.name.toLowerCase()}.`);
     if (b.legend && !this.state.fortune.legends.includes(building as LegendId)) return no('Only fortune can offer this.');
@@ -363,16 +371,16 @@ export class City {
     const ps = this.state.plots[plotId];
     if (!ps || !ps.building) return no('Nothing stands here.');
     if (ps.job) return no('Builders are already at work here.');
-    if (ps.level >= maxLevel(ps.building)) return no('This is as far as it goes for now.');
+    if (ps.level >= this.heritage.maxLevel(ps.building)) return no('This is as far as it goes for now.');
     return this.canRaise(ps.building, ps.level + 1);
   }
 
   private canRaise(building: BuildingId, level: number): Result {
-    const def = levelDef(building, level);
+    const def = this.heritage.level(building, level);
     if (!def) return no('This is as far as it goes for now.');
     if (def.epoch > this.state.epoch) return no(`Needs the ${epochDef(def.epoch).name} epoch.`);
-    const gate = gateOf(building, level);
-    if (gate && !this.knows(gate)) return no(`Needs the discovery of ${TECHS[gate].name}.`, gate);
+    const gate = this.heritage.gateOf(building, level);
+    if (gate && !this.knows(gate)) return no(`Needs the discovery of ${this.heritage.techs[gate].name}.`, gate);
     return this.canPay(this.cost(building, level));
   }
 
@@ -380,10 +388,10 @@ export class City {
   private canPay(cost: Bundle): Result {
     const caps = this.economy.caps;
     for (const r of RESOURCES) {
-      if ((cost[r] ?? 0) > caps[r]) return no(`Needs room to store ${cost[r]} ${RESOURCE_INFO[r].name.toLowerCase()}. Build or enlarge a ${r === 'favour' ? 'shrine' : 'storehouse'}.`);
+      if ((cost[r] ?? 0) > caps[r]) return no(`Needs room to store ${cost[r]} ${this.heritage.resources[r].name.toLowerCase()}. Build or enlarge a ${r === 'favour' ? 'shrine' : 'storehouse'}.`);
     }
     const short = shortfall(this.state.resources, cost);
-    if (short) return no(`Not enough ${RESOURCE_INFO[short].name.toLowerCase()}.`);
+    if (short) return no(`Not enough ${this.heritage.resources[short].name.toLowerCase()}.`);
     return OK;
   }
 
@@ -391,7 +399,7 @@ export class City {
     const ps = this.state.plots[plotId];
     if (!ps || !ps.building) return no('Nothing stands here.');
     if (ps.job) return no('Builders are at work here.');
-    if (BUILDINGS[ps.building].unique && ps.building !== 'market') return no('This cannot be pulled down.');
+    if (this.heritage.buildings[ps.building].unique && ps.building !== 'market') return no('This cannot be pulled down.');
     return OK;
   }
 
@@ -408,7 +416,7 @@ export class City {
     const out: { label: string; met: boolean }[] = [];
     out.push({ label: `${g.population} people`, met: Math.floor(this.state.population) >= g.population });
     if (g.keystone) {
-      const b = BUILDINGS[g.keystone.building as BuildingId];
+      const b = this.heritage.buildings[g.keystone.building as BuildingId];
       const lvl = b.levels[g.keystone.level - 1];
       out.push({ label: `${b.name}: ${lvl ? lvl.name.toLowerCase() : `level ${g.keystone.level}`}`, met: this.highest(b.id) >= g.keystone.level });
     }
@@ -419,7 +427,7 @@ export class City {
     }
     for (const r of RESOURCES) {
       const need = g.cost[r] ?? 0;
-      if (need > 0) out.push({ label: `${need} ${RESOURCE_INFO[r].name.toLowerCase()}`, met: this.state.resources[r] >= need });
+      if (need > 0) out.push({ label: `${need} ${this.heritage.resources[r].name.toLowerCase()}`, met: this.state.resources[r] >= need });
     }
     return out;
   }
@@ -439,8 +447,8 @@ export class City {
     if (give === get) return no('Choose two different goods.');
     if (give === 'favour' || get === 'favour') return no('The favour of the gods is not for sale.');
     if (!(amount > 0)) return no('Nothing to trade.');
-    if (this.state.resources[give] < amount) return no(`Not enough ${RESOURCE_INFO[give].name.toLowerCase()}.`);
-    if (this.economy.caps[get] - this.state.resources[get] < 1) return no(`No room to store more ${RESOURCE_INFO[get].name.toLowerCase()}.`);
+    if (this.state.resources[give] < amount) return no(`Not enough ${this.heritage.resources[give].name.toLowerCase()}.`);
+    if (this.economy.caps[get] - this.state.resources[get] < 1) return no(`No room to store more ${this.heritage.resources[get].name.toLowerCase()}.`);
     return OK;
   }
 
@@ -462,7 +470,7 @@ export class City {
   }
 
   private queue(plotId: string, building: BuildingId, level: number): void {
-    const def = levelDef(building, level) as LevelDef;
+    const def = this.heritage.level(building, level) as LevelDef;
     this.pay(this.cost(building, level));
     const ps = this.state.plots[plotId] as PlotState;
     ps.building = building;
@@ -527,7 +535,7 @@ export class City {
   discoveries(): { count: number; trees: number } {
     const trees = new Set<TreeId>();
     let count = 0;
-    for (const t of TECH_LIST) {
+    for (const t of this.heritage.techList) {
       if (!this.knows(t.id)) continue;
       count++;
       trees.add(t.tree);
@@ -537,13 +545,15 @@ export class City {
 
   /** What stands in the way of taking up a discovery (or lining it up), or OK. */
   canResearch(id: TechId): Result {
-    const def = TECHS[id], s = this.state;
+    const def = this.heritage.techs[id], s = this.state;
+    // A discovery of some other people, or of none: this city has never heard of it.
+    if (!def) return no('Not something these people could discover.');
     if (def.tier > s.epoch) return no(`Belongs to the ${epochDef(def.tier).name} epoch.`);
     const rank = this.techRank(id);
     if (rank >= def.ranks) return no('Already known.');
     if (this.planned(id)) return no('Already being worked on.');
     for (const need of def.needs) {
-      if (!this.knows(need) && !this.planned(need)) return no(`Needs ${TECHS[need].name} first.`, need);
+      if (!this.knows(need) && !this.planned(need)) return no(`Needs ${this.heritage.techs[need].name} first.`, need);
     }
     if (s.research || s.queue.length > 0) {
       return s.queue.length >= QUEUE_MAX ? no(`Only ${QUEUE_MAX} discoveries can be lined up at once.`) : OK;
@@ -564,7 +574,7 @@ export class City {
   cancelResearch(id: TechId): Result {
     const s = this.state;
     if (s.research?.tech === id) {
-      const { cost } = techCost(TECHS[id], this.techRank(id) + 1);
+      const { cost } = techCost(this.heritage.techs[id], this.techRank(id) + 1);
       const caps = this.economy.caps;
       for (const r of RESOURCES) s.resources[r] = Math.min(caps[r], s.resources[r] + (cost[r] ?? 0));
       s.insight = Math.min(this.economy.insightCap, s.insight + s.research.done);
@@ -578,7 +588,7 @@ export class City {
     for (let again = true; again; ) {
       again = false;
       for (const q of s.queue) {
-        if (TECHS[q].needs.every((n) => this.knows(n) || this.planned(n))) continue;
+        if (this.heritage.techs[q].needs.every((n) => this.knows(n) || this.planned(n))) continue;
         s.queue = s.queue.filter((x) => x !== q);
         again = true;
         break;
@@ -592,12 +602,12 @@ export class City {
   get researchWaiting(): ResourceId | null {
     const s = this.state, head = s.queue[0];
     if (s.research || !head) return null;
-    return shortfall(s.resources, techCost(TECHS[head], this.techRank(head) + 1).cost);
+    return shortfall(s.resources, techCost(this.heritage.techs[head], this.techRank(head) + 1).cost);
   }
 
   /** Has the city learned everything in a tree's tier? */
   mastered(tree: TreeId, tier: number): boolean {
-    const all = techsIn(tree, tier);
+    const all = this.heritage.techsIn(tree, tier);
     return all.length > 0 && all.every((t) => this.knows(t.id));
   }
 
@@ -617,7 +627,7 @@ export class City {
 
   chooseMastery(tree: TreeId, tier: number, pick: 0 | 1): Result {
     const key = masteryKey(tree, tier);
-    if (!(key in MASTERY)) return no('There is nothing to master there.');
+    if (!(key in this.heritage.mastery)) return no('There is nothing to master there.');
     if (!this.mastered(tree, tier)) return no('Learn every discovery of the tier first.');
     if (this.state.mastery[key] !== undefined) return no('That choice has been made.');
     this.state.mastery[key] = pick;
@@ -629,7 +639,7 @@ export class City {
 
   private beginResearch(id: TechId): void {
     const s = this.state;
-    const { knowledge, cost } = techCost(TECHS[id], this.techRank(id) + 1);
+    const { knowledge, cost } = techCost(this.heritage.techs[id], this.techRank(id) + 1);
     this.pay(cost);
     const head = Math.min(knowledge, s.insight);
     s.insight -= head;
@@ -640,7 +650,7 @@ export class City {
   private startQueued(): void {
     const s = this.state;
     while (!s.research && s.queue.length > 0) {
-      const id = s.queue[0] as TechId, def = TECHS[id];
+      const id = s.queue[0] as TechId, def = this.heritage.techs[id];
       const stale = this.techRank(id) >= def.ranks || def.tier > s.epoch || def.needs.some((n) => !this.knows(n));
       if (stale) {
         s.queue.shift();
@@ -663,7 +673,7 @@ export class City {
     }
     r.done += amount;
     const rank = this.techRank(r.tech) + 1;
-    const need = techCost(TECHS[r.tech], rank).knowledge;
+    const need = techCost(this.heritage.techs[r.tech], rank).knowledge;
     if (r.done < need - 1e-9) return;
     const over = Math.max(0, r.done - need);
     s.techs[r.tech] = rank;
@@ -754,7 +764,7 @@ export class City {
         ps.level = job.level;
         ps.job = null;
         finished = true;
-        great ||= BUILDINGS[ps.building as BuildingId].kind === 'monument' || !!BUILDINGS[ps.building as BuildingId].legend;
+        great ||= this.heritage.buildings[ps.building as BuildingId].kind === 'monument' || !!this.heritage.buildings[ps.building as BuildingId].legend;
         this.events.push({ type: 'built', plot: p.id, building: ps.building as BuildingId, level: ps.level });
       }
     }
@@ -773,7 +783,7 @@ export class City {
   get hand(): { card: CardDef; roll: number }[] {
     const out: { card: CardDef; roll: number }[] = [];
     for (const c of this.state.fortune.hand?.cards ?? []) {
-      const card = CARDS[c.id];
+      const card = this.heritage.cards[c.id];
       if (card) out.push({ card, roll: c.roll });
     }
     return out;
@@ -786,7 +796,7 @@ export class City {
     const opt = held.card.options[option];
     if (!opt) return no('That is not one of the ways to answer it.');
     const short = shortfall(this.state.resources, priceOf(this, opt));
-    if (short) return no(`Not enough ${RESOURCE_INFO[short].name.toLowerCase()}.`);
+    if (short) return no(`Not enough ${this.heritage.resources[short].name.toLowerCase()}.`);
     return OK;
   }
 
@@ -902,7 +912,7 @@ export class City {
     const due = f.looming.filter((l) => l.due <= day);
     f.looming = f.looming.filter((l) => l.due > day);
     due.forEach((l, i) => {
-      const card = CARDS[l.card];
+      const card = this.heritage.cards[l.card];
       const opt = card?.options[0];
       if (!card || !opt) return;
       const grade = judge(this, card, opt)?.grade ?? 0;
@@ -926,7 +936,7 @@ export class City {
       j.job.active = true;
       free--;
       const building = j.ps.building as BuildingId;
-      this.events.push({ type: 'started', plot: j.id, building, level: j.job.level, from: j.ps.level, rebuild: !!levelDef(building, j.job.level)?.rebuild && j.ps.level > 0 });
+      this.events.push({ type: 'started', plot: j.id, building, level: j.job.level, from: j.ps.level, rebuild: !!this.heritage.level(building, j.job.level)?.rebuild && j.ps.level > 0 });
     }
   }
 

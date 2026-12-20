@@ -1,6 +1,7 @@
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, type WebGLProgramParametersWithUniforms } from 'three';
 import { fbm2, smoothstep } from '../core/noise';
 import { Geo } from '../kit/geo';
+import type { GroundLook } from '../kit/kit';
 import { kitGlobals, kitMesh } from '../kit/material';
 import { Pal } from '../kit/palette';
 
@@ -9,8 +10,8 @@ export interface Ground {
   slab: { x0: number; x1: number; z0: number; z1: number; floor: number };
   waterY: number;
   heightAt(x: number, z: number): number;
-  /** Distance from the river's edge: negative in the channel. */
-  riverDistance(x: number, z: number): number;
+  /** Distance from the water's edge: negative in the water. */
+  waterDistance(x: number, z: number): number;
   /** 1 inside the built-up area, falling to 0 outside it. */
   townMask(x: number, z: number): number;
   /** Distance to the nearest road as a fraction of its half width (<1 = on it). */
@@ -23,8 +24,16 @@ export interface Ground {
 
 const STEP = 0.5;
 
+/** The river valley's colours: what the ground wears when no kit says otherwise. */
+const VALLEY: GroundLook = {
+  earth: Pal.earth, sand: Pal.sand, soil: Pal.soil, dryGrass: Pal.dryGrass, rock: Pal.limestone, grass: Pal.grass,
+  wet: Pal.wetSoil, bed: Pal.riverBed, path: Pal.path,
+  strata: [Pal.strataTop, Pal.strataMid, Pal.strataTop, Pal.strataLow],
+  waterShallow: Pal.waterShallow, waterDeep: Pal.waterDeep,
+};
+
 /** The ground: a height-field slab with cut earth sides, like a museum diorama. */
-export function buildTerrain(ground: Ground): Group {
+export function buildTerrain(ground: Ground, look: GroundLook = VALLEY): Group {
   const SLAB = ground.slab;
   const group = new Group();
   const nx = Math.round((SLAB.x1 - SLAB.x0) / STEP) + 1;
@@ -41,7 +50,7 @@ export function buildTerrain(ground: Ground): Group {
       pos[i] = x;
       pos[i + 1] = h;
       pos[i + 2] = z;
-      groundColor(ground, x, z, h, c);
+      groundColor(ground, look, x, z, h, c);
       col[i] = c.r;
       col[i + 1] = c.g;
       col[i + 2] = c.b;
@@ -63,42 +72,49 @@ export function buildTerrain(ground: Ground): Group {
   surface.castShadow = false;
   group.add(surface);
 
-  group.add(buildSkirt(ground));
+  group.add(buildSkirt(ground, look));
   return group;
 }
 
 /** Colour of the ground at a point. */
-function groundColor(ground: Ground, x: number, z: number, h: number, out: Color): void {
+function groundColor(ground: Ground, look: GroundLook, x: number, z: number, h: number, out: Color): void {
   const WATER_Y = ground.waterY;
   const town = ground.townMask(x, z);
   const n1 = fbm2(x * 0.11, z * 0.11, 3, 11);
   const n2 = fbm2(x * 0.045 + 40, z * 0.045 + 7, 3, 17);
   const fine = fbm2(x * 0.9, z * 0.9, 2, 29);
 
-  out.copy(Pal.earth).lerp(Pal.sand, n1 * 0.85);
-  out.lerp(Pal.soil, smoothstep(0.55, 0.8, fbm2(x * 0.2 + 3, z * 0.2, 2, 47)) * 0.18);
+  out.copy(look.earth).lerp(look.sand, n1 * 0.85);
+  out.lerp(look.soil, smoothstep(0.55, 0.8, fbm2(x * 0.2 + 3, z * 0.2, 2, 47)) * 0.18);
   // Dry grass in drifts, thicker away from the trodden town.
   const grass = smoothstep(0.46, 0.7, n2) * (1 - 0.65 * town);
-  out.lerp(Pal.dryGrass, grass * 0.7);
+  out.lerp(look.dryGrass, grass * 0.7);
   // Northern hills bleach toward limestone.
-  out.lerp(Pal.limestone, smoothstep(1.2, 3.2, h) * 0.45);
+  out.lerp(look.rock, smoothstep(1.2, 3.2, h) * 0.45);
 
   // The river bank greens up, then turns to wet mud and bed.
-  const d = ground.riverDistance(x, z);
+  const d = ground.waterDistance(x, z);
   const lush = smoothstep(6.0, 1.4, d);
-  out.lerp(Pal.grass, lush * (0.55 + 0.3 * n1));
-  out.lerp(Pal.wetSoil, smoothstep(0.35, -0.15, h - WATER_Y) * 0.8);
-  out.lerp(Pal.riverBed, smoothstep(-0.1, -0.9, h - WATER_Y));
+  out.lerp(look.grass, lush * (0.55 + 0.3 * n1));
+  out.lerp(look.wet, smoothstep(0.35, -0.15, h - WATER_Y) * 0.8);
+  out.lerp(look.bed, smoothstep(-0.1, -0.9, h - WATER_Y));
+
+  // Bare rock on anything steep: a cliff, the face of a terrace.
+  if (look.cliff) {
+    const e = 0.4;
+    const slope = Math.hypot(ground.heightAt(x + e, z) - ground.heightAt(x - e, z), ground.heightAt(x, z + e) - ground.heightAt(x, z - e)) / (2 * e);
+    out.lerp(look.cliff, smoothstep(0.45, 1.1, slope) * (0.75 + 0.25 * n1) * smoothstep(-0.1, 0.4, h - WATER_Y));
+  }
 
   // Tilled soil under the fields, and dug clay by the pits.
   const soil = ground.soil(x, z);
-  if (soil > 0) out.lerp(Pal.soil, soil);
+  if (soil > 0) out.lerp(look.soil, soil);
   const clay = ground.clay ? ground.clay(x, z) : 0;
-  if (clay > 0) out.lerp(Pal.wetSoil, 0.5 * clay * (0.7 + 0.6 * n1));
+  if (clay > 0) out.lerp(look.dug ?? look.wet, (look.dug ? 0.7 : 0.5) * clay * (0.7 + 0.6 * n1));
 
   // Paths: paler, packed earth with soft edges.
   const r = ground.roadness(x, z);
-  out.lerp(Pal.path, (1 - smoothstep(0.5, 1.2, r)) * 0.95);
+  out.lerp(look.path, (1 - smoothstep(0.5, 1.2, r)) * 0.95);
   // A darker verge where feet stop and weeds begin.
   out.multiplyScalar(1 - 0.1 * smoothstep(0.9, 1.25, r) * (1 - smoothstep(1.25, 2.0, r)));
 
@@ -106,11 +122,11 @@ function groundColor(ground: Ground, x: number, z: number, h: number, out: Color
 }
 
 /** The cut sides of the slab, in bands like soil strata. */
-function buildSkirt(ground: Ground): Mesh {
+function buildSkirt(ground: Ground, look: GroundLook): Mesh {
   const SLAB = ground.slab;
   const heightAt = (x: number, z: number): number => ground.heightAt(x, z);
   const g = new Geo();
-  const bands: [number, Color][] = [[-1.1, Pal.strataTop], [-2.6, Pal.strataMid], [-4.4, Pal.strataTop], [SLAB.floor, Pal.strataLow]];
+  const bands: [number, Color][] = [[-1.1, look.strata[0]], [-2.6, look.strata[1]], [-4.4, look.strata[2]], [SLAB.floor, look.strata[3]]];
 
   const side = (ax: number, az: number, bx: number, bz: number, outX: number, outZ: number): void => {
     const len = Math.hypot(bx - ax, bz - az);
@@ -143,7 +159,7 @@ function buildSkirt(ground: Ground): Mesh {
 }
 
 /** The river: a translucent surface tinted by depth, with drifting ripples. */
-export function buildWater(ground: Ground): Mesh {
+export function buildWater(ground: Ground, look: GroundLook = VALLEY): Mesh {
   const SLAB = ground.slab, WATER_Y = ground.waterY;
   const heightAt = (x: number, z: number): number => ground.heightAt(x, z);
   const step = 1.0;
@@ -151,7 +167,7 @@ export function buildWater(ground: Ground): Mesh {
   const nz = Math.round((SLAB.z1 - SLAB.z0) / step);
   const pos: number[] = [], col: number[] = [];
   const inset = 0.02;
-  const shallow = Pal.waterShallow, deep = Pal.waterDeep;
+  const shallow = look.waterShallow, deep = look.waterDeep;
 
   const vertex = (x: number, z: number): void => {
     const depth = WATER_Y - heightAt(x, z);
@@ -192,6 +208,24 @@ export function buildWater(ground: Ground): Mesh {
     const za = SLAB.z0 + iz * 0.5, zb = za + 0.5;
     wall(SLAB.x0, za, zb);
     wall(SLAB.x1, za, zb);
+  }
+  // A sea meets the north and south edges too, where a river never does.
+  const wallZ = (z: number, xa: number, xb: number): void => {
+    const ha = heightAt(xa, z), hb = heightAt(xb, z);
+    if (ha >= WATER_Y && hb >= WATER_Y) return;
+    const zi = z < 0 ? z + inset : z - inset;
+    const push = (y: number, x: number): void => {
+      pos.push(x, y, zi);
+      col.push(deep.r, deep.g, deep.b, 0.86);
+    };
+    const ya = Math.min(WATER_Y, ha), yb = Math.min(WATER_Y, hb);
+    push(WATER_Y, xa); push(ya, xa); push(WATER_Y, xb);
+    push(WATER_Y, xb); push(ya, xa); push(yb, xb);
+  };
+  for (let ix = 0; ix < nx * 2; ix++) {
+    const xa = SLAB.x0 + ix * 0.5, xb = xa + 0.5;
+    wallZ(SLAB.z0, xa, xb);
+    wallZ(SLAB.z1, xa, xb);
   }
 
   const geom = new BufferGeometry();

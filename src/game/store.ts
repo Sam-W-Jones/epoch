@@ -29,7 +29,8 @@ export interface UiState {
   tick: number;
   selected: string | null;
   hover: string | null;
-  panel: 'none' | 'epoch' | 'menu' | 'tech' | 'hand' | 'chronicle';
+  /** `found` is the founding screen: whose city the next one will be. */
+  panel: 'none' | 'epoch' | 'menu' | 'tech' | 'hand' | 'chronicle' | 'found';
   /** The discovery in focus on the discoveries screen. */
   tech: TechId | null;
   toasts: Toast[];

@@ -1,17 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { BufferGeometry } from 'three';
 import { CANAL_REACH, plotDistance, plotToWorld, spotDistance, type WorkSpot } from '../src/data/map';
-import { RIVER_VALLEY as MAP } from '../src/data/maps/riverValley';
-import { TECH_LIST } from '../src/data/techs';
-import { WORK_IDS, WORK_INFO, type WorkId } from '../src/data/works';
-import { buildCamp, buildKerbs, buildWork, flatCtx, type WorkCtx } from '../src/kit/works';
+import type { WorkId } from '../src/data/works';
+import { flatCtx, type WorkCtx } from '../src/kit/model';
+import { buildWork } from '../src/kit/two-rivers';
+import { HERITAGE_LIST } from '../src/data/heritages';
+import { KITS } from '../src/kit/kits';
+import { MAP } from './helpers';
 
 const LINES: Partial<WorkCtx> = { plaza: MAP.plaza, streets: MAP.paving, canals: MAP.canals, ground: (x, z) => MAP.heightAt(x, z), water: MAP.waterY, onRoad: (x, z) => MAP.roadness(x, z) < 1 };
-
-function ctxFor(spot: WorkSpot, index = 0): WorkCtx {
-  if (spot.work === 'canals' || spot.work === 'paving') return flatCtx(spot.seed, 0, 0, LINES);
-  return flatCtx(spot.seed, spot.w, spot.d, { index, water: spot.ground === 'water' ? 0 : MAP.waterY, plaza: { x: 0, z: 0, w: MAP.plaza.w, d: MAP.plaza.d } });
-}
 
 /** The box round a model. With `below`, only what stands under that height: crowns and flags may overhang. */
 function bounds(geometry: BufferGeometry, below = Infinity): { min: number[]; max: number[]; count: number; finite: boolean } {
@@ -32,7 +29,15 @@ function bounds(geometry: BufferGeometry, below = Infinity): { min: number[]; ma
   return { min, max, count: pos.count, finite };
 }
 
-describe('public works: data', () => {
+describe.each(HERITAGE_LIST.map((h) => ({ name: h.name, h })))('public works of the $name', ({ h }) => {
+  const MAP = h.map, WORK_IDS = h.workIds, WORK_INFO = h.works, TECH_LIST = h.techList;
+  const kit = KITS[h.id];
+  const LINES: Partial<WorkCtx> = { plaza: MAP.plaza, streets: MAP.paving, canals: MAP.canals, ground: (x, z) => MAP.heightAt(x, z), water: MAP.waterY, onRoad: (x, z) => MAP.roadness(x, z) < 1 };
+  const ctxFor = (spot: WorkSpot, index = 0): WorkCtx => {
+    if (spot.lines) return flatCtx(spot.seed, 0, 0, LINES);
+    return flatCtx(spot.seed, spot.w, spot.d, { index, water: spot.ground === 'water' ? 0 : MAP.waterY - MAP.heightAt(spot.x, spot.z), plaza: { x: 0, z: 0, w: MAP.plaza.w, d: MAP.plaza.d } });
+  };
+
   it('gives every work a description and at least one place on the map', () => {
     for (const id of WORK_IDS) {
       expect(WORK_INFO[id].seen.length, id).toBeGreaterThan(8);
@@ -42,10 +47,9 @@ describe('public works: data', () => {
 
   it('puts every work behind a discovery', () => {
     for (const id of WORK_IDS) expect(TECH_LIST.filter((t) => t.work === id).length, id).toBe(1);
+    for (const spot of MAP.works) expect(WORK_IDS, spot.work).toContain(spot.work);
   });
-});
 
-describe('public works: places on the River Valley map', () => {
   const sample = (spot: WorkSpot): [number, number][] => {
     const out: [number, number][] = [];
     for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++) out.push(plotToWorld(spot, (i / 6 - 0.5) * spot.w, (j / 6 - 0.5) * spot.d));
@@ -77,7 +81,7 @@ describe('public works: places on the River Valley map', () => {
       if (spot.ground === 'land') {
         for (const [x, z] of points) {
           expect(MAP.roadness(x, z), `${spot.work} off the road`).toBeGreaterThan(1.2);
-          expect(MAP.riverDistance(x, z), `${spot.work} on dry ground`).toBeGreaterThan(1.5);
+          expect(MAP.waterDistance(x, z), `${spot.work} on dry ground`).toBeGreaterThan(1.5);
         }
       } else if (spot.ground === 'street') {
         for (const [x, z] of points) {
@@ -89,10 +93,94 @@ describe('public works: places on the River Valley map', () => {
           }
         }
       } else {
-        expect(MAP.riverDistance(spot.x, spot.z), `${spot.work} in the water`).toBeLessThan(0);
+        expect(MAP.waterDistance(spot.x, spot.z), `${spot.work} in the water`).toBeLessThan(0);
       }
     }
   });
+
+  it('keeps the lines a ranked work follows clear of the plots and the other works', () => {
+    expect(MAP.canals.map((c) => c.rank)).toEqual([1, 2, 3]);
+    for (const canal of MAP.canals) {
+      for (let k = 0; k + 1 < canal.pts.length; k++) {
+        const a = canal.pts[k] as readonly [number, number], b = canal.pts[k + 1] as readonly [number, number];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        for (let d = 0; d <= len; d += 0.25) {
+          const x = a[0] + ((b[0] - a[0]) * d) / len, z = a[1] + ((b[1] - a[1]) * d) / len;
+          for (const plot of MAP.plots) expect(plotDistance(plot, x, z) - CANAL_REACH, `line ${canal.rank} clear of ${plot.id}`).toBeGreaterThan(-0.01);
+          for (const spot of real) expect(spotDistance(spot, x, z) - CANAL_REACH, `line ${canal.rank} clear of ${spot.work}`).toBeGreaterThan(0.3);
+        }
+      }
+    }
+  });
+
+  it('builds every work, in parts, within the ground it claims', () => {
+    const seen = new Map<WorkId, number>();
+    for (const spot of MAP.works) {
+      const index = seen.get(spot.work) ?? 0;
+      seen.set(spot.work, index + 1);
+      const model = kit.work(spot.work, 3, 0, ctxFor(spot, index));
+      const b = bounds(model.geometry);
+      expect(b.finite, spot.work).toBe(true);
+      expect(b.count, spot.work).toBeGreaterThan(60);
+      expect(b.count, spot.work).toBeLessThan(40000);
+      expect(model.partCount, spot.work).toBeGreaterThanOrEqual(3);
+      if (spot.w > 0) {
+        const slack = 0.75, low = bounds(model.geometry, 1.6);
+        b.min = low.min;
+        b.max = low.max;
+        expect(b.min[0], `${spot.work} west`).toBeGreaterThan(-spot.w / 2 - slack);
+        expect(b.max[0], `${spot.work} east`).toBeLessThan(spot.w / 2 + slack);
+        expect(b.min[2], `${spot.work} north`).toBeGreaterThan(-spot.d / 2 - slack);
+        expect(b.max[2], `${spot.work} south`).toBeLessThan(spot.d / 2 + slack);
+      }
+      for (const p of model.smoke ?? []) expect(p[1], `${spot.work} smoke`).toBeGreaterThan(0.3);
+    }
+  });
+
+  it('is the same every time for the same seed', () => {
+    const spot = MAP.works.find((s) => s.w > 6 && s.ground === 'land') as WorkSpot;
+    const a = kit.work(spot.work, 1, 0, ctxFor(spot)).geometry.getAttribute('position').array;
+    const b = kit.work(spot.work, 1, 0, ctxFor(spot)).geometry.getAttribute('position').array;
+    expect(Array.from(a)).toEqual(Array.from(b));
+  });
+
+  it('adds one more length to a ranked work at each rank, animating only the new one', () => {
+    const lines = MAP.works.find((s) => s.lines && h.techOfWork(s.work).ranks === 3) as WorkSpot;
+    const ctx = flatCtx(7, 0, 0, LINES);
+    const size = [1, 2, 3].map((rank) => kit.work(lines.work, rank, 0, ctx).geometry.getAttribute('position').count);
+    expect(size[1]).toBeGreaterThan(size[0] as number);
+    expect(size[2]).toBeGreaterThan(size[1] as number);
+    const all = kit.work(lines.work, 3, 0, ctx), last = kit.work(lines.work, 3, 2, ctx);
+    expect(last.geometry.getAttribute('position').count).toBe(all.geometry.getAttribute('position').count);
+    expect(last.partCount).toBeLessThan(all.partCount / 2);
+    expect(last.partCount).toBeGreaterThan(2);
+  });
+
+  it('lays paving and kerbs outward from the square in many parts', () => {
+    const ctx = flatCtx(9, 0, 0, LINES);
+    const paving = kit.work('paving', 1, 0, ctx);
+    expect(paving.partCount).toBeGreaterThan(12);
+    const b = bounds(paving.geometry);
+    expect(b.max[0] - b.min[0]).toBeGreaterThan(40);
+    const kerbs = kit.kerbs(ctx);
+    expect(kerbs.partCount).toBeGreaterThan(6);
+    expect(bounds(kerbs.geometry).count).toBeGreaterThan(500);
+  });
+
+  it("rebuilds the founders' camp at the second epoch", () => {
+    const camp = kit.camp(1, 5), court = kit.camp(2, 5), standing = kit.camp(2, 5, 2);
+    expect(bounds(camp.geometry).finite && bounds(court.geometry).finite).toBe(true);
+    expect(bounds(court.geometry).max[1]).toBeGreaterThan(bounds(camp.geometry).max[1] as number);
+    expect(court.partCount).toBeGreaterThanOrEqual(5);
+    expect(standing.partCount).toBe(0);
+    const halt = kit.halt(3);
+    expect(bounds(halt.geometry).finite).toBe(true);
+    expect(halt.partCount).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('public works: the River Valley', () => {
+  const real = MAP.works.filter((s) => s.w > 0);
 
   it('digs the canals between the fields, crossing a road at most once each', () => {
     expect(MAP.canals.map((c) => c.rank)).toEqual([1, 2, 3]);
@@ -114,70 +202,13 @@ describe('public works: places on the River Valley map', () => {
     });
     // The first length starts in the river.
     const head = (MAP.canals[0] as (typeof MAP.canals)[number]).pts[0] as readonly [number, number];
-    expect(MAP.riverDistance(head[0], head[1])).toBeLessThan(0);
+    expect(MAP.waterDistance(head[0], head[1])).toBeLessThan(0);
   });
 });
 
-describe('public works: models', () => {
-  it('builds every work, in parts, within the ground it claims', () => {
-    const seen = new Map<WorkId, number>();
-    for (const spot of MAP.works) {
-      const index = seen.get(spot.work) ?? 0;
-      seen.set(spot.work, index + 1);
-      const model = buildWork(spot.work, 3, 0, ctxFor(spot, index));
-      const b = bounds(model.geometry);
-      expect(b.finite, spot.work).toBe(true);
-      expect(b.count, spot.work).toBeGreaterThan(60);
-      expect(b.count, spot.work).toBeLessThan(40000);
-      expect(model.partCount, spot.work).toBeGreaterThanOrEqual(3);
-      if (spot.w > 0) {
-        const slack = 0.75, low = bounds(model.geometry, 1.6);
-        b.min = low.min;
-        b.max = low.max;
-        expect(b.min[0], `${spot.work} west`).toBeGreaterThan(-spot.w / 2 - slack);
-        expect(b.max[0], `${spot.work} east`).toBeLessThan(spot.w / 2 + slack);
-        expect(b.min[2], `${spot.work} north`).toBeGreaterThan(-spot.d / 2 - slack);
-        expect(b.max[2], `${spot.work} south`).toBeLessThan(spot.d / 2 + slack);
-      }
-      for (const p of model.smoke ?? []) expect(p[1], `${spot.work} smoke`).toBeGreaterThan(0.3);
-    }
-  });
-
-  it('is the same every time for the same seed', () => {
-    const spot = MAP.works.find((s) => s.work === 'orchard') as WorkSpot;
-    const a = buildWork('orchard', 1, 0, ctxFor(spot)).geometry.getAttribute('position').array;
-    const b = buildWork('orchard', 1, 0, ctxFor(spot)).geometry.getAttribute('position').array;
-    expect(Array.from(a)).toEqual(Array.from(b));
-  });
-
-  it('digs one more length of canal at each rank, animating only the new one', () => {
-    const ctx = flatCtx(7, 0, 0, LINES);
-    const size = [1, 2, 3].map((rank) => buildWork('canals', rank, 0, ctx).geometry.getAttribute('position').count);
-    expect(size[1]).toBeGreaterThan(size[0] as number);
-    expect(size[2]).toBeGreaterThan(size[1] as number);
-    const all = buildWork('canals', 3, 0, ctx), last = buildWork('canals', 3, 2, ctx);
-    expect(last.geometry.getAttribute('position').count).toBe(all.geometry.getAttribute('position').count);
-    expect(last.partCount).toBeLessThan(all.partCount / 2);
-    expect(last.partCount).toBeGreaterThan(2);
-  });
-
-  it('lays paving and kerbs outward from the square in many parts', () => {
-    const ctx = flatCtx(9, 0, 0, LINES);
-    const paving = buildWork('paving', 1, 0, ctx);
-    expect(paving.partCount).toBeGreaterThan(12);
-    const b = bounds(paving.geometry);
-    expect(b.max[1]).toBeLessThan(0.3);
-    expect(b.max[0] - b.min[0]).toBeGreaterThan(40);
-    const kerbs = buildKerbs(ctx);
-    expect(kerbs.partCount).toBeGreaterThan(6);
-    expect(bounds(kerbs.geometry).count).toBeGreaterThan(500);
-  });
-
-  it('turns the founders\' camp into a brick court at the second epoch', () => {
-    const camp = buildCamp(1, 5), court = buildCamp(2, 5), standing = buildCamp(2, 5, 2);
-    expect(bounds(camp.geometry).finite && bounds(court.geometry).finite).toBe(true);
-    expect(bounds(court.geometry).max[1]).toBeGreaterThan(bounds(camp.geometry).max[1] as number);
-    expect(court.partCount).toBeGreaterThanOrEqual(5);
-    expect(standing.partCount).toBe(0);
+describe('public works: the valley\'s own models', () => {
+  it('lays its paving flat', () => {
+    const paving = buildWork('paving', 1, 0, flatCtx(9, 0, 0, LINES));
+    expect(bounds(paving.geometry).max[1]).toBeLessThan(0.3);
   });
 });

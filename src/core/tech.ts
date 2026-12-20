@@ -1,6 +1,7 @@
 import { BUILDING_IDS, type BuildingId } from '../data/buildings';
 import { RESOURCES } from '../data/resources';
-import { MASTERY, TECHS, isMasteryKey, isTechId, type Gain, type GainId, type Mods } from '../data/techs';
+import type { Heritage } from '../data/heritage';
+import type { Gain, GainId, Mods } from '../data/techs';
 
 /** Everything that can come in by the minute: the stored goods, and knowledge. */
 export const GAINS: readonly GainId[] = [...RESOURCES, 'knowledge'];
@@ -59,11 +60,11 @@ export function addMods(totals: Totals, mods: Mods | undefined, times = 1): void
 }
 
 /** What a city's discoveries and mastery choices add up to. */
-export function totalMods(techs: Readonly<Record<string, number | undefined>>, mastery: Readonly<Record<string, number | undefined>>): Totals {
+export function totalMods(heritage: Heritage, techs: Readonly<Record<string, number | undefined>>, mastery: Readonly<Record<string, number | undefined>>): Totals {
   const totals = emptyTotals();
-  for (const [id, rank] of Object.entries(techs)) if (isTechId(id) && rank) addMods(totals, TECHS[id].mods, rank);
+  for (const [id, rank] of Object.entries(techs)) if (heritage.isTech(id) && rank) addMods(totals, heritage.techs[id]?.mods, rank);
   for (const [key, pick] of Object.entries(mastery)) {
-    if (isMasteryKey(key) && (pick === 0 || pick === 1)) addMods(totals, MASTERY[key][pick].mods);
+    if (heritage.isMasteryKey(key) && (pick === 0 || pick === 1)) addMods(totals, heritage.mastery[key]?.[pick].mods);
   }
   return totals;
 }

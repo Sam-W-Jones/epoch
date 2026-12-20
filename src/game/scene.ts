@@ -4,16 +4,17 @@ import { Rng } from '../core/rng';
 import { nearestNode, buildRoadGraph } from '../core/roads';
 import type { BuildingId } from '../data/buildings';
 import { plotToWorld, worldToPlot, type MapDef, type PlotDef, type WorkSpot } from '../data/map';
-import { TECHS, techOfWork, type TechId } from '../data/techs';
-import { buildModel, type BuildingModel, type ModelSite } from '../kit/buildings';
-import { buildCamp, buildKerbs, buildWork, type WorkCtx } from '../kit/works';
+import type { Heritage } from '../data/heritage';
+import type { TechId } from '../data/techs';
+import type { Kit } from '../kit/kit';
+import { KITS } from '../kit/kits';
 import { kitGlobals } from '../kit/material';
+import type { BuildingModel, ModelSite, WorkCtx } from '../kit/model';
 import { Pal } from '../kit/palette';
 import { Particles } from '../render/particles';
 import { Site } from '../render/site';
 import { Stage } from '../render/stage';
 import { buildTerrain, buildWater } from '../render/terrain';
-import { buildDressing } from './dressing';
 import type { Game, GameEvent } from './game';
 import { PlotMarker, type MarkerState } from './markers';
 import { ui } from './store';
@@ -119,9 +120,16 @@ const WORK_LAMP_RANK = 3.5;
 /**
  * The city as you see it. It draws whatever the simulation says is there and
  * animates the changes: nothing here decides anything.
+ *
+ * A scene is built for one heritage's ground and kit. When a city of another
+ * heritage takes this one's place, dispose of the scene and build another.
  */
 export class CityScene {
   readonly stage: Stage;
+  /** Whose ground this is. */
+  readonly heritage: Heritage;
+  private readonly kit: Kit;
+  private readonly unlisten: () => void;
   /** Time of the last frame, in milliseconds. Public so frames can be stepped by hand. */
   last = 0;
   private readonly game: Game;
@@ -155,18 +163,20 @@ export class CityScene {
   constructor(canvas: HTMLCanvasElement, game: Game) {
     this.game = game;
     this.canvas = canvas;
-    const map = (this.map = game.map);
+    const heritage = (this.heritage = game.heritage);
+    const kit = (this.kit = KITS[heritage.id]);
+    const map = (this.map = heritage.map);
     this.stage = new Stage(canvas, { focus: [map.view.x, 0, map.view.z], fitWidth: map.view.width, fitHeight: map.view.height, shadowExtent: 92, minZoom: 0.34 });
     const scene = this.stage.scene;
 
-    scene.add(buildTerrain(map));
-    const water = buildWater(map);
+    scene.add(buildTerrain(map, kit.ground));
+    const water = buildWater(map, kit.ground);
     scene.add(water);
-    scene.add(buildDressing(map));
+    scene.add(kit.dressing(map));
     scene.add(this.particles.points);
-    this.weather = new Weather(this.stage, this.particles, map, water);
+    this.weather = new Weather(this.stage, this.particles, map, water, kit);
 
-    this.people = new Townsfolk(map);
+    this.people = new Townsfolk(map, kit.dress);
     scene.add(this.people.crowd.group);
 
     const graph = buildRoadGraph(map.roads);
@@ -191,8 +201,7 @@ export class CityScene {
     // Public works: a site for each, standing empty until its discovery is made.
     const seen = new Map<string, number>();
     for (const spot of map.works) {
-      const lines = spot.work === 'canals' || spot.work === 'paving';
-      const y = lines ? 0 : spot.ground === 'water' ? map.waterY : map.heightAt(spot.x, spot.z);
+      const y = spot.lines ? 0 : spot.ground === 'water' ? map.waterY : map.heightAt(spot.x, spot.z);
       const index = seen.get(spot.work) ?? 0;
       seen.set(spot.work, index + 1);
       const site = new Site(this.particles, spot.x, y, spot.z, spot.rot, spot.seed);
@@ -201,7 +210,7 @@ export class CityScene {
         const [vx, vz] = plotToWorld(spot, 0, spot.d / 2 + 0.7);
         visit = { x: vx, z: vz };
       }
-      this.works.push({ spot, site, y, ctx: this.workCtx(spot, y, index), tech: techOfWork(spot.work).id, reach: Math.hypot(spot.x - map.plaza.x, spot.z - map.plaza.z), visit });
+      this.works.push({ spot, site, y, ctx: this.workCtx(spot, y, index), tech: heritage.techOfWork(spot.work).id, reach: Math.hypot(spot.x - map.plaza.x, spot.z - map.plaza.z), visit });
       scene.add(site.group);
     }
     this.campSite = new Site(this.particles, map.camp.x, map.heightAt(map.camp.x, map.camp.z), map.camp.z, 0, CAMP_SEED);
@@ -209,10 +218,10 @@ export class CityScene {
     // The ring stops at the edge of the valley rather than running on into the air.
     const S = map.slab;
     this.ring = buildRing([new Plane(new Vector3(1, 0, 0), -S.x0), new Plane(new Vector3(-1, 0, 0), S.x1), new Plane(new Vector3(0, 0, 1), -S.z0), new Plane(new Vector3(0, 0, -1), S.z1)]);
-    this.ring.group.position.set(map.plaza.x, 0.16, map.plaza.z);
+    this.ring.group.position.set(map.plaza.x, map.heightAt(map.plaza.x, map.plaza.z) + 0.16, map.plaza.z);
     this.stage.renderer.localClippingEnabled = true;
     this.stage.scene.add(this.ring.group);
-    this.kerbCtx = this.workCtx({ work: 'paving', x: 0, z: 0, rot: 0, w: 0, d: 0, ground: 'street', seed: CAMP_SEED + 2 }, 0, 0);
+    this.kerbCtx = this.workCtx({ work: 'kerbs', x: 0, z: 0, rot: 0, w: 0, d: 0, ground: 'street', lines: true, seed: CAMP_SEED + 2 }, 0, 0);
     scene.add(this.campSite.group, this.kerbSite.group);
 
     for (let i = 0; i < LAMPS; i++) {
@@ -222,7 +231,7 @@ export class CityScene {
     }
 
     this.sync();
-    game.on((e) => this.handle(e));
+    this.unlisten = game.on((e) => this.handle(e));
 
     canvas.addEventListener('pointermove', (e) => {
       this.pointer = [e.clientX, e.clientY];
@@ -261,13 +270,13 @@ export class CityScene {
     for (const w of this.works) {
       w.site.clear();
       const rank = city.techRank(w.tech);
-      if (rank > 0) w.site.place(buildWork(w.spot.work, rank, 0, w.ctx));
+      if (rank > 0) w.site.place(this.kit.work(w.spot.work, rank, 0, w.ctx));
     }
     this.wave = null;
     this.ring.group.visible = false;
-    this.campSite.place(buildCamp(city.state.epoch, CAMP_SEED));
+    this.campSite.place(this.kit.camp(city.state.epoch, CAMP_SEED));
     this.kerbSite.clear();
-    if (city.state.epoch >= 2) this.kerbSite.place(buildKerbs(this.kerbCtx));
+    if (city.state.epoch >= 2) this.kerbSite.place(this.kit.kerbs(this.kerbCtx));
     this.weather.sync(city);
     this.refresh();
   }
@@ -295,11 +304,11 @@ export class CityScene {
 
   /** A discovery has been made: if it adds something to the map, raise it. */
   private raiseWork(tech: TechId, rank: number): void {
-    const work = TECHS[tech].work;
+    const work = this.heritage.techs[tech]?.work;
     if (!work) return;
     for (const w of this.works) {
       if (w.spot.work !== work) continue;
-      const model = buildWork(work, rank, rank - 1, w.ctx);
+      const model = this.kit.work(work, rank, rank - 1, w.ctx);
       w.site.snap();
       w.site.build(model, { duration: Math.min(14, 3 + model.partCount * 0.42), scaffold: false });
     }
@@ -308,7 +317,8 @@ export class CityScene {
 
   private handle(e: GameEvent): void {
     if (e.type === 'reset') {
-      this.sync();
+      // A city of another heritage needs another scene: whoever owns this one will replace it.
+      if (this.game.heritage === this.heritage) this.sync();
       return;
     }
     if (e.type === 'epoch') {
@@ -344,7 +354,7 @@ export class CityScene {
     const next = this.model(v, building, level, from);
     // A rebuild changes every part; an addition leaves the old ones standing.
     const rebuild = from > 0 && next.partCount > 0 && !hasStanding(next);
-    v.site.begin(next, { replace: rebuild, scaffold: from === 0 || rebuild || building === 'ziggurat' });
+    v.site.begin(next, { replace: rebuild, scaffold: from === 0 || rebuild || this.kit.scaffolded.includes(building) });
     if (!callBuilders) return;
     const c = next.core;
     let spots: [number, number][] = [[c.x + c.w / 2 + 0.9, c.z + c.d * 0.2], [c.x - c.w * 0.2, c.z + c.d / 2 + 0.9], [c.x - c.w / 2 - 0.9, c.z], [c.x + c.w * 0.2, c.z - c.d / 2 - 0.9]];
@@ -359,7 +369,7 @@ export class CityScene {
   }
 
   private model(v: PlotView, building: BuildingId, level: number, prevLevel: number): BuildingModel {
-    return buildModel(building, level, v.def.seed, prevLevel, v.ctx);
+    return this.kit.building(building, level, v.def.seed, prevLevel, v.ctx);
   }
 
   /** After the set of standing buildings changes: where people walk, and which fires burn at night. */
@@ -386,7 +396,7 @@ export class CityScene {
       const lamp = w.site.current?.lamp;
       if (!lamp) continue;
       const [x, z] = plotToWorld(w.spot, lamp[0], lamp[2]);
-      fires.push({ x, y: w.y + lamp[1], z, power: w.spot.work === 'watch' ? 30 : 22, rank: WORK_LAMP_RANK });
+      fires.push({ x, y: w.y + lamp[1], z, power: this.kit.beacons[w.spot.work] ?? 22, rank: WORK_LAMP_RANK });
     }
     fires.sort((a, b) => a.rank - b.rank);
     this.lamps.forEach((lamp, i) => {
@@ -408,9 +418,9 @@ export class CityScene {
     for (let i = 0; i < 90; i++) this.mote(x + this.rng.range(-3, 3), this.map.heightAt(x, z) + this.rng.range(0, 1.5), z + this.rng.range(-3, 3), 2.2);
     if (epoch === 2) {
       this.campSite.snap();
-      this.campSite.build(buildCamp(2, CAMP_SEED, 1), { replace: true, duration: 4.5, onDone: () => this.refresh() });
+      this.campSite.build(this.kit.camp(2, CAMP_SEED, 1), { replace: true, duration: 4.5, onDone: () => this.refresh() });
       this.kerbSite.snap();
-      this.kerbSite.build(buildKerbs(this.kerbCtx), { duration: 8, scaffold: false });
+      this.kerbSite.build(this.kit.kerbs(this.kerbCtx), { duration: 8, scaffold: false });
     }
   }
 
@@ -473,6 +483,13 @@ export class CityScene {
 
   stop(): void {
     this.running = false;
+  }
+
+  /** Stop for good and give the graphics memory back. The canvas cannot be drawn on again. */
+  dispose(): void {
+    this.stop();
+    this.unlisten();
+    this.stage.dispose();
   }
 
   resize(width: number, height: number): void {

@@ -1,9 +1,9 @@
-import { BUILDINGS, isLegend, maxLevel, type BuildingId, type LegendId } from '../data/buildings';
-import { CARDS } from '../data/cards';
+import type { BuildingDef } from '../data/buildings';
 import { LAST_PLAYABLE_EPOCH } from '../data/epochs';
-import type { MapDef } from '../data/map';
+import type { Heritage } from '../data/heritage';
+import { FIRST_HERITAGE, HERITAGES, isHeritageId } from '../data/heritages';
 import { RESOURCES, emptyBundle } from '../data/resources';
-import { TECHS, gateOf, isMasteryKey, isTechId, type MasteryKey, type TechId } from '../data/techs';
+import type { MasteryKey, TechId } from '../data/techs';
 import { QUEUE_MAX, START_INSIGHT, type CityState, type Job, type PlotState } from './city';
 import { dayAt } from './clock';
 import { CHRONICLE_MAX, HAND_SIZE, OWED_MAX, newFortune, type FortuneState } from './fortune';
@@ -12,8 +12,12 @@ import { CHRONICLE_MAX, HAND_SIZE, OWED_MAX, newFortune, type FortuneState } fro
  * Saved games: versioned JSON. Loading never trusts the file. Everything is
  * checked against the current content, so a save that names a building or a
  * plot that no longer exists still loads, minus that piece.
+ *
+ * A save says whose city it is, and is read against that heritage's content.
+ * Saves from before there were heritages (versions 1 to 3) are cities of the
+ * Land of Two Rivers.
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const SHARE_PREFIX = 'EPOCH1:';
 
 export interface SaveFile {
@@ -31,7 +35,7 @@ export function serialize(state: CityState, savedAt: string): string {
   return JSON.stringify(file);
 }
 
-export function parseSave(text: string, map: MapDef): LoadResult {
+export function parseSave(text: string): LoadResult {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -43,6 +47,9 @@ export function parseSave(text: string, map: MapDef): LoadResult {
   if (version < 1) return { ok: false, reason: 'That save has no version.' };
   if (version > SAVE_VERSION) return { ok: false, reason: 'That city was saved by a newer version of the game.' };
   const c = raw.city;
+  if (c.heritage !== undefined && !isHeritageId(c.heritage)) return { ok: false, reason: 'That city belongs to a people this version of the game does not know.' };
+  const heritage = HERITAGES[isHeritageId(c.heritage) ? c.heritage : FIRST_HERITAGE];
+  const map = heritage.map;
   if (c.map !== map.id) return { ok: false, reason: 'That city stands on a different map.' };
 
   const resources = emptyBundle();
@@ -55,10 +62,10 @@ export function parseSave(text: string, map: MapDef): LoadResult {
   for (const def of map.plots) {
     const p = savedPlots[def.id];
     plots[def.id] = { building: null, level: 0, job: null };
-    if (!isObject(p) || typeof p.building !== 'string' || !(p.building in BUILDINGS)) continue;
-    const building = p.building as BuildingId;
-    if (BUILDINGS[building].kind !== def.kind) continue;
-    const top = maxLevel(building);
+    if (!isObject(p) || !heritage.has(p.building)) continue;
+    const building = p.building;
+    if ((heritage.buildings[building] as BuildingDef).kind !== def.kind) continue;
+    const top = heritage.maxLevel(building);
     const level = clampInt(num(p.level, 0), 0, top);
     let job: Job | null = null;
     if (isObject(p.job)) {
@@ -75,13 +82,14 @@ export function parseSave(text: string, map: MapDef): LoadResult {
 
   // Version 1 had no discoveries: anything could be built. Such a city is taken
   // to have learned whatever its buildings needed.
-  const techs = version < 2 ? impliedTechs(plots) : readTechs(c.techs);
+  const techs = version < 2 ? impliedTechs(heritage, plots) : readTechs(heritage, c.techs);
   const mastery: Partial<Record<MasteryKey, 0 | 1>> = {};
   if (isObject(c.mastery)) {
-    for (const [key, pick] of Object.entries(c.mastery)) if (isMasteryKey(key) && (pick === 0 || pick === 1)) mastery[key] = pick;
+    for (const [key, pick] of Object.entries(c.mastery)) if (heritage.isMasteryKey(key) && (pick === 0 || pick === 1)) mastery[key as MasteryKey] = pick;
   }
   const epoch = clampInt(num(c.epoch, 1), 1, LAST_PLAYABLE_EPOCH);
-  const workable = (id: unknown): id is TechId => isTechId(id) && TECHS[id].tier <= epoch && (techs[id] ?? 0) < TECHS[id].ranks;
+  const rankOf = (id: TechId): number => heritage.techs[id]?.ranks ?? 0;
+  const workable = (id: unknown): id is TechId => heritage.isTech(id) && (heritage.techs[id]?.tier ?? Infinity) <= epoch && (techs[id] ?? 0) < rankOf(id);
   let research: CityState['research'] = null;
   if (isObject(c.research) && workable(c.research.tech)) research = { tech: c.research.tech, done: Math.max(0, num(c.research.done, 0)) };
   const queue: TechId[] = [];
@@ -91,6 +99,7 @@ export function parseSave(text: string, map: MapDef): LoadResult {
 
   const time = Math.max(0, num(c.time, 0));
   const state: CityState = {
+    heritage: heritage.id,
     map: map.id,
     seed: Math.floor(num(c.seed, 1)),
     time,
@@ -106,28 +115,28 @@ export function parseSave(text: string, map: MapDef): LoadResult {
     queue,
     insight: Math.max(0, num(c.insight, version < 2 ? START_INSIGHT : 0)),
     // Version 2 had no deck. Such a city is dealt its first hand at the next dawn.
-    fortune: readFortune(c.fortune, time),
+    fortune: readFortune(heritage, c.fortune, time),
   };
   return { ok: true, state, savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : '' };
 }
 
-function readTechs(saved: unknown): Partial<Record<TechId, number>> {
+function readTechs(heritage: Heritage, saved: unknown): Partial<Record<TechId, number>> {
   const out: Partial<Record<TechId, number>> = {};
   if (!isObject(saved)) return out;
   for (const [id, rank] of Object.entries(saved)) {
-    if (!isTechId(id)) continue;
-    const r = clampInt(num(rank, 0), 0, TECHS[id].ranks);
+    if (!heritage.isTech(id)) continue;
+    const r = clampInt(num(rank, 0), 0, heritage.techs[id]?.ranks ?? 0);
     if (r > 0) out[id] = r;
   }
   return out;
 }
 
 /** The deck as it was saved, minus anything that names a card or a building that no longer exists. */
-function readFortune(saved: unknown, time: number): FortuneState {
+function readFortune(heritage: Heritage, saved: unknown, time: number): FortuneState {
   const today = dayAt(time);
   const out = newFortune(today);
   if (!isObject(saved)) return out;
-  const card = (id: unknown): id is string => typeof id === 'string' && id in CARDS;
+  const card = (id: unknown): id is string => typeof id === 'string' && !!heritage.cards[id];
   const grade = (g: unknown): 0 | 1 | 2 => (g === 1 || g === 2 ? g : 0);
   const days = (from: unknown): Record<string, number> => {
     const into: Record<string, number> = {};
@@ -150,7 +159,7 @@ function readFortune(saved: unknown, time: number): FortuneState {
   if (Array.isArray(saved.effects)) {
     for (const e of saved.effects) {
       if (!isObject(e) || !card(e.card) || out.effects.some((x) => x.card === e.card)) continue;
-      const option = clampInt(num(e.option, 0), 0, (CARDS[e.card] as { options: readonly unknown[] }).options.length - 1);
+      const option = clampInt(num(e.option, 0), 0, (heritage.cards[e.card] as { options: readonly unknown[] }).options.length - 1);
       const until = num(e.until, 0);
       if (until > time) out.effects.push({ card: e.card, option, grade: grade(e.grade), until });
     }
@@ -161,12 +170,12 @@ function readFortune(saved: unknown, time: number): FortuneState {
     }
   }
   if (Array.isArray(saved.legends)) {
-    for (const id of saved.legends) if (typeof id === 'string' && isLegend(id) && !out.legends.includes(id)) out.legends.push(id as LegendId);
+    for (const id of saved.legends) if (heritage.isLegend(id) && !out.legends.includes(id)) out.legends.push(id);
   }
   if (Array.isArray(saved.chronicle)) {
     for (const e of saved.chronicle.slice(-CHRONICLE_MAX)) {
       if (!isObject(e) || !card(e.card)) continue;
-      const option = clampInt(num(e.option, 0), 0, (CARDS[e.card] as { options: readonly unknown[] }).options.length - 1);
+      const option = clampInt(num(e.option, 0), 0, (heritage.cards[e.card] as { options: readonly unknown[] }).options.length - 1);
       out.chronicle.push({ day: Math.max(1, Math.floor(num(e.day, 1))), card: e.card, option, grade: grade(e.grade), how: e.how === 'struck' ? 'struck' : 'chosen' });
     }
   }
@@ -174,18 +183,18 @@ function readFortune(saved: unknown, time: number): FortuneState {
 }
 
 /** The discoveries a city must have made to have built what stands in it. */
-function impliedTechs(plots: Record<string, PlotState>): Partial<Record<TechId, number>> {
+function impliedTechs(heritage: Heritage, plots: Record<string, PlotState>): Partial<Record<TechId, number>> {
   const out: Partial<Record<TechId, number>> = {};
   const learn = (id: TechId): void => {
     if (out[id]) return;
     out[id] = 1;
-    for (const need of TECHS[id].needs) learn(need);
+    for (const need of heritage.techs[id]?.needs ?? []) learn(need);
   };
   for (const p of Object.values(plots)) {
     if (!p.building) continue;
     const top = Math.max(p.level, p.job?.level ?? 0);
     for (let level = 1; level <= top; level++) {
-      const gate = gateOf(p.building, level);
+      const gate = heritage.gateOf(p.building, level);
       if (gate) learn(gate);
     }
   }

@@ -2,11 +2,11 @@ import { BufferAttribute, BufferGeometry, Color, LineSegments, NormalBlending, P
 import type { City } from '../core/city';
 import { outcomeAt } from '../core/fortune';
 import { Rng } from '../core/rng';
-import { CARDS, SKIES, type SkyId } from '../data/cards';
+import { SKIES, type SkyId } from '../data/cards';
 import { plotToWorld, type MapDef, type PlotDef } from '../data/map';
 import { kitGlobals } from '../kit/material';
 import { Pal } from '../kit/palette';
-import { buildHalt } from '../kit/works/halt';
+import type { Kit } from '../kit/kit';
 import type { Particles } from '../render/particles';
 import { Site } from '../render/site';
 import type { Stage } from '../render/stage';
@@ -35,7 +35,7 @@ const BRIGHT = [Pal.madder, Pal.saffron, Pal.indigo, Pal.wool];
 export function skiesOf(city: City): Set<SkyId> {
   const out = new Set<SkyId>();
   for (const e of city.state.fortune.effects) {
-    const option = CARDS[e.card]?.options[e.option];
+    const option = city.heritage.cards[e.card]?.options[e.option];
     const sky = option ? outcomeAt(option, e.grade).sky : undefined;
     if (sky) out.add(sky);
   }
@@ -57,6 +57,7 @@ export class Weather {
   private readonly rain: LineSegments;
   private readonly halt: Site;
   private readonly blaze = new PointLight(0xff7a2a, 0, 30, 1.6);
+  private readonly kit: Kit;
   private readonly rng = new Rng(4099);
   private readonly level = Object.fromEntries(SKIES.map((s) => [s, 0])) as Record<SkyId, number>;
   private readonly owed = Object.fromEntries(SKIES.map((s) => [s, 0])) as Record<SkyId, number>;
@@ -65,15 +66,16 @@ export class Weather {
   private burning: { x: number; y: number; z: number } | null = null;
   private smokeClock = 0;
 
-  constructor(stage: Stage, particles: Particles, map: MapDef, water: Mesh) {
+  constructor(stage: Stage, particles: Particles, map: MapDef, water: Mesh, kit: Kit) {
     this.stage = stage;
+    this.kit = kit;
     this.particles = particles;
     this.map = map;
     this.water = water;
     const scene: Scene = stage.scene;
 
     // The river in flood is a second sheet of water, cut for the higher level and muddier.
-    this.flood = buildWater({ ...map, heightAt: (x, z) => map.heightAt(x, z), riverDistance: (x, z) => map.riverDistance(x, z), townMask: (x, z) => map.townMask(x, z), roadness: (x, z) => map.roadness(x, z), soil: (x, z) => map.soil(x, z), waterY: map.waterY + FLOOD_RISE });
+    this.flood = buildWater({ slab: map.slab, waterY: map.waterY + FLOOD_RISE, heightAt: (x, z) => map.heightAt(x, z), waterDistance: (x, z) => map.waterDistance(x, z), townMask: (x, z) => map.townMask(x, z), roadness: (x, z) => map.roadness(x, z), soil: (x, z) => map.soil(x, z) }, kit.ground);
     const col = this.flood.geometry.getAttribute('color') as BufferAttribute;
     for (let i = 0; i < col.count; i++) {
       // Thin over the drowned banks, thick and brown in the channel.
@@ -97,7 +99,7 @@ export class Weather {
     const active = skiesOf(city);
     for (const s of SKIES) this.level[s] = active.has(s) ? 1 : 0;
     this.halt.clear();
-    if (active.has('visitors')) this.halt.place(buildHalt(HALT_SEED));
+    if (active.has('visitors')) this.halt.place(this.kit.halt(HALT_SEED));
     this.burning = null;
   }
 
@@ -134,7 +136,7 @@ export class Weather {
     (rain.uniforms.uDim as { value: number }).value = 1 - 0.55 * night;
 
     this.halt.update(dt);
-    if (active.has('visitors') && !this.halt.current && !this.halt.busy) this.halt.build(buildHalt(HALT_SEED), { duration: 2.5, scaffold: false });
+    if (active.has('visitors') && !this.halt.current && !this.halt.busy) this.halt.build(this.kit.halt(HALT_SEED), { duration: 2.5, scaffold: false });
     else if (!active.has('visitors') && this.halt.current && !this.halt.busy) this.halt.raze();
 
     if (dt <= 0) return;

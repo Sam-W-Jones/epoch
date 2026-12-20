@@ -6,6 +6,7 @@ import {
   HalfFloatType,
   HemisphereLight,
   MathUtils,
+  type Mesh,
   OrthographicCamera,
   PCFShadowMap,
   Scene,
@@ -99,6 +100,18 @@ export class Stage {
   private fitted = false;
   private size = new Vector2(1, 1);
   private pixelRatio = 1;
+
+  /** Let go of the canvas and everything drawn on it. */
+  dispose(): void {
+    this.controls.dispose();
+    this.scene.traverse((o) => {
+      const mesh = o as Mesh;
+      mesh.geometry?.dispose();
+    });
+    this.composer.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
 
   constructor(canvas: HTMLCanvasElement, options: StageOptions = {}) {
     if (options.focus) this.focus.set(options.focus[0], options.focus[1], options.focus[2]);

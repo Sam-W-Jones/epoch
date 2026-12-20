@@ -2,11 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { City, type CityEvent } from '../src/core/city';
 import { DAY_SECONDS, dayAt } from '../src/core/clock';
 import { FIRST_HAND_AT, HAND_SIZE, LOOM_DAYS, aspects, inDeck, judge, newFortune, priceOf, standingOf } from '../src/core/fortune';
-import { TECH_LIST } from '../src/data/techs';
 import { parseSave, serialize } from '../src/core/save';
-import { ASPECT_INFO, CARDS, type CardDef } from '../src/data/cards';
-import { RIVER_VALLEY as MAP } from '../src/data/maps/riverValley';
-import { ALL_TECHS, know, refill, run } from './helpers';
+import { ASPECT_INFO, type CardDef } from '../src/data/cards';
+import { ALL_TECHS, CARDS, H, TECH_LIST, know, refill, run } from './helpers';
 
 /** The seconds from the founding of a city to its first dawn. */
 const FIRST_DAWN = 262;
@@ -31,7 +29,7 @@ const of = <T extends CityEvent['type']>(events: CityEvent[], type: T): Extract<
 
 describe('the hand at dawn', () => {
   it('is dealt soon after the founding, at the first dawn and at every dawn after', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     expect(city.state.fortune.hand).toBeNull();
     // A new city does not wait for a dawn to be dealt its first hand.
     expect(of(run(city, FIRST_HAND_AT - 1), 'hand').length).toBe(0);
@@ -45,14 +43,14 @@ describe('the hand at dawn', () => {
     expect(hand?.day).toBe(2);
     expect(hand?.cards.length).toBe(HAND_SIZE);
     expect(new Set(hand?.cards.map((c) => c.id)).size).toBe(HAND_SIZE);
-    for (const c of hand?.cards ?? []) expect(inDeck(new City(MAP), card(c.id), 2), c.id).toBe(true);
+    for (const c of hand?.cards ?? []) expect(inDeck(new City(H), card(c.id), 2), c.id).toBe(true);
     expect(of(toDawn(city), 'hand').length).toBe(1);
     expect(city.state.fortune.hand?.day).toBe(3);
   });
 
   it('holds no trouble on the first morning', () => {
     for (let seed = 1; seed <= 40; seed++) {
-      const city = new City(MAP, City.found(MAP, seed));
+      const city = new City(H, City.found(H, seed));
       run(city, FIRST_DAWN);
       for (const h of city.hand) expect(h.card.looms, `seed ${seed}: ${h.card.id}`).toBeFalsy();
     }
@@ -60,7 +58,7 @@ describe('the hand at dawn', () => {
 
   it('is the same for the same city and different for another', () => {
     const story = (seed: number): string => {
-      const city = new City(MAP, City.found(MAP, seed));
+      const city = new City(H, City.found(H, seed));
       const seen: string[] = [];
       run(city, FIRST_DAWN);
       for (let day = 0; day < 6; day++) {
@@ -75,7 +73,7 @@ describe('the hand at dawn', () => {
   });
 
   it('lapses if nobody answers it, and what loomed in it is on its way', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     run(city, FIRST_DAWN);
     give(city, 'river-in-flood', 'soft-rains');
     const events = toDawn(city);
@@ -87,7 +85,7 @@ describe('the hand at dawn', () => {
 
 describe('playing a card', () => {
   it('pays the price, does what it says and goes into the chronicle', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     run(city, FIRST_DAWN);
     refill(city);
     give(city, 'cedar-rafts', 'soft-rains');
@@ -111,7 +109,7 @@ describe('playing a card', () => {
   });
 
   it('is refused when the city cannot pay, or there is no such card', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     run(city, FIRST_DAWN);
     give(city, 'cedar-rafts');
     city.state.resources.food = 3;
@@ -124,7 +122,7 @@ describe('playing a card', () => {
   });
 
   it('never fills a store past what it can hold', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     run(city, FIRST_DAWN);
     refill(city);
     give(city, 'cedar-rafts');
@@ -136,7 +134,7 @@ describe('playing a card', () => {
     // Ready for a flood means the works: everything in that field and what the card names, and little else.
     const flood = card('river-in-flood');
     const works = [...TECH_LIST.filter((t) => t.tree === ASPECT_INFO.works.tree).map((t) => t.id), ...(flood.options[0].judge?.techs ?? [])];
-    const plain = new City(MAP), ready = know(new City(MAP), ...works);
+    const plain = new City(H), ready = know(new City(H), ...works);
     expect(judge(plain, flood, flood.options[0])?.grade).toBe(0);
     expect(judge(ready, flood, flood.options[0])?.grade).toBe(2);
     expect(aspects(plain).works).toBe(0);
@@ -149,7 +147,7 @@ describe('playing a card', () => {
 
   it('raises the bar as the city grows, so that its shape is what tells', () => {
     const flood = card('river-in-flood'), option = flood.options[0];
-    const small = new City(MAP), great = know(new City(MAP), ...ALL_TECHS);
+    const small = new City(H), great = know(new City(H), ...ALL_TECHS);
     const low = judge(small, flood, option)!, high = judge(great, flood, option)!;
     // The marks as written hold for a young city, and climb with a grown one, both together.
     expect(low.marks).toEqual(option.judge!.marks);
@@ -158,14 +156,14 @@ describe('playing a card', () => {
     expect(standingOf(aspects(great))).toBeGreaterThan(standingOf(aspects(small)) + 5);
     // A city that knows everything is ready for a flood, but no more than it is for anything else.
     const works = TECH_LIST.filter((t) => t.tree === ASPECT_INFO.works.tree).map((t) => t.id);
-    const keen = judge(know(new City(MAP), ...works), flood, option)!;
+    const keen = judge(know(new City(H), ...works), flood, option)!;
     expect(keen.score - keen.marks[1]).toBeGreaterThan(high.score - high.marks[1]);
   });
 });
 
 describe('what looms', () => {
   it('comes by itself two dawns after it was passed over', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     run(city, FIRST_DAWN);
     give(city, 'river-in-flood', 'soft-rains');
     expect(city.passHand().ok).toBe(true);
@@ -185,7 +183,7 @@ describe('what looms', () => {
   });
 
   it('pays a little on top when it is faced by choice', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     run(city, FIRST_DAWN);
     give(city, 'river-in-flood');
     city.state.resources.timber = 0;
@@ -196,7 +194,7 @@ describe('what looms', () => {
   });
 
   it('sets the city back for a while, and then is over', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     run(city, FIRST_DAWN);
     give(city, 'river-in-flood');
     expect(city.mods.output.farm).toBe(0);
@@ -213,7 +211,7 @@ describe('what looms', () => {
   });
 
   it('cannot stop a city working altogether, however much goes wrong at once', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.plots['field-1'] = { building: 'farm', level: 1, job: null };
     city.load(city.state);
     const before = city.economy.gross.food;
@@ -228,7 +226,7 @@ describe('what looms', () => {
 
 describe('stories', () => {
   it('go on the next morning, down the road that was chosen', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     run(city, FIRST_DAWN + DAY_SECONDS);
     refill(city);
     give(city, 'stranger-at-the-edge', 'soft-rains');
@@ -251,7 +249,7 @@ describe('stories', () => {
   });
 
   it('keep coming back until they are answered', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     run(city, FIRST_DAWN + DAY_SECONDS);
     give(city, 'stranger-at-the-edge');
     city.playCard(0, 1);
@@ -267,7 +265,7 @@ describe('legends', () => {
   const lot = 'lot-c1';
 
   it('can be raised only by a city that fortune has offered them to', () => {
-    const city = know(new City(MAP), ...ALL_TECHS);
+    const city = know(new City(H), ...ALL_TECHS);
     city.state.epoch = 2;
     city.load(city.state);
     refill(city);
@@ -284,7 +282,7 @@ describe('legends', () => {
   });
 
   it('change the whole city while they stand, bring cards of their own, and earn a hand when finished', () => {
-    const city = know(new City(MAP), ...ALL_TECHS);
+    const city = know(new City(H), ...ALL_TECHS);
     city.state.epoch = 2;
     city.state.fortune.legends = ['garden'];
     city.state.resources = { food: 5000, timber: 5000, brick: 5000, favour: 5000 };
@@ -311,7 +309,7 @@ describe('legends', () => {
   });
 
   it('are owed, not lost, when a hand is already on the table', () => {
-    const city = know(new City(MAP), ...ALL_TECHS);
+    const city = know(new City(H), ...ALL_TECHS);
     run(city, FIRST_DAWN);
     expect(city.state.fortune.hand).not.toBeNull();
     const open = city.masteryOpen()[0]!;
@@ -326,7 +324,7 @@ describe('legends', () => {
 
 describe('saving the deck', () => {
   it('comes back exactly as it was', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     run(city, FIRST_DAWN + DAY_SECONDS);
     refill(city);
     give(city, 'stranger-at-the-edge', 'river-in-flood', 'cedar-rafts');
@@ -339,12 +337,12 @@ describe('saving the deck', () => {
     const f = city.state.fortune;
     expect(f.hand).not.toBeNull();
     expect(f.effects.length + f.looming.length).toBeGreaterThan(0);
-    const loaded = parseSave(serialize(city.state, 'now'), MAP);
+    const loaded = parseSave(serialize(city.state, 'now'));
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     expect(loaded.state.fortune).toEqual(f);
     // And the loaded city is dealt the same hands from then on.
-    const again = new City(MAP, loaded.state);
+    const again = new City(H, loaded.state);
     city.passHand();
     again.passHand();
     toDawn(city);
@@ -353,22 +351,22 @@ describe('saving the deck', () => {
   });
 
   it('gives a city saved before there was a deck a fresh one', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     run(city, FIRST_DAWN + 3 * DAY_SECONDS);
     const file = JSON.parse(serialize(city.state, 'then'));
     file.version = 2;
     delete file.city.fortune;
-    const loaded = parseSave(JSON.stringify(file), MAP);
+    const loaded = parseSave(JSON.stringify(file));
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     expect(loaded.state.fortune).toEqual(newFortune(5));
     // Its first hand comes at the next dawn.
-    const again = new City(MAP, loaded.state);
+    const again = new City(H, loaded.state);
     expect(of(toDawn(again), 'hand').length).toBe(1);
   });
 
   it('throws away whatever it does not recognise', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     run(city, FIRST_DAWN);
     const file = JSON.parse(serialize(city.state, 'then'));
     file.city.fortune = {
@@ -379,7 +377,7 @@ describe('saving the deck', () => {
       flags: { ok: 2, bad: 'x' }, dealt: { 'no-such-card': 2, 'soft-rains': 2 }, played: 7,
       legends: ['garden', 'house', 'garden', 12], chronicle: [{ day: 2, card: 'soft-rains', option: 0, grade: 1, how: 'chosen' }, { card: 'gone' }],
     };
-    const loaded = parseSave(JSON.stringify(file), MAP);
+    const loaded = parseSave(JSON.stringify(file));
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     const f = loaded.state.fortune;
@@ -395,6 +393,6 @@ describe('saving the deck', () => {
     expect(f.legends).toEqual(['garden']);
     expect(f.chronicle).toEqual([{ day: 2, card: 'soft-rains', option: 0, grade: 1, how: 'chosen' }]);
     // A city can be run from it.
-    expect(() => run(new City(MAP, loaded.state), 2 * DAY_SECONDS)).not.toThrow();
+    expect(() => run(new City(H, loaded.state), 2 * DAY_SECONDS)).not.toThrow();
   });
 });

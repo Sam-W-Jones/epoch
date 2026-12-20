@@ -1,8 +1,7 @@
-import type { BuildingId, LegendId } from '../data/buildings';
-import { CARD_LIST } from '../data/cards';
+import type { BuildingDef, BuildingId, LegendId, LineageId } from '../data/buildings';
 import { ASPECTS, type AspectId, type CardDef, type Grade, type Judge, type OptionDef, type Outcome, type When } from '../data/cards/types';
 import { RESOURCES, emptyBundle, type Bundle, type ResourceId } from '../data/resources';
-import { TECH_LIST, type Mods, type TechId, type TreeId } from '../data/techs';
+import type { Mods, TechId, TreeId } from '../data/techs';
 import type { City } from './city';
 import { Rng, mix32 } from './rng';
 
@@ -122,8 +121,8 @@ const ASPECT_OF: Record<TreeId, AspectId> = {
   agriculture: 'plenty', craft: 'craft', architecture: 'works', warfare: 'might', trade: 'trade', faith: 'faith', statecraft: 'order',
 };
 
-/** Which aspect a building counts towards, and how much each of its levels is worth. */
-export const BUILDING_ASPECT: Record<BuildingId, readonly [AspectId, number]> = {
+/** Which aspect each lineage counts towards, and how much each of its levels is worth. */
+const LINEAGE_ASPECT: Record<LineageId, readonly [AspectId, number]> = {
   farm: ['plenty', 0.3], fishery: ['plenty', 0.3],
   woodcutter: ['craft', 0.4], brickyard: ['craft', 0.4],
   house: ['works', 0.2], ziggurat: ['works', 1.5],
@@ -131,8 +130,12 @@ export const BUILDING_ASPECT: Record<BuildingId, readonly [AspectId, number]> = 
   market: ['trade', 1.5],
   shrine: ['faith', 0.75],
   storehouse: ['order', 0.75],
-  garden: ['faith', 3], tower: ['order', 3], weir: ['works', 3],
 };
+
+/** Which aspect a building counts towards, and how much each of its levels is worth. A legend says for itself. */
+export function aspectOf(def: BuildingDef): readonly [AspectId, number] {
+  return def.aspect ?? LINEAGE_ASPECT[def.id as LineageId] ?? ['works', 0];
+}
 
 /**
  * A city's standing in each of the seven aspects: one for every discovery
@@ -141,7 +144,7 @@ export const BUILDING_ASPECT: Record<BuildingId, readonly [AspectId, number]> = 
  */
 export function aspects(city: City): Record<AspectId, number> {
   const out = Object.fromEntries(ASPECTS.map((a) => [a, 0])) as Record<AspectId, number>;
-  for (const t of TECH_LIST) {
+  for (const t of city.heritage.techList) {
     const rank = city.techRank(t.id);
     if (rank > 0) out[ASPECT_OF[t.tree]] += 1 + 0.5 * (rank - 1);
   }
@@ -151,7 +154,9 @@ export function aspects(city: City): Record<AspectId, number> {
   }
   for (const p of Object.values(city.state.plots)) {
     if (!p.building || p.level < 1) continue;
-    const [aspect, worth] = BUILDING_ASPECT[p.building];
+    const def = city.heritage.buildings[p.building];
+    if (!def) continue;
+    const [aspect, worth] = aspectOf(def);
     out[aspect] += worth * p.level;
   }
   return out;
@@ -304,7 +309,7 @@ export function inDeck(city: City, card: CardDef, day: number): boolean {
 
 /** Everything that could be dealt today. */
 export function deckOf(city: City, day: number): CardDef[] {
-  return CARD_LIST.filter((c) => inDeck(city, c, day));
+  return city.heritage.cardList.filter((c) => inDeck(city, c, day));
 }
 
 function pickWeighted(rng: Rng, from: readonly CardDef[]): CardDef {

@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CAMP_HOUSING, City, EAT, MIN_POPULATION, crewsFor } from '../src/core/city';
 import { dayAt, hourAt } from '../src/core/clock';
-import { GOALS, currentGoal } from '../src/core/goals';
+import { currentGoal } from '../src/core/goals';
 import { decodeShare, encodeShare, parseSave, serialize } from '../src/core/save';
-import { levelDef } from '../src/data/buildings';
-import { RIVER_VALLEY as MAP } from '../src/data/maps/riverValley';
-import { refill, rich, run } from './helpers';
+import { GOALS, H, MAP, levelDef, refill, rich, run } from './helpers';
 
 describe('founding', () => {
   it('starts with settlers, stores and empty plots', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     expect(city.state.population).toBe(MAP.start.population);
     expect(city.state.epoch).toBe(1);
     expect(Object.values(city.state.plots).every((p) => p.building === null)).toBe(true);
@@ -17,7 +15,7 @@ describe('founding', () => {
   });
 
   it('can never be stuck: the settlers gather a little food and timber on their own', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.resources = { food: 0, timber: 0, brick: 0, favour: 0 };
     run(city, 240);
     expect(city.state.resources.timber).toBeGreaterThanOrEqual(levelDef('woodcutter', 1)!.cost.timber!);
@@ -37,7 +35,7 @@ describe('building', () => {
   });
 
   it('charges the cost up front and refuses what the city cannot afford', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.resources.timber = 25;
     expect(city.build('lot-a1', 'house').ok).toBe(true);
     expect(city.state.resources.timber).toBe(5);
@@ -145,7 +143,7 @@ describe('economy', () => {
   });
 
   it('produces by the minute and stops at the storage cap', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.resources.timber = 0;
     city.state.plots['grove-1'] = { building: 'woodcutter', level: 1, job: null };
     city.load(city.state);
@@ -156,7 +154,7 @@ describe('economy', () => {
   });
 
   it('storehouses and shrines raise what the city can keep', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     const before = { ...city.economy.caps };
     city.state.plots['lot-a1'] = { building: 'storehouse', level: 1, job: null };
     city.state.plots['lot-a2'] = { building: 'shrine', level: 1, job: null };
@@ -166,7 +164,7 @@ describe('economy', () => {
   });
 
   it('people eat, and move in while there is food and room', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.plots['lot-a1'] = { building: 'house', level: 2, job: null };
     city.state.plots['field-1'] = { building: 'farm', level: 2, job: null };
     city.load(city.state);
@@ -176,7 +174,7 @@ describe('economy', () => {
   });
 
   it('a city with no food shrinks until it can feed itself, and says so', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.population = 40;
     city.state.resources.food = 0;
     for (const id of ['lot-a1', 'lot-a2', 'lot-a3', 'lot-c1', 'lot-c2']) city.state.plots[id] = { building: 'house', level: 2, job: null };
@@ -227,7 +225,7 @@ describe('epochs', () => {
 
 describe('determinism and saves', () => {
   const play = (): City => {
-    const city = new City(MAP);
+    const city = new City(H);
     city.build('grove-1', 'woodcutter');
     city.research('weaving');
     city.research('council');
@@ -254,11 +252,11 @@ describe('determinism and saves', () => {
     expect(city.state.queue).toEqual(['donkeys']);
     expect(city.knows('weaving') && city.knows('council')).toBe(true);
     const text = serialize(city.state, '2026-12-20T12:00:00Z');
-    const loaded = parseSave(text, MAP);
+    const loaded = parseSave(text);
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     expect(loaded.state).toEqual(city.state);
-    const a = new City(MAP, loaded.state), b = city;
+    const a = new City(H, loaded.state), b = city;
     run(a, 120);
     run(b, 120);
     expect(a.state).toEqual(b.state);
@@ -274,19 +272,19 @@ describe('determinism and saves', () => {
   });
 
   it('rejects rubbish and drops what it does not recognise', () => {
-    expect(parseSave('not json', MAP).ok).toBe(false);
-    expect(parseSave('{"game":"other"}', MAP).ok).toBe(false);
-    const future = JSON.parse(serialize(new City(MAP).state, ''));
+    expect(parseSave('not json').ok).toBe(false);
+    expect(parseSave('{"game":"other"}').ok).toBe(false);
+    const future = JSON.parse(serialize(new City(H).state, ''));
     future.version = 99;
-    expect(parseSave(JSON.stringify(future), MAP).ok).toBe(false);
+    expect(parseSave(JSON.stringify(future)).ok).toBe(false);
 
-    const odd = JSON.parse(serialize(new City(MAP).state, ''));
+    const odd = JSON.parse(serialize(new City(H).state, ''));
     odd.city.plots['lot-a1'] = { building: 'spaceport', level: 3, job: null };
     odd.city.plots['lot-a2'] = { building: 'farm', level: 1, job: null }; // wrong ground
     odd.city.plots['lot-a3'] = { building: 'house', level: 99, job: null };
     odd.city.resources.timber = -5;
     odd.city.epoch = 40;
-    const loaded = parseSave(JSON.stringify(odd), MAP);
+    const loaded = parseSave(JSON.stringify(odd));
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     expect(loaded.state.plots['lot-a1']!.building).toBeNull();

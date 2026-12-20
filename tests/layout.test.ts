@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { HOUSE_MAX_LEVEL, buildHouse } from '../src/kit/buildings/house';
-import { WALL_MAX_TIER, buildWall } from '../src/kit/buildings/wall';
-import { buildZiggurat } from '../src/kit/buildings/ziggurat';
+import { HOUSE_MAX_LEVEL, buildHouse } from '../src/kit/two-rivers/house';
+import { WALL_MAX_TIER, buildWall } from '../src/kit/two-rivers/wall';
+import { buildZiggurat } from '../src/kit/two-rivers/ziggurat';
 import { FIELDS, PLOTS, POTTERY, ROADS, SLAB, WALL, WATER_Y, WELL, ZIGGURAT, heightAt, riverDistance, segmentDistance } from '../src/lookdev/layout';
 
 /**

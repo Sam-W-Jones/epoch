@@ -1,17 +1,15 @@
 import { Rng } from '../core/rng';
 import { buildRoadGraph, findPath, nearestNode, type RoadGraph } from '../core/roads';
 import type { MapDef } from '../data/map';
+import type { DressLook } from '../kit/kit';
 import { Pal, vary } from '../kit/palette';
 import { PuppetCrowd, type Puppet, type PuppetLook } from '../kit/puppet';
 
-const TUNICS = [Pal.wool, Pal.wool, Pal.madder, Pal.saffron, Pal.olive, Pal.indigo, Pal.mudbrickLight];
-const KILTS = [Pal.wool, Pal.mudbrickLight, Pal.reed, Pal.wool, Pal.redOchre];
-
-function civilianLook(rng: Rng): PuppetLook {
+function civilianLook(rng: Rng, dress: DressLook): PuppetLook {
   return {
     skin: rng.pick(Pal.skin),
-    tunic: vary(rng.pick(TUNICS), 0.1, rng.next()),
-    kilt: vary(rng.pick(KILTS), 0.1, rng.next()),
+    tunic: vary(rng.pick(dress.tunics), 0.1, rng.next()),
+    kilt: vary(rng.pick(dress.kilts), 0.1, rng.next()),
     cap: Pal.hair,
     scale: rng.range(1.05, 1.2),
   };
@@ -64,11 +62,11 @@ export class Townsfolk {
   private places: Place[] = [];
   private wanted = 3;
 
-  constructor(map: MapDef) {
+  constructor(map: MapDef, dress: DressLook) {
     this.map = map;
     this.graph = buildRoadGraph(map.roads);
     for (let i = 0; i < MAX_WALKERS; i++) {
-      const puppet = this.crowd.add(civilianLook(this.rng), this.rng.next());
+      const puppet = this.crowd.add(civilianLook(this.rng, dress), this.rng.next());
       puppet.x = map.camp.x + this.rng.range(-2, 2);
       puppet.z = map.camp.z + this.rng.range(2.5, 4.5);
       puppet.visible = false;
@@ -76,7 +74,7 @@ export class Townsfolk {
     }
     for (let i = 0; i < BUILDERS; i++) {
       const home: Point = [map.camp.x - 1.4 + (i % 3) * 1.0, map.camp.z + 3.0 + Math.floor(i / 3) * 0.9];
-      const puppet = this.crowd.add({ ...civilianLook(this.rng), tunic: Pal.mudbrickLight, kilt: Pal.wool }, this.rng.next());
+      const puppet = this.crowd.add({ ...civilianLook(this.rng, dress), ...dress.founders }, this.rng.next());
       puppet.x = home[0];
       puppet.z = home[1];
       puppet.yaw = 0.6;

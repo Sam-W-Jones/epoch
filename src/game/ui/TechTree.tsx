@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { useStore } from 'zustand';
 import type { City } from '../../core/city';
 import { epochDef } from '../../data/epochs';
-import { LAST_TIER, MASTERY, TECHS, TECH_LIST, TREES, TREE_INFO, masteryKey, techCost, techsIn, type TechDef, type TechId, type TreeId } from '../../data/techs';
+import { TREES, TREE_INFO, masteryKey, techCost, type TechDef, type TechId, type TreeId } from '../../data/techs';
 import { amount, duration, modLines, numeral, unlockLines, workLine } from '../describe';
+import type { Heritage } from '../../data/heritage';
 import type { Game } from '../game';
 import { ui } from '../store';
 import { ICON } from './icons';
@@ -38,13 +39,14 @@ type Focus = { tech: TechId } | { tree: TreeId; tier: number };
 
 /** The discoveries: seven fields, tier above tier, and what the city is working on. */
 export function TechTree({ game }: { game: Game }): ReactNode {
+  const h = game.heritage;
   const wanted = useStore(ui, (s) => s.tech);
   const city = game.city, s = city.state;
   const [mastery, setMastery] = useState<{ tree: TreeId; tier: number } | null>(null);
   const [hover, setHover] = useState<TechId | null>(null);
   const grid = useRef<HTMLDivElement>(null);
 
-  const fallback = s.research?.tech ?? TECH_LIST.find((t) => stateOf(city, t) === 'ready')?.id ?? (TECH_LIST[0] as TechDef).id;
+  const fallback = s.research?.tech ?? h.techList.find((t) => stateOf(city, t) === 'ready')?.id ?? (h.techList[0] as TechDef).id;
   const focus: Focus = mastery ?? { tech: wanted ?? fallback };
   const focusTech = 'tech' in focus ? focus.tech : null;
   const pick = (tech: TechId): void => {
@@ -65,7 +67,7 @@ export function TechTree({ game }: { game: Game }): ReactNode {
           <small className="eyebrow">Discoveries</small>
           <h2>What the city knows</h2>
           <p>
-            {found.count} of {TECH_LIST.length} made, in {found.trees} of {TREES.length} fields
+            {found.count} of {h.techList.length} made, in {found.trees} of {TREES.length} fields
           </p>
         </div>
         <Desk game={game} pick={pick} />
@@ -76,9 +78,9 @@ export function TechTree({ game }: { game: Game }): ReactNode {
 
       <div className="tech-body">
         <div className="tech-grid" ref={grid}>
-          <Links root={grid} focus={hover ?? focusTech} />
+          <Links h={h} root={grid} focus={hover ?? focusTech} />
           {TREES.map((tree) => {
-            const mine = TECH_LIST.filter((t) => t.tree === tree);
+            const mine = h.techList.filter((t) => t.tree === tree);
             const known = mine.filter((t) => city.knows(t.id)).length;
             return (
               <div key={tree} className={`tree tree-${tree}`}>
@@ -88,14 +90,14 @@ export function TechTree({ game }: { game: Game }): ReactNode {
                     {known}/{mine.length}
                   </span>
                 </header>
-                {Array.from({ length: LAST_TIER }, (_, i) => i + 1).map((tier) => {
+                {Array.from({ length: h.lastTier }, (_, i) => i + 1).map((tier) => {
                   const closed = tier > s.epoch;
                   return (
                     <div key={tier} className={`tier${closed ? ' closed' : ''}`}>
                       <small className="tier-name">
                         {numeral(tier)} · {epochDef(tier).name}
                       </small>
-                      {techsIn(tree, tier).map((def) => (
+                      {h.techsIn(tree, tier).map((def) => (
                         <Node key={def.id} city={city} def={def} on={focusTech === def.id} pick={pick} hover={setHover} go={(id) => game.research(id)} />
                       ))}
                       <MasteryNode city={city} tree={tree} tier={tier} on={!!mastery && mastery.tree === tree && mastery.tier === tier} pick={() => setMastery({ tree, tier })} />
@@ -108,7 +110,7 @@ export function TechTree({ game }: { game: Game }): ReactNode {
         </div>
 
         <aside className="tech-detail">
-          {'tech' in focus ? <Detail game={game} def={TECHS[focus.tech]} pick={pick} /> : <MasteryDetail game={game} tree={focus.tree} tier={focus.tier} />}
+          {'tech' in focus ? <Detail game={game} def={h.techs[focus.tech]} pick={pick} /> : <MasteryDetail game={game} tree={focus.tree} tier={focus.tier} />}
         </aside>
       </div>
     </section>
@@ -116,6 +118,7 @@ export function TechTree({ game }: { game: Game }): ReactNode {
 }
 
 function Node({ city, def, on, pick, hover, go }: { city: City; def: TechDef; on: boolean; pick: (id: TechId) => void; hover: (id: TechId | null) => void; go: (id: TechId) => void }): ReactNode {
+  const h = city.heritage;
   const state = stateOf(city, def);
   const rank = city.techRank(def.id);
   const next = techCost(def, Math.min(def.ranks, rank + 1));
@@ -155,19 +158,20 @@ function Node({ city, def, on, pick, hover, go }: { city: City; def: TechDef; on
         {def.work && <span className="tag city" title="Adds something to the city you can see">{ICON.city}</span>}
       </span>
       {state === 'now' && research && <Bar value={research.done / next.knowledge} tone="gold" />}
-      {state === 'blocked' && missing && <span className="node-needs">after {TECHS[missing].name}</span>}
+      {state === 'blocked' && missing && <span className="node-needs">after {h.techs[missing].name}</span>}
     </button>
   );
 }
 
 function MasteryNode({ city, tree, tier, on, pick }: { city: City; tree: TreeId; tier: number; on: boolean; pick: () => void }): ReactNode {
-  const all = techsIn(tree, tier);
+  const h = city.heritage;
+  const all = h.techsIn(tree, tier);
   const known = all.filter((t) => city.knows(t.id)).length;
   const chosen = city.masteryPick(tree, tier);
   const open = city.mastered(tree, tier) && chosen === undefined && tier <= city.state.epoch;
-  const perk = chosen !== undefined ? MASTERY[masteryKey(tree, tier)][chosen] : null;
+  const perk = chosen !== undefined ? h.mastery[masteryKey(tree, tier)][chosen] : null;
   return (
-    <button className={`mastery${perk ? ' chosen' : open ? ' open' : ''}${on ? ' on' : ''}`} onClick={pick} title="Mastery: learn all five to choose a lasting perk">
+    <button className={`mastery${perk ? ' chosen' : open ? ' open' : ''}${on ? ' on' : ''}`} onClick={pick} title="Mastery: learn every discovery in this tier to choose a lasting perk">
       <i className="gem" />
       <span>{perk ? perk.name : open ? 'Choose a perk' : `Mastery · ${known}/${all.length}`}</span>
     </button>
@@ -176,10 +180,11 @@ function MasteryNode({ city, tree, tier, on, pick }: { city: City; tree: TreeId;
 
 /** What the city is working on now, what is lined up, and how fast it learns. */
 function Desk({ game, pick }: { game: Game; pick: (id: TechId) => void }): ReactNode {
+  const h = game.heritage;
   const city = game.city, s = city.state, eco = city.economy;
   const research = s.research;
   const waiting = city.researchWaiting;
-  const def = research ? TECHS[research.tech] : null;
+  const def = research ? h.techs[research.tech] : null;
   const need = def ? techCost(def, city.techRank(def.id) + 1).knowledge : 1;
   return (
     <div className="desk">
@@ -207,7 +212,7 @@ function Desk({ game, pick }: { game: Game; pick: (id: TechId) => void }): React
         ) : (
           <>
             <div className="desk-line">
-              <span className={waiting ? 'warn' : ''}>{waiting ? `Waiting for ${waiting} to begin ${TECHS[s.queue[0] as TechId].name}` : 'Nothing in hand. Choose a discovery.'}</span>
+              <span className={waiting ? 'warn' : ''}>{waiting ? `Waiting for ${waiting} to begin ${h.techs[s.queue[0] as TechId].name}` : 'Nothing in hand. Choose a discovery.'}</span>
               <span>
                 {amount(s.insight)} / {eco.insightCap} kept
               </span>
@@ -222,9 +227,9 @@ function Desk({ game, pick }: { game: Game; pick: (id: TechId) => void }): React
             <li key={id}>
               <i>{i + 1}</i>
               <button className="link" onClick={() => pick(id)}>
-                {TECHS[id].name}
+                {h.techs[id].name}
               </button>
-              <button className="x" onClick={() => game.cancelResearch(id)} aria-label={`Remove ${TECHS[id].name} from the line`}>
+              <button className="x" onClick={() => game.cancelResearch(id)} aria-label={`Remove ${h.techs[id].name} from the line`}>
                 ×
               </button>
             </li>
@@ -236,15 +241,16 @@ function Desk({ game, pick }: { game: Game; pick: (id: TechId) => void }): React
 }
 
 function Detail({ game, def, pick }: { game: Game; def: TechDef; pick: (id: TechId) => void }): ReactNode {
+  const h = game.heritage;
   const city = game.city;
   const state = stateOf(city, def);
   const rank = city.techRank(def.id);
   const next = techCost(def, Math.min(def.ranks, rank + 1));
   const can = city.canResearch(def.id);
   const busy = !!city.state.research || city.state.queue.length > 0;
-  const leads = TECH_LIST.filter((t) => t.needs.includes(def.id));
-  const gives = [...unlockLines(def), ...modLines(def.mods)];
-  const seen = workLine(def);
+  const leads = h.techList.filter((t) => t.needs.includes(def.id));
+  const gives = [...unlockLines(h, def), ...modLines(h, def.mods)];
+  const seen = workLine(h, def);
 
   return (
     <>
@@ -276,7 +282,7 @@ function Detail({ game, def, pick }: { game: Game; def: TechDef; pick: (id: Tech
           {def.needs.map((n) => (
             <button key={n} className={`link${city.knows(n) ? ' met' : ''}`} onClick={() => pick(n)}>
               {city.knows(n) ? '✓ ' : city.planned(n) ? '… ' : '○ '}
-              {TECHS[n].name}
+              {h.techs[n].name}
             </button>
           ))}
         </div>
@@ -336,12 +342,13 @@ function Detail({ game, def, pick }: { game: Game; def: TechDef; pick: (id: Tech
 }
 
 function MasteryDetail({ game, tree, tier }: { game: Game; tree: TreeId; tier: number }): ReactNode {
+  const h = game.heritage;
   const city = game.city;
-  const all = techsIn(tree, tier);
+  const all = h.techsIn(tree, tier);
   const known = all.filter((t) => city.knows(t.id)).length;
   const chosen = city.masteryPick(tree, tier);
   const open = city.mastered(tree, tier) && chosen === undefined;
-  const perks = MASTERY[masteryKey(tree, tier)];
+  const perks = h.mastery[masteryKey(tree, tier)];
   return (
     <>
       <small className="eyebrow">
@@ -360,7 +367,7 @@ function MasteryDetail({ game, tree, tier }: { game: Game; tree: TreeId; tier: n
           <h3>{perk.name}</h3>
           <p>{perk.text}</p>
           <ul className="effects">
-            {modLines(perk.mods).map((m) => (
+            {modLines(h, perk.mods).map((m) => (
               <li key={m}>{m}</li>
             ))}
           </ul>
@@ -382,7 +389,7 @@ interface Link {
 }
 
 /** Lines from the discovery in focus back to what it needs and on to what it opens. */
-function Links({ root, focus }: { root: React.RefObject<HTMLDivElement | null>; focus: TechId | null }): ReactNode {
+function Links({ h, root, focus }: { h: Heritage; root: React.RefObject<HTMLDivElement | null>; focus: TechId | null }): ReactNode {
   const [links, setLinks] = useState<Link[]>([]);
   const [box, setBox] = useState<[number, number]>([0, 0]);
   const [resized, setResized] = useState(0);
@@ -420,11 +427,11 @@ function Links({ root, focus }: { root: React.RefObject<HTMLDivElement | null>; 
       return `M${x0},${a.y} C${x0 + bend},${a.y} ${x1 - bend},${b.y} ${x1},${b.y}`;
     };
     const out: Link[] = [];
-    for (const need of TECHS[focus].needs) {
+    for (const need of h.techs[focus].needs) {
       const d = join(need, focus);
       if (d) out.push({ d, kind: 'need' });
     }
-    for (const t of TECH_LIST) {
+    for (const t of h.techList) {
       if (!t.needs.includes(focus)) continue;
       const d = join(focus, t.id);
       if (d) out.push({ d, kind: 'lead' });

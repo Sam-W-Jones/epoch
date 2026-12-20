@@ -2,23 +2,30 @@ import { describe, expect, it } from 'vitest';
 import { BASE_INSIGHT, BASE_KNOWLEDGE, City, KNOWLEDGE_PER_HEAD, QUEUE_MAX, START_INSIGHT, crewsFor } from '../src/core/city';
 import { parseSave, serialize } from '../src/core/save';
 import { totalMods } from '../src/core/tech';
-import { BUILDINGS, BUILDING_IDS, levelDef } from '../src/data/buildings';
 import { LAST_PLAYABLE_EPOCH } from '../src/data/epochs';
-import { RIVER_VALLEY as MAP } from '../src/data/maps/riverValley';
-import { MASTERY, TECHS, TECH_IDS, TECH_LIST, TREES, gateOf, masteryKey, techCost, techsIn, type TechId } from '../src/data/techs';
-import { WORK_IDS } from '../src/data/works';
-import { ALL_TECHS, know, refill, run } from './helpers';
+import type { BuildingDef, BuildingId } from '../src/data/buildings';
+import { HERITAGE_LIST } from '../src/data/heritages';
+import { TREES, masteryKey, techCost, type TechId } from '../src/data/techs';
+import { ALL_TECHS, H, MAP, TECHS, gateOf, know, levelDef, refill, run } from './helpers';
 
-describe('the trees as written', () => {
-  it('has seven trees with five discoveries in each tier', () => {
+describe.each(HERITAGE_LIST.map((h) => ({ name: h.name, h })))('the trees of the $name, as written', ({ h }) => {
+  const H = h, MAP = h.map, BUILDINGS = h.buildings as Record<BuildingId, BuildingDef>, BUILDING_IDS = h.buildingIds;
+  const TECHS = h.techs, TECH_LIST = h.techList, MASTERY = h.mastery, WORK_IDS = h.workIds;
+  const levelDef = (id: BuildingId, level: number) => h.level(id, level);
+  const gateOf = (id: BuildingId, level: number) => h.gateOf(id, level);
+
+  it('has seven trees with five discoveries in each tier, and a sixth in the tree its people favour', () => {
     expect(TREES.length).toBe(7);
-    expect(TECH_LIST.length).toBe(70);
-    for (const tree of TREES) for (let tier = 1; tier <= LAST_PLAYABLE_EPOCH; tier++) expect(techsIn(tree, tier).length, `${tree} ${tier}`).toBe(5);
+    expect(TREES).toContain(h.favoured);
+    for (const tree of TREES) {
+      for (let tier = 1; tier <= LAST_PLAYABLE_EPOCH; tier++) expect(h.techsIn(tree, tier).length, `${tree} ${tier}`).toBe(tree === h.favoured ? 6 : 5);
+    }
+    expect(TECH_LIST.length).toBe((TREES.length * 5 + 1) * LAST_PLAYABLE_EPOCH);
     expect(new Set(TECH_LIST.map((t) => t.name)).size).toBe(TECH_LIST.length);
   });
 
   it('asks only for discoveries of the same tier or an earlier one, never in a circle', () => {
-    const order = new Map(TECH_IDS.map((id, i) => [id, i]));
+    const order = new Map<string, number>(TECH_LIST.map((t, i) => [t.id, i]));
     for (const t of TECH_LIST) {
       expect(t.tier, t.id).toBeGreaterThanOrEqual(1);
       expect(t.tier, t.id).toBeLessThanOrEqual(LAST_PLAYABLE_EPOCH);
@@ -110,7 +117,7 @@ describe('the trees as written', () => {
 
   it('never asks for goods a city could not hold when the discovery comes up', () => {
     // Tier one is learned before there is a storehouse or a shrine.
-    const fresh = new City(MAP).economy.caps;
+    const fresh = new City(H).economy.caps;
     for (const t of TECH_LIST) {
       if (t.tier !== 1) continue;
       const top = techCost(t, t.ranks).cost;
@@ -118,10 +125,11 @@ describe('the trees as written', () => {
       expect(top.favour ?? 0, t.id).toBe(0);
     }
     // Tier two is learned by a city with one terrace and one plain shrine at least.
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.epoch = 2;
-    city.state.plots['ziggurat'] = { building: 'ziggurat', level: 1, job: null };
-    city.state.plots['lot-p1'] = { building: 'shrine', level: 1, job: null };
+    const monument = MAP.plots.find((p) => p.kind === 'monument')!, lot = MAP.plots.find((p) => p.kind === 'lot')!;
+    city.state.plots[monument.id] = { building: 'ziggurat', level: 1, job: null };
+    city.state.plots[lot.id] = { building: 'shrine', level: 1, job: null };
     city.load(city.state);
     const caps = city.economy.caps;
     for (const t of TECH_LIST) {
@@ -133,7 +141,7 @@ describe('the trees as written', () => {
 
 describe('research', () => {
   it('starts with enough insight to make a first discovery at once', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     expect(city.state.insight).toBe(START_INSIGHT);
     expect(city.economy.knowledge).toBeCloseTo(BASE_KNOWLEDGE + KNOWLEDGE_PER_HEAD * MAP.start.population, 5);
     expect(city.research('mudbrick').ok).toBe(true);
@@ -147,7 +155,7 @@ describe('research', () => {
   });
 
   it('takes as long as the knowledge takes to come in', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.insight = 0;
     city.research('wells');
     const perMinute = city.economy.knowledge;
@@ -159,7 +167,7 @@ describe('research', () => {
   });
 
   it('keeps unspent knowledge as insight, up to a limit', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     run(city, 600);
     expect(city.state.insight).toBeCloseTo(BASE_INSIGHT, 5);
     know(city, 'epics');
@@ -167,7 +175,7 @@ describe('research', () => {
   });
 
   it('refuses what is out of reach and says which discovery is missing', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     const early = city.canResearch('shaduf');
     expect(early).toMatchObject({ ok: false, tech: 'sowing' });
     const late = city.canResearch('fired');
@@ -180,7 +188,7 @@ describe('research', () => {
   });
 
   it('lines discoveries up and takes them in order, paying as each begins', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.insight = 0;
     expect(city.research('sowing').ok).toBe(true);
     expect(city.research('shaduf').ok).toBe(true); // waits on sowing, which is in hand
@@ -199,7 +207,7 @@ describe('research', () => {
   });
 
   it('waits for the goods the next discovery costs', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     city.research('council');
     city.research('palisade');
     city.state.resources.timber = 0;
@@ -214,7 +222,7 @@ describe('research', () => {
   });
 
   it('gives everything back when a discovery is dropped, and drops what waited on it', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.insight = 0;
     city.research('sowing');
     city.research('shaduf');
@@ -231,7 +239,7 @@ describe('research', () => {
   });
 
   it('learns ranked discoveries one rank at a time, each dearer', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     know(city);
     for (let rank = 1; rank <= 3; rank++) {
       refill(city);
@@ -246,7 +254,7 @@ describe('research', () => {
 
 describe('what discoveries do', () => {
   it('holds back buildings and levels until they are discovered', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.resources = { food: 200, timber: 200, brick: 200, favour: 50 };
     const blocked = city.canBuild('clay-1', 'brickyard');
     expect(blocked).toMatchObject({ ok: false, tech: 'mudbrick' });
@@ -259,7 +267,7 @@ describe('what discoveries do', () => {
   });
 
   it('adds to what buildings make, never compounding', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.population = 30;
     city.state.plots['field-1'] = { building: 'farm', level: 1, job: null };
     city.load(city.state);
@@ -274,7 +282,7 @@ describe('what discoveries do', () => {
   });
 
   it('scales what a building yields by how well it is staffed', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     know(city, 'tokens');
     city.state.population = 0;
     city.state.plots['lot-a1'] = { building: 'storehouse', level: 1, job: null };
@@ -286,7 +294,7 @@ describe('what discoveries do', () => {
   });
 
   it('adds crews, speeds building and cheapens it', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     expect(city.economy.crews).toBe(crewsFor(1));
     know(city, 'gangs', 'copper', 'palisade', 'earthworks');
     expect(city.economy.crews).toBe(crewsFor(1) + 1);
@@ -303,9 +311,9 @@ describe('what discoveries do', () => {
   });
 
   it('never discounts below half', () => {
-    const totals = totalMods({ seals: 1, archives: 1, earthworks: 1 }, { 'craft:2': 0, 'architecture:2': 1 });
+    const totals = totalMods(H, { seals: 1, archives: 1, earthworks: 1 }, { 'craft:2': 0, 'architecture:2': 1 });
     expect(totals.cost + totals.costOf.wall).toBeLessThan(-0.5);
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.techs = { seals: 1, archives: 1, earthworks: 1 };
     city.state.mastery = { 'craft:2': 0, 'architecture:2': 1 };
     city.load(city.state);
@@ -313,7 +321,7 @@ describe('what discoveries do', () => {
   });
 
   it('counts discoveries toward the next epoch', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.population = 40;
     city.state.plots['ziggurat'] = { building: 'ziggurat', level: 1, job: null };
     know(city, 'mudbrick', 'shrines', 'mound');
@@ -331,7 +339,7 @@ describe('what discoveries do', () => {
 
 describe('mastery', () => {
   it('opens when a tier of a tree is learned, and is chosen once', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     know(city, 'sowing', 'shaduf', 'herding', 'granaries');
     expect(city.mastered('agriculture', 1)).toBe(false);
     expect(city.chooseMastery('agriculture', 1, 0).ok).toBe(false);
@@ -347,7 +355,7 @@ describe('mastery', () => {
 
 describe('saves and discoveries', () => {
   it('keeps discoveries, mastery and the queue, and drops what it does not know', () => {
-    const city = new City(MAP);
+    const city = new City(H);
     know(city, ...ALL_TECHS.filter((id) => TECHS[id].tier === 1 && TECHS[id].tree === 'faith'));
     city.chooseMastery('faith', 1, 0);
     city.research('sowing');
@@ -357,7 +365,7 @@ describe('saves and discoveries', () => {
     raw.city.techs.offerings = 99;
     raw.city.mastery['faith:9'] = 1;
     raw.city.queue.push('nonsense', 'shaduf', 'fired');
-    const loaded = parseSave(JSON.stringify(raw), MAP);
+    const loaded = parseSave(JSON.stringify(raw));
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     expect(loaded.state.techs).toEqual(city.state.techs);
@@ -381,7 +389,7 @@ describe('saves and discoveries', () => {
         },
       },
     };
-    const loaded = parseSave(JSON.stringify(old), MAP);
+    const loaded = parseSave(JSON.stringify(old));
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     const techs = loaded.state.techs;
@@ -389,7 +397,7 @@ describe('saves and discoveries', () => {
     expect(techs.fired).toBeUndefined();
     expect(loaded.state.insight).toBe(START_INSIGHT);
     // Nothing that stands has become impossible.
-    const city = new City(MAP, loaded.state);
+    const city = new City(H, loaded.state);
     for (const [id, p] of Object.entries(city.state.plots)) {
       if (!p.building) continue;
       for (let level = 1; level <= p.level; level++) {

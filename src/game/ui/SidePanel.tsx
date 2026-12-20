@@ -1,20 +1,20 @@
 import { useState, type ReactNode } from 'react';
-import { BUILDINGS, buildingsFor, levelDef, maxLevel, type BuildingId } from '../../data/buildings';
+import type { BuildingId } from '../../data/buildings';
 import { epochDef } from '../../data/epochs';
 import type { Result } from '../../core/city';
-import { RESOURCE_INFO, type ResourceId } from '../../data/resources';
-import { TECHS } from '../../data/techs';
-import { GROUND, effects, whole } from '../describe';
+import type { ResourceId } from '../../data/resources';
+import { effects, whole } from '../describe';
 import type { Game } from '../game';
 import { ICON } from './icons';
 import { Bar, Cost } from './parts';
 
 /** The panel for whatever plot is selected: what stands there, and what could. */
 export function SidePanel({ game, plotId }: { game: Game; plotId: string }): ReactNode {
+  const h = game.heritage;
   const city = game.city;
   const def = city.plotDef(plotId), ps = city.plot(plotId);
   if (!def || !ps) return null;
-  const ground = GROUND[def.kind];
+  const ground = h.grounds[def.kind];
   const close = (
     <button className="close" onClick={() => game.select(null)} aria-label="Close">
       ×
@@ -36,9 +36,9 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
   if (!ps.building) {
     // A legendary building is offered here only once fortune has given the right to raise it, and only once.
     const rights = city.state.fortune.legends;
-    const options = buildingsFor(def.kind)
-      .filter((id) => !BUILDINGS[id].legend || (rights.some((r) => r === id) && city.count(id) === 0 && !city.map.plots.some((p) => city.plot(p.id)?.building === id)))
-      .sort((a, b) => Number(!!BUILDINGS[b].legend) - Number(!!BUILDINGS[a].legend));
+    const options = h.buildingsFor(def.kind)
+      .filter((id) => !h.buildings[id].legend || (rights.some((r) => r === id) && city.count(id) === 0 && !city.map.plots.some((p) => city.plot(p.id)?.building === id)))
+      .sort((a, b) => Number(!!h.buildings[b].legend) - Number(!!h.buildings[a].legend));
     return (
       <aside className="panel side">
         {close}
@@ -46,7 +46,7 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
         <h2>{ground.name}</h2>
         <p>{ground.blurb}</p>
         {options.map((id) => {
-          const b = BUILDINGS[id], first = levelDef(id, 1);
+          const b = h.buildings[id], first = h.level(id, 1);
           if (!first) return null;
           const can = city.canBuild(plotId, id);
           return (
@@ -55,7 +55,7 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
               <h3>{first.name}</h3>
               <p>{b.blurb}</p>
               <ul className="effects">
-                {effects(first).map((e) => (
+                {effects(h, first).map((e) => (
                   <li key={e}>{e}</li>
                 ))}
               </ul>
@@ -72,12 +72,12 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
   }
 
   const id: BuildingId = ps.building;
-  const b = BUILDINGS[id];
-  const cur = ps.level > 0 ? levelDef(id, ps.level) : undefined;
-  const next = levelDef(id, ps.level + 1);
-  const top = maxLevel(id);
+  const b = h.buildings[id];
+  const cur = ps.level > 0 ? h.level(id, ps.level) : undefined;
+  const next = h.level(id, ps.level + 1);
+  const top = h.maxLevel(id);
   const staff = city.economy.staff[plotId];
-  const jobDef = ps.job ? levelDef(id, ps.job.level) : undefined;
+  const jobDef = ps.job ? h.level(id, ps.job.level) : undefined;
   const can = city.canUpgrade(plotId);
   const canDemolish = city.canDemolish(plotId);
   const boost = cur?.output ? city.mods.output[id] : 0;
@@ -106,7 +106,7 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
 
       {cur && (
         <ul className="effects now">
-          {effects(cur)
+          {effects(h, cur)
             .filter((e) => !staff || !e.endsWith('workers'))
             .map((e) => (
               <li key={e}>{e}</li>
@@ -129,7 +129,7 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
           <h3>{next.name}</h3>
           <p>{next.adds}</p>
           <ul className="effects">
-            {effects(next).map((e) => (
+            {effects(h, next).map((e) => (
               <li key={e}>{e}</li>
             ))}
           </ul>
@@ -149,6 +149,7 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
 
 /** Why something cannot be done, with a way to the discovery it is waiting for. */
 function Reason({ game, can }: { game: Game; can: Result }): ReactNode {
+  const h = game.heritage;
   if (can.ok) return null;
   const tech = can.tech;
   return (
@@ -156,7 +157,7 @@ function Reason({ game, can }: { game: Game; can: Result }): ReactNode {
       {can.reason}{' '}
       {tech && (
         <button className="link" onClick={() => game.openTech(tech)}>
-          {game.city.planned(tech) ? `${TECHS[tech].name} is being worked on` : `Show ${TECHS[tech].name}`}
+          {game.city.planned(tech) ? `${h.techs[tech].name} is being worked on` : `Show ${h.techs[tech].name}`}
         </button>
       )}
     </p>
@@ -190,6 +191,7 @@ const TRADED: ResourceId[] = ['food', 'timber', 'brick'];
 
 /** Swap one good for another at the market's rate. */
 function Barter({ game }: { game: Game }): ReactNode {
+  const h = game.heritage;
   const city = game.city;
   const [give, setGive] = useState<ResourceId>('timber');
   const [get, setGet] = useState<ResourceId>('brick');
@@ -201,7 +203,7 @@ function Barter({ game }: { game: Game }): ReactNode {
   const pick = (value: ResourceId, set: (r: ResourceId) => void, label: string): ReactNode => (
     <div className="pick" role="group" aria-label={label}>
       {TRADED.map((r) => (
-        <button key={r} className={`res-${r}${r === value ? ' on' : ''}`} onClick={() => set(r)} title={RESOURCE_INFO[r].name}>
+        <button key={r} className={`res-${r}${r === value ? ' on' : ''}`} onClick={() => set(r)} title={h.resources[r].name}>
           {ICON[r]}
         </button>
       ))}
@@ -217,7 +219,7 @@ function Barter({ game }: { game: Game }): ReactNode {
         {pick(get, setGet, 'Get')}
       </div>
       <p>
-        Every 10 {RESOURCE_INFO[give].name.toLowerCase()} fetches {whole(10 * rate)} {RESOURCE_INFO[get].name.toLowerCase()}.
+        Every 10 {h.resources[give].name.toLowerCase()} fetches {whole(10 * rate)} {h.resources[get].name.toLowerCase()}.
       </p>
       <div className="barter-row">
         {[10, 50].map((n) => (

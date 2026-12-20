@@ -50,14 +50,16 @@ export interface WorkSpot {
   /** The ground it claims, centred on the origin, in its own frame. Nothing else is planted there. */
   w: number;
   d: number;
-  /** land: open ground. street: on a road or the square. water: in the river. */
+  /** land: open ground. street: on a road or the square. water: in the river or the sea. */
   ground: 'land' | 'street' | 'water';
+  /** The work follows lines on the map (canals, paving) instead of standing on its spot. */
+  lines?: boolean;
   /** People stop here on their rounds. */
   visit?: boolean;
   seed: number;
 }
 
-/** A length of canal, dug when Irrigation Canals reaches a rank. */
+/** A length of canal, dug when the discovery that digs it reaches a rank. A map with no canals has none. */
 export interface CanalDef {
   rank: number;
   pts: Polyline;
@@ -91,17 +93,15 @@ export interface MapDef {
   };
 
   heightAt(x: number, z: number): number;
-  riverCentre(x: number): number;
-  riverHalfWidth(x: number): number;
-  /** Distance from the river's edge: negative in the channel. */
-  riverDistance(x: number, z: number): number;
+  /** Distance from the water's edge, river or sea: negative in the water. */
+  waterDistance(x: number, z: number): number;
   /** 1 inside the built-up area, falling to 0 outside it. */
   townMask(x: number, z: number): number;
   /** Distance to the nearest road as a fraction of its half width (<1 = on it). */
   roadness(x: number, z: number): number;
   /** 0–1: tilled soil. */
   soil(x: number, z: number): number;
-  /** 0–1: dug clay. */
+  /** 0–1: ground dug for building material: a clay bed, or the floor of a quarry. */
   clay(x: number, z: number): number;
 }
 

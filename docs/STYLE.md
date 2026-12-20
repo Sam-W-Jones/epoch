@@ -45,6 +45,7 @@ All colours live in [`src/kit/palette.ts`](../src/kit/palette.ts). Never write a
 | Plant materials | reed `#d2b566`, thatch `#bfa25a`, timber `#7c5837`, palm `#5c8a3a`, barley `#b9b24c` | Early buildings, roofs, scaffolding, vegetation, crops |
 | Accents | lapis `#2c55a6`, gold `#dcab3e`, bronze `#b5803d`, madder `#a93b2e`, indigo `#35508f`, saffron `#dba33a`, wool `#e3d7bd` | Trim, shrines, banners, awnings, clothing |
 | Ground and water | sand `#c4a574`, earth `#b08f62`, path `#dcc594`, soil `#86663f`, grass `#8f9c50`, water (depth-tinted teal to blue) | Terrain |
+| The Aegean kit | fieldstone, ashlar and whitewash; terracotta tile; column red; sea blue; olive, pine and cypress greens; pale bay rock, cliff and dust | Everything on the bay (section 8) |
 
 Rules:
 
@@ -103,7 +104,7 @@ Rules:
 
 ## 8. Buildings
 
-Buildings are **recipes**: functions that take a level and a seed and return geometry ([`src/kit/buildings/`](../src/kit/buildings)). See `house.ts` for the pattern, and open `gallery.html` to see every level of every building side by side.
+Buildings are **recipes**: functions that take a level and a seed and return geometry. Each heritage has a kit of its own in [`src/kit/<heritage>/`](../src/kit), which holds a recipe for every building line and public work, the dressing of its ground and its ground colours. See `two-rivers/house.ts` for the pattern, and open `gallery.html` to see every level of every building of each heritage side by side.
 
 - **A level is either an adornment or a rebuild.** An adornment keeps the building and adds to it (a store hut, an awning, a yard wall, a palm). A rebuild replaces it with the next material stage (reed → mudbrick → two-storey courtyard house). Roughly every second level is a rebuild.
 - **Every level must be visible from the default camera.** If you cannot tell level 3 from level 4 at city zoom, level 4 has not earned its place.
@@ -115,12 +116,29 @@ Buildings are **recipes**: functions that take a level and a seed and return geo
 - **Stay on the plot.** The core lies inside the plot and nothing but a palm crown or a banner reaches more than two metres past its edge (jetties over the water excepted). The tests check this for every building on every plot it can stand on.
 - A recipe may also report where its **smoke** rises and where its **lamp** burns at night.
 
-**Public works** are what discoveries add to the valley ([`src/kit/works/`](../src/kit/works)). They follow the same rules as buildings, with four of their own:
+**Public works** are what discoveries add to the valley or the bay (they live in the kit beside the buildings). They follow the same rules as buildings, with four of their own:
 
 - **They take no plot.** Each has a fixed spot on the map with a footprint; plots, roads, other works and the scattered trees and rocks keep clear of it. The tests check every spot.
 - **Small beside a building.** A work is a detail of the city, not a rival to the houses: a well, a fold of sheep, a moored barge. Only the watchtowers stand taller than a reed house.
 - **They sit where their trade is.** Boats at the landing, weirs in the shallows, the donkey yard by the gate, burial mounds across the river.
 - **Works that run along the ground** (canals, flagstones, kerbs) are built outward from where they start, a few metres to a part, so they are seen to be dug or laid. A ranked work adds to what is there and animates only the new length.
+
+**The two kits.** A heritage differs in kind, never only in tint: another material, another roof, another skyline. With the interface hidden you should be able to name the people from the roofs.
+
+| | Land of Two Rivers | Aegean |
+|---|---|---|
+| Epoch I | Reed and timber: bundled reed walls, arched reed roofs, wattle fences | Fieldstone and thatch: rubble walls in proud courses, steep thatch with crossed ridge poles, drystone yard walls |
+| Epoch II | Mudbrick: flat roofs with parapets, beam ends, ladders to the roof, striped awnings | Squared stone and whitewash: an ashlar base course, low gables of terracotta tile, a porch on posts |
+| Accent | Lapis and gold, earned by temples and the rich | Column red, sea-blue doors, shutters and bands, earned the same way |
+| Columns | None: piers and buttresses | Red, tapering downward, with a dark capital, on anything that has a porch |
+| Sacred mark | The stepped mound, and the high shrine in lapis | Horns of consecration on roofs and altars; the round hearth |
+| Wall | Palisade, then a brick wall with stepped merlons and a glazed gate | Stockade on a rubble bank, then fitted boulders with bastions and a gate under a carved lintel |
+| Monument | The ziggurat: three terraces and a stair | The great hall on the rock: a megaron, then wings and a court, then an upper storey and a columned gate |
+| Trees | Date palms, poplar, tamarisk, reeds | Pines, olives, cypresses, scrub |
+| Water's edge | Reed boats, a landing, weirs | Planked boats with a painted strake and an eye, drawn up on the sand; a mole |
+| Ground | Tan earth, green banks, a brown river | Pale dust and rock, retaining walls between the terraces, blue sea |
+
+Rules that hold for both: thatch and reed never meet tile or fired brick on one building; a rebuild changes the roof; nothing uses another kit's accent.
 
 ## 9. Construction
 
@@ -159,14 +177,15 @@ People are **puppets**: ten boxy parts (torso, kilt, head, hair, arms, legs, spe
 ## 12. Interface
 
 - Dark lapis panels with thin gold rules, over the scene, never framing it. The city is the screen.
+- **The founding screen** covers everything, once, before there is a city: a card for each heritage with a flat picture of its skyline in its own colours ([`src/game/ui/skylines.tsx`](../src/game/ui/skylines.tsx)), each under its own sky, so the choice is made by eye before a word is read.
 - Display type is a classical serif in capitals with wide tracking. Body type is a plain sans. (System fonts for now.)
 - Gold is for things you can press. Level is shown with pips.
 - **Plots are drawn on the ground**: corner brackets joined by dashes, cream for empty ground, amber for a site waiting for a crew, gold for the selection. Ground that is not yet open is not drawn at all, so a new epoch visibly adds land.
 - Each good has one colour (barley yellow, timber brown, brick orange, lapis for favour), used for its icon and its bar and nowhere else.
 - Numbers that are a problem turn red; a store that is full says so in gold.
 - **The discoveries screen** is the one panel allowed to cover the city, because it is read rather than glanced at. Seven columns, one a tree, each with its own accent colour (used for that tree's rules, ticks and rank pips and nowhere else); tiers run downward. A discovery is a small card: name, cost in knowledge, and two tags, a key if it opens a building and a ziggurat glyph if it adds a work to the city. Its left edge says where it stands: bright if it can be begun, gold if in hand, dashed if lined up, tinted and ticked if known, dim if something is still needed. Prerequisites are named on the card and drawn as lines only for the discovery under the pointer, so the screen stays quiet.
-- **Event cards** are the other thing allowed to cover the city, and only while one is being answered. A card is a tall panel: a band naming its kind, an emblem, the name in the display serif, two or three lines of story, then one box for each answer. Each kind has one colour, used for the band, the emblem and the card's edge and nowhere else: sky blue for weather, gold for visitors, green for windfalls, red for troubles (and for anything that looms), violet for stories, bright gold with rays for legends. An answer's box always reads in the same order: the grade and a gauge with the two marks, the things it turns on as small pills (lit if the city has them), what it would do in plain amounts (green for gain, red for loss), the button, the price.
-- **Emblems** are flat single-colour glyphs on a 48-unit square, drawn in the card's colour: one shape you could name from across the room (a wave under a roof for the flood, a pack donkey for the caravan). No outlines, no gradients, no faces. They live in [`src/game/ui/emblems.tsx`](../src/game/ui/emblems.tsx).
+- **Event cards** are the other thing allowed to cover the city, and only while one is being answered. A card is a **tarot card** with its reading beneath it. The face is parchment with an inked double frame: the card's number in the deck in Roman numerals at the head, its suit in the two top corners, one picture in an arched window with rays behind the figure and a band of ground under it, and the name in capitals on the band below, with the kind in small letters under that. Each kind has one colour, used for the sky of the picture, the suit marks and the edge of the reading and nowhere else: sky blue for weather, gold for visitors, green for windfalls, red for troubles (and for anything that looms, which also carries a red seal), violet for stories. A legend is printed on gold. The suits are staves for visitors, coins for windfalls, swords for troubles, cups for stories, the moon for weather and a star for legends. The back is lapis with a gold lattice and a sun; a hand is dealt face down and turned over one card at a time. Beneath the face comes two or three lines of story, then one box for each answer, which always reads in the same order: the grade and a gauge with the two marks, the things it turns on as small pills (lit if the city has them), what it would do in plain amounts (green for gain, red for loss), the button, the price. In lists, a card is a thumbnail of the same parchment.
+- **Emblems** are flat single-colour glyphs on a 48-unit square, printed in sepia ink on the card like a woodcut: one shape you could name from across the room (a wave under a roof for the flood, a pack donkey for the caravan). No outlines, no gradients, no faces. Suit marks are the same on a 16-unit square. They live in [`src/game/ui/emblems.tsx`](../src/game/ui/emblems.tsx).
 - Card text is in the voice of the city's own chronicle: past or present tense, concrete, no numbers and no dashes. The numbers go in the answer's box.
 - Variables live in [`src/ui/theme.css`](../src/ui/theme.css).
 

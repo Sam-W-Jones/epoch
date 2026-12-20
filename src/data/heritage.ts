@@ -1,0 +1,164 @@
+import type { Goal } from '../core/goals';
+import type { BuildingDef, BuildingId, LegendId, LevelDef, PlotKind } from './buildings';
+import type { CardDef } from './cards/types';
+import { epochDef } from './epochs';
+import type { MapDef } from './map';
+import { RESOURCE_INFO, type ResourceId } from './resources';
+import type { Perk, TechDef, TechId, TreeId } from './techs';
+import type { WorkId, WorkInfo } from './works';
+
+/**
+ * A heritage: the people whose city this is. It is chosen at the founding and
+ * fixed for the campaign. It decides what the city is built of, what it looks
+ * like in every age and what it is able to learn.
+ *
+ * A heritage is content, not code. Everything that differs between two
+ * heritages is in a pack: the tables under heritages/<id>/ and the recipes
+ * under kit/<id>/. The simulation, the scene and the interface are handed a
+ * Heritage and ask it for whatever they need; none of them knows which one is
+ * in play.
+ */
+export const HERITAGE_IDS = ['two-rivers', 'aegean'] as const;
+export type HeritageId = (typeof HERITAGE_IDS)[number];
+
+/** What a pack supplies. */
+export interface HeritagePack {
+  id: HeritageId;
+  name: string;
+  /** What its people are called: "the people of …". */
+  people: string;
+  /** The history it follows. */
+  follows: string;
+  /** Two sentences for the founding screen. */
+  blurb: string;
+  /** What sets it apart, a line each. */
+  facts: { ground: string; builtOf: string; roofs: string; monument: string; leans: string };
+  /** The field in which it has a sixth discovery in every tier. */
+  favoured: TreeId;
+  map: MapDef;
+  /** What each kind of ground is on its map. */
+  grounds: Readonly<Record<PlotKind, { name: string; blurb: string }>>;
+  /** What it calls the goods, where that is not what everyone calls them. */
+  resources?: Partial<Record<ResourceId, { name: string; blurb: string }>>;
+  /** All ten lineages, and its legends. */
+  buildings: readonly BuildingDef[];
+  techs: readonly TechDef[];
+  /** Two perks for every tier of every tree, by `tree:tier`. */
+  mastery: Readonly<Record<string, readonly [Perk, Perk]>>;
+  works: Readonly<Record<WorkId, WorkInfo>>;
+  cards: readonly CardDef[];
+  goals: readonly Goal[];
+  /** How the city looks in each epoch it can reach, by epoch. */
+  looks: Readonly<Record<number, string>>;
+}
+
+export class Heritage {
+  readonly id: HeritageId;
+  readonly name: string;
+  readonly people: string;
+  readonly follows: string;
+  readonly blurb: string;
+  readonly facts: HeritagePack['facts'];
+  readonly favoured: TreeId;
+  readonly map: MapDef;
+  readonly grounds: HeritagePack['grounds'];
+  readonly resources: Readonly<Record<ResourceId, { name: string; blurb: string }>>;
+  /** By id. Only this heritage's own buildings are here. */
+  readonly buildings: Readonly<Record<string, BuildingDef>>;
+  readonly buildingIds: readonly BuildingId[];
+  readonly legendIds: readonly LegendId[];
+  /** By id. */
+  readonly techs: Readonly<Record<TechId, TechDef>>;
+  /** Every discovery, in the order the trees list them. */
+  readonly techList: readonly TechDef[];
+  /** The highest tier that has any discoveries in it. */
+  readonly lastTier: number;
+  readonly mastery: Readonly<Record<string, readonly [Perk, Perk]>>;
+  readonly works: Readonly<Record<WorkId, WorkInfo>>;
+  readonly workIds: readonly WorkId[];
+  readonly cards: Readonly<Record<string, CardDef | undefined>>;
+  readonly cardList: readonly CardDef[];
+  readonly goals: readonly Goal[];
+  private readonly looks: Readonly<Record<number, string>>;
+  private readonly gates = new Map<string, TechId>();
+
+  constructor(pack: HeritagePack) {
+    this.id = pack.id;
+    this.name = pack.name;
+    this.people = pack.people;
+    this.follows = pack.follows;
+    this.blurb = pack.blurb;
+    this.facts = pack.facts;
+    this.favoured = pack.favoured;
+    this.map = pack.map;
+    this.grounds = pack.grounds;
+    this.resources = { ...RESOURCE_INFO, ...pack.resources };
+    this.buildings = Object.fromEntries(pack.buildings.map((b) => [b.id, b]));
+    this.buildingIds = pack.buildings.map((b) => b.id);
+    this.legendIds = pack.buildings.filter((b) => b.legend).map((b) => b.id as LegendId);
+    this.techs = Object.fromEntries(pack.techs.map((t) => [t.id, t]));
+    this.techList = pack.techs;
+    this.lastTier = pack.techs.reduce((best, t) => Math.max(best, t.tier), 1);
+    this.mastery = pack.mastery;
+    this.works = pack.works;
+    this.workIds = Object.keys(pack.works);
+    this.cards = Object.fromEntries(pack.cards.map((c) => [c.id, c]));
+    this.cardList = pack.cards;
+    this.goals = pack.goals;
+    this.looks = pack.looks;
+    for (const t of pack.techs) for (const [building, level] of t.unlocks ?? []) this.gates.set(`${building}:${level}`, t.id);
+  }
+
+  /** Is this one of the heritage's buildings? */
+  has(id: unknown): id is BuildingId {
+    return typeof id === 'string' && Object.hasOwn(this.buildings, id);
+  }
+
+  /** The definition of a building at a level (1-based), or undefined past the last. */
+  level(id: BuildingId, level: number): LevelDef | undefined {
+    return this.buildings[id]?.levels[level - 1];
+  }
+
+  maxLevel(id: BuildingId): number {
+    return this.buildings[id]?.levels.length ?? 0;
+  }
+
+  /** Buildings that may be founded on a plot of this kind. */
+  buildingsFor(kind: PlotKind): BuildingId[] {
+    return this.buildingIds.filter((id) => (this.buildings[id] as BuildingDef).kind === kind);
+  }
+
+  isLegend(id: unknown): id is LegendId {
+    return this.has(id) && !!(this.buildings[id] as BuildingDef).legend;
+  }
+
+  isTech(id: unknown): id is TechId {
+    return typeof id === 'string' && Object.hasOwn(this.techs, id);
+  }
+
+  /** The discoveries of one tree in one tier, in order. */
+  techsIn(tree: TreeId, tier: number): TechDef[] {
+    return this.techList.filter((t) => t.tree === tree && t.tier === tier);
+  }
+
+  /** The discovery a building level cannot be built without, if there is one. */
+  gateOf(building: BuildingId, level: number): TechId | undefined {
+    return this.gates.get(`${building}:${level}`);
+  }
+
+  /** The discovery that adds a public work to the map. */
+  techOfWork(work: WorkId): TechDef {
+    const def = this.techList.find((t) => t.work === work);
+    if (!def) throw new Error(`No discovery of ${this.name} builds the ${work}`);
+    return def;
+  }
+
+  isMasteryKey(key: string): boolean {
+    return Object.hasOwn(this.mastery, key);
+  }
+
+  /** How a city of this heritage looks in an epoch. */
+  look(epoch: number): string {
+    return this.looks[epoch] ?? epochDef(epoch).look;
+  }
+}

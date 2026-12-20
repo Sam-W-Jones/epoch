@@ -1,63 +1,86 @@
-import { BUILDINGS, BUILDING_IDS, maxLevel, type BuildingId } from '../data/buildings';
-import { Geo } from '../kit/geo';
-import { buildModel, type ModelSite } from '../kit/buildings';
-import { kitMesh } from '../kit/material';
-import { Pal } from '../kit/palette';
-import { buildCamp, buildKerbs, buildWork, flatCtx, type WorkCtx, type WorkModel } from '../kit/works';
-import { Stage } from '../render/stage';
-import type { WorkId } from '../data/works';
 import { Group } from 'three';
+import type { BuildingDef, BuildingId } from '../data/buildings';
+import { HERITAGE_LIST, heritageOf, type Heritage } from '../data/heritages';
+import type { WorkSpot } from '../data/map';
+import { Geo } from '../kit/geo';
+import { KITS } from '../kit/kits';
+import { kitMesh } from '../kit/material';
+import { flatCtx, type ModelSite, type WorkCtx, type WorkModel } from '../kit/model';
+import { Stage } from '../render/stage';
 
 /**
  * A review page: every level of one building, side by side on bare ground,
- * or a shelf of public works. Open gallery.html#shrine or gallery.html#square
- * (or press a button) to choose which.
+ * or a shelf of public works, for any heritage. Open gallery.html#aegean:shrine
+ * or gallery.html#two-rivers:water (or press a button) to choose which.
  */
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
 const stage = new Stage(canvas, { focus: [0, 0, 0], fitWidth: 78, fitHeight: 40, shadowExtent: 60, minZoom: 0.3 });
 const shown = new Group();
 stage.scene.add(shown);
 
-/** Plot sizes that match the River Valley map. */
-const SITES: Record<BuildingId, ModelSite> = {
-  garden: { w: 10, d: 10 },
-  tower: { w: 10, d: 10 },
-  weir: { w: 9, d: 7, water: -0.42 },
-  house: { w: 10, d: 10 },
-  storehouse: { w: 10, d: 10 },
-  shrine: { w: 10, d: 10 },
-  market: { w: 10, d: 10 },
-  farm: { w: 18, d: 12 },
-  fishery: { w: 9, d: 6.5, water: -0.42 },
-  woodcutter: { w: 10, d: 9 },
-  brickyard: { w: 11, d: 7.5 },
-  wall: { w: 5.6, d: 30, length: 30, gateZ: 0 },
-  ziggurat: { w: 28, d: 18.5 },
-};
+let heritage: Heritage = HERITAGE_LIST[0] as Heritage;
+
+/** The plot a building would stand on: the first of its kind on the heritage's own map. */
+function siteOf(id: BuildingId): ModelSite {
+  const def = heritage.buildings[id] as BuildingDef;
+  const map = heritage.map;
+  const plot = map.plots.find((p) => p.kind === def.kind);
+  if (!plot) return { w: 10, d: 10 };
+  if (def.kind === 'wall') return { w: plot.w, d: 30, length: 30, gateZ: 0 };
+  return { w: plot.w, d: plot.d, water: def.kind === 'river' ? map.waterY - map.heightAt(plot.x, plot.z) : undefined };
+}
 
 /** Public works, a shelf at a time: what each stands on, and how much room it wants. */
 type Shelf = readonly { name: string; w: number; d: number; wet?: boolean; make: () => WorkModel }[];
-const work = (id: WorkId, w: number, d: number, extra: Partial<WorkCtx> = {}, wet = false): Shelf[number] =>
-  ({ name: id, w, d, wet, make: () => buildWork(id, 3, 0, flatCtx(977 + id.length * 131, w, d, wet ? { water: 0, ground: (_x, z) => (z < -d / 2 + 2 ? 0.4 : -1.4), ...extra } : extra)) });
 const LINES: Partial<WorkCtx> = {
   plaza: { x: -5, z: 0, w: 8, d: 8 },
   streets: [{ pts: [[9, 0], [-9, 0]], width: 2.7 }, { pts: [[4, -7], [4, 7]], width: 2.1 }],
   canals: [{ rank: 1, pts: [[7, 7], [7, 1], [-7, 1]] }, { rank: 2, pts: [[7, 1], [7, -6], [-7, -6]] }],
   onRoad: (x, z) => Math.abs(x - 0) < 1.1 && z > -2 && z < 4,
 };
-const SHELVES: Record<string, Shelf> = {
-  square: [work('well', 2.4, 2.4), work('council', 3.6, 3.6), work('stele', 2, 1.6), work('festival', 10.5, 13, { plaza: { x: 0, z: 0, w: 10.5, d: 13 } }),
-    { name: 'camp', w: 7, d: 5, make: () => buildCamp(1, 41) }, { name: 'court', w: 7, d: 5, make: () => buildCamp(2, 41) }],
-  town: [work('pits', 3, 4), work('school', 8, 4.6), work('smithy', 3.6, 4.4), work('dyeworks', 9, 4.4), work('potter', 9, 4.4)],
-  gate: [work('caravan', 4.6, 9), work('donkeys', 4.6, 6), work('muster', 4.6, 9), work('cartshed', 4.6, 5.6), work('watch', 3, 3)],
-  river: [work('boats', 8, 8, {}, true), work('barge', 7.6, 4.4, {}, true), work('weirs', 7, 9, {}, true)],
-  bank: [work('sheepfold', 12, 5.4), work('burial', 12, 5.2), work('orchard', 22, 4.6)],
-  lines: [work('canals', 16, 16, LINES), work('paving', 20, 16, LINES), { name: 'kerbs', w: 20, d: 16, make: () => buildKerbs(flatCtx(5, 20, 16, LINES)) }],
-};
+
+/** The heritage's works sorted onto shelves by the ground they stand on, in the order its map lists them. */
+function shelvesOf(h: Heritage): Record<string, Shelf> {
+  const kit = KITS[h.id], plaza = h.map.plaza;
+  const item = (spot: WorkSpot): Shelf[number] => {
+    const id = spot.work, seed = 977 + id.length * 131;
+    if (spot.lines) return { name: id, w: 20, d: 16, make: () => kit.work(id, 3, 0, flatCtx(seed, 20, 16, LINES)) };
+    // A work with no ground of its own is strung over the square.
+    if (spot.w === 0) return { name: id, w: plaza.w, d: plaza.d, make: () => kit.work(id, 3, 0, flatCtx(seed, plaza.w, plaza.d, { plaza: { x: 0, z: 0, w: plaza.w, d: plaza.d } })) };
+    const wet = spot.ground === 'water';
+    const w = spot.w, d = spot.d;
+    return { name: id, w, d, wet, make: () => kit.work(id, 3, 0, flatCtx(seed, w, d, wet ? { water: 0, ground: (_x, z) => (z < -d / 2 + 2 ? 0.4 : -1.4) } : {})) };
+  };
+  const first = h.map.works.filter((spot, i, all) => all.findIndex((s) => s.work === spot.work) === i);
+  const out: Record<string, Shelf> = {};
+  const put = (name: string, spots: readonly WorkSpot[]): void => {
+    for (let i = 0; i < spots.length; i += 5) out[spots.length > 5 ? `${name}-${i / 5 + 1}` : name] = spots.slice(i, i + 5).map(item);
+  };
+  put('square', first.filter((s) => s.ground === 'street' && !s.lines));
+  put('land', first.filter((s) => s.ground === 'land' && !s.lines));
+  put('water', first.filter((s) => s.ground === 'water'));
+  out.lines = [...first.filter((s) => s.lines).map(item), { name: 'kerbs', w: 20, d: 16, make: () => kit.kerbs(flatCtx(5, 20, 16, LINES)) }];
+  out.camp = [
+    { name: 'camp', w: 7, d: 5, make: () => kit.camp(1, 41) },
+    { name: 'court', w: 7, d: 5, make: () => kit.camp(2, 41) },
+    { name: 'halt', w: 10, d: 3, make: () => kit.halt(41) },
+  ];
+  return out;
+}
+
+function mark(name: string): void {
+  for (const b of document.querySelectorAll('#ui button')) {
+    const data = (b as HTMLElement).dataset;
+    b.classList.toggle('on', data.id === name || data.heritage === heritage.id);
+  }
+  window.location.hash = `${heritage.id}:${name}`;
+}
 
 function showShelf(name: string): void {
   for (const child of [...shown.children]) shown.remove(child);
-  const shelf = SHELVES[name] as Shelf;
+  const shelf = shelvesOf(heritage)[name];
+  if (!shelf) return;
+  const look = KITS[heritage.id].ground;
   const total = shelf.reduce((sum, item) => sum + item.w + 4, -4);
   const g = new Geo();
   let x = -total / 2;
@@ -67,55 +90,65 @@ function showShelf(name: string): void {
     mesh.position.set(cx, 0, 0);
     shown.add(mesh);
     if (item.wet) {
-      g.box(cx, -1.5, 0, item.w, 0.1, item.d, Pal.riverBed);
-      g.box(cx, -1.5, -item.d / 2 + 1, item.w, 1.9, 2, Pal.sand, { grime: 0.4 });
-      g.box(cx, -0.04, 1, item.w, 0.04, item.d - 2, Pal.waterShallow, { noBottom: true });
+      g.box(cx, -1.5, 0, item.w, 0.1, item.d, look.bed);
+      g.box(cx, -1.5, -item.d / 2 + 1, item.w, 1.9, 2, look.sand, { grime: 0.4 });
+      g.box(cx, -0.04, 1, item.w, 0.04, item.d - 2, look.waterShallow, { noBottom: true });
     } else {
-      g.box(cx, -0.3, 0, item.w, 0.3, item.d, Pal.sand, { grime: 0.4 });
+      g.box(cx, -0.3, 0, item.w, 0.3, item.d, look.sand, { grime: 0.4 });
     }
     x += item.w + 4;
   }
-  g.box(0, -1.9, 0, total + 30, 0.3, 60, Pal.dryGrass);
+  g.box(0, -1.9, 0, total + 30, 0.3, 60, look.dryGrass);
   shown.add(kitMesh(g.build()));
-  for (const b of document.querySelectorAll('#ui button')) b.classList.toggle('on', (b as HTMLElement).dataset.id === name);
-  window.location.hash = name;
+  mark(name);
 }
 
 function show(id: BuildingId): void {
   for (const child of [...shown.children]) shown.remove(child);
-  const site = SITES[id];
-  const levels = maxLevel(id);
-  const pitch = site.w + (id === 'ziggurat' ? 6 : 5);
+  const kit = KITS[heritage.id], look = kit.ground;
+  const site = siteOf(id);
+  const levels = heritage.maxLevel(id);
+  const pitch = site.w + (site.w > 20 ? 6 : 5);
   const g = new Geo();
   for (let i = 0; i < levels; i++) {
     const x = (i - (levels - 1) / 2) * pitch;
-    const mesh = kitMesh(buildModel(id, i + 1, 138 + i * 37, 0, site).geometry);
+    const mesh = kitMesh(kit.building(id, i + 1, 138 + i * 37, 0, site).geometry);
     mesh.position.set(x, 0, 0);
     shown.add(mesh);
     // The plot each one would stand on.
-    g.box(x, -0.3, 0, site.w, 0.3, site.d, Pal.sand, { grime: 0.4 });
+    g.box(x, -0.3, 0, site.w, 0.3, site.d, look.sand, { grime: 0.4 });
   }
-  g.box(0, -0.62, 0, levels * pitch + 30, 0.3, site.d + 44, Pal.dryGrass);
+  g.box(0, -0.62, 0, levels * pitch + 30, 0.3, site.d + 44, look.dryGrass);
   shown.add(kitMesh(g.build()));
-  for (const b of document.querySelectorAll('#ui button')) b.classList.toggle('on', (b as HTMLElement).dataset.id === id);
-  window.location.hash = id;
+  mark(id);
+}
+
+/** Show a building or a shelf of the heritage in view, by name. */
+function open(name: string): void {
+  if (name in shelvesOf(heritage)) showShelf(name);
+  else show(heritage.has(name) ? name : 'farm');
 }
 
 const ui = document.getElementById('ui') as HTMLElement;
-for (const id of BUILDING_IDS) {
-  const button = document.createElement('button');
-  button.textContent = BUILDINGS[id].name;
-  button.dataset.id = id;
-  button.addEventListener('click', () => show(id));
-  ui.append(button);
+function buttons(): void {
+  ui.replaceChildren();
+  const add = (text: string, data: Record<string, string>, on: () => void): void => {
+    const button = document.createElement('button');
+    button.textContent = text;
+    Object.assign(button.dataset, data);
+    button.addEventListener('click', on);
+    ui.append(button);
+  };
+  for (const h of HERITAGE_LIST) add(h.name, { heritage: h.id }, () => use(h.id, 'house'));
+  for (const id of heritage.buildingIds) add((heritage.buildings[id] as BuildingDef).name, { id }, () => show(id));
+  for (const name of Object.keys(shelvesOf(heritage))) add(`Works: ${name}`, { id: name }, () => showShelf(name));
 }
 
-for (const name of Object.keys(SHELVES)) {
-  const button = document.createElement('button');
-  button.textContent = `Works: ${name}`;
-  button.dataset.id = name;
-  button.addEventListener('click', () => showShelf(name));
-  ui.append(button);
+/** Switch heritage and show something of it. */
+function use(id: string, name: string): void {
+  heritage = heritageOf(id);
+  buttons();
+  open(name);
 }
 
 const fit = (): void => stage.resize(window.innerWidth, window.innerHeight);
@@ -123,9 +156,9 @@ window.addEventListener('resize', fit);
 fit();
 stage.setHour(15.5);
 
-const wanted = window.location.hash.slice(1);
-if (wanted in SHELVES) showShelf(wanted);
-else show(BUILDING_IDS.includes(wanted as BuildingId) ? (wanted as BuildingId) : 'farm');
+const [first, second] = window.location.hash.slice(1).split(':');
+if (second === undefined) use(HERITAGE_LIST[0]?.id ?? '', first || 'farm');
+else use(first ?? '', second);
 
 const tick = (now: number): void => {
   stage.render(now / 1000);
@@ -134,4 +167,4 @@ const tick = (now: number): void => {
 requestAnimationFrame(tick);
 
 // Handy when poking at the page from the browser console.
-(window as unknown as { gallery: unknown }).gallery = { stage, show, showShelf, render: (t = 1) => stage.render(t) };
+(window as unknown as { gallery: unknown }).gallery = { stage, use, show, showShelf, shelves: () => Object.keys(shelvesOf(heritage)), render: (t = 1) => stage.render(t) };

@@ -4,11 +4,12 @@ import { City, STEP, type Result } from '../src/core/city';
 import { aspects, judge, outcomeAt } from '../src/core/fortune';
 import type { CardDef, OptionDef, Outcome } from '../src/data/cards';
 import { modsWeight } from '../src/game/describe';
-import { BUILDINGS, BUILDING_IDS, type BuildingId } from '../src/data/buildings';
+import type { BuildingDef, BuildingId } from '../src/data/buildings';
+import type { Heritage } from '../src/data/heritage';
+import { AEGEAN, HERITAGE_LIST, TWO_RIVERS } from '../src/data/heritages';
 import { EPOCHS, LAST_PLAYABLE_EPOCH } from '../src/data/epochs';
-import { RIVER_VALLEY as MAP } from '../src/data/maps/riverValley';
 import { RESOURCES } from '../src/data/resources';
-import { TECH_LIST, techCost, type TechId } from '../src/data/techs';
+import { techCost, type TechId } from '../src/data/techs';
 
 /**
  * A scripted player. It wants things in a fixed order and waits for whatever
@@ -17,13 +18,17 @@ import { TECH_LIST, techCost, type TechId } from '../src/data/techs';
  * takes the first perk whenever a mastery opens. The point is pacing: how
  * long the first epoch takes, and that twenty minutes does not exhaust the
  * second.
+ *
+ * There is one such player for each heritage. They want the same things in
+ * the same order as far as their peoples allow, so that the two cities can be
+ * held to the same clock.
  */
 type Want = { build: [string, BuildingId] } | { upgrade: [string, number] } | { epoch: number };
 
 const b = (plot: string, building: BuildingId): Want => ({ build: [plot, building] });
 const u = (plot: string, level: number): Want => ({ upgrade: [plot, level] });
 
-const SCRIPT: Want[] = [
+const RIVER_SCRIPT: Want[] = [
   b('grove-1', 'woodcutter'), b('lot-a1', 'house'), b('field-1', 'farm'), b('lot-a2', 'house'), b('grove-2', 'woodcutter'),
   b('lot-c1', 'house'), b('river-1', 'fishery'), b('clay-1', 'brickyard'), u('grove-1', 2), b('lot-c2', 'house'),
   b('lot-p1', 'shrine'), u('lot-a1', 2), u('lot-a2', 2), u('field-1', 2), b('lot-a3', 'house'), u('clay-1', 2),
@@ -44,12 +49,45 @@ const LOOK = 5;
  * building list needs before the second epoch; the rest follow the order in
  * which that list runs into a gate.
  */
-const STUDY: TechId[] = [
+const RIVER_STUDY: TechId[] = [
   'mudbrick', 'council', 'carpentry', 'weaving', 'shrines', 'sowing', 'shaduf', 'moulds', 'mound', 'epics',
   'granaries', 'pottery', 'herding', 'wells', 'fired', 'tokens', 'copper', 'writing', 'plough', 'bronze', 'pits', 'courtyard',
   'festivals', 'canals', 'wheel', 'cart', 'palisade', 'law', 'gangs', 'citywalls', 'stepped', 'barter', 'burial', 'priesthood',
   'kingship', 'taxation', 'orchards', 'archives', 'citygod',
 ];
+
+/** The same player on the bay: it fishes before it farms, and builds in stone from the quarry. */
+const BAY_SCRIPT: Want[] = [
+  b('grove-1', 'woodcutter'), b('low-a1', 'house'), b('shore-1', 'fishery'), b('low-a2', 'house'), b('grove-2', 'woodcutter'),
+  b('low-c2', 'house'), b('field-1', 'farm'), b('clay-1', 'brickyard'), u('grove-1', 2), b('low-c3', 'house'),
+  b('up-1', 'shrine'), u('low-a1', 2), u('low-a2', 2), u('shore-1', 2), b('low-a3', 'house'), u('clay-1', 2),
+  u('low-c2', 2), u('low-c3', 2), u('grove-2', 2), u('low-a3', 2), b('ziggurat', 'ziggurat'), b('shore-2', 'fishery'), u('field-1', 2),
+  { epoch: 2 },
+  b('up-3', 'storehouse'), b('clay-2', 'brickyard'), u('shore-2', 2), u('clay-1', 3), u('low-a1', 3), b('field-2', 'farm'), u('grove-1', 3),
+  u('shore-1', 3), u('low-a2', 3), u('clay-2', 2), u('up-3', 2), u('low-c2', 3), u('field-2', 2), u('grove-2', 3), b('low-b1', 'house'),
+  u('low-c3', 3), b('field-3', 'farm'), u('field-1', 3), u('low-a1', 4), u('clay-1', 4), u('low-a3', 3), u('up-1', 2), b('shore-3', 'fishery'),
+  u('up-3', 3), u('low-a2', 4), b('wall', 'wall'), u('shore-2', 3), u('wall', 2), u('ziggurat', 2), u('low-c2', 4), u('shore-3', 2),
+  u('low-c3', 4), u('low-a3', 4), b('low-b2', 'house'), u('shore-1', 4), b('low-b3', 'house'), b('up-4', 'market'), u('up-1', 3),
+  u('up-3', 4), u('ziggurat', 3),
+];
+const BAY_STUDY: TechId[] = [
+  'quarrying', 'assembly', 'carpentry', 'weaving', 'shrines', 'sowing', 'olives', 'wedges', 'megaron', 'epics',
+  'pithoi', 'pottery', 'herding', 'springs', 'copper', 'tokens', 'ashlar', 'script', 'longboats', 'bronze', 'cisterns', 'upper',
+  'games', 'harbour', 'wheel', 'cart', 'palisade', 'law', 'gangs', 'greatwalls', 'palace', 'barter', 'tombs', 'priesthood',
+  'kingship', 'taxation', 'plough', 'netting', 'salting', 'archives', 'patron',
+];
+
+interface Player {
+  heritage: Heritage;
+  script: readonly Want[];
+  study: readonly TechId[];
+}
+const PLAYERS: Player[] = [
+  { heritage: TWO_RIVERS, script: RIVER_SCRIPT, study: RIVER_STUDY },
+  { heritage: AEGEAN, script: BAY_SCRIPT, study: BAY_STUDY },
+];
+const CASES = PLAYERS.map((player) => ({ name: player.heritage.name, player }));
+
 /** How many discoveries the player keeps in hand and lined up. */
 const AHEAD = 3;
 
@@ -138,12 +176,13 @@ interface Run {
   city: City;
 }
 
-function play(minutes: number, hands: Hands = 'ignore', seed = 1): Run {
-  const city = new City(MAP, City.found(MAP, seed));
+function play(player: Player, minutes: number, hands: Hands = 'ignore', seed = 1): Run {
+  const H = player.heritage, STUDY = player.study, TECH_LIST = H.techList;
+  const city = new City(H, City.found(H, seed));
   const log: string[] = [];
   const grades = [0, 0, 0], struck: string[] = [];
   const seen = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
-  const todo = SCRIPT.slice();
+  const todo = player.script.slice();
   let knownAtHalfHour = 0;
   let study = 0, epochAt = Infinity, doneAt = Infinity, knownAtEpoch = 0, waited = 0, longestWait = 0, stuckOn = '', starved = false;
   const perSecond = Math.round(1 / STEP);
@@ -206,11 +245,12 @@ function play(minutes: number, hands: Hands = 'ignore', seed = 1): Run {
   return { grades, seen, struck, epochAt, doneAt, knownAtEpoch, knownAtHalfHour, longestWait, stuckOn, starved, log, city };
 }
 
-describe('pacing', () => {
-  const run = play(60);
+describe.each(CASES)('pacing in the $name', ({ player }) => {
+  const H = player.heritage, TECH_LIST = H.techList;
+  const run = play(player, 60);
   if (process.env.EPOCH_REPORT) {
     const r = run.city.state.resources, eco = run.city.economy;
-    writeFileSync(process.env.EPOCH_REPORT, [...run.log, '', `epoch II at ${run.epochAt} min with ${run.knownAtEpoch} discoveries; script done at ${run.doneAt} min`, `longest wait ${run.longestWait.toFixed(1)} min on ${run.stuckOn}`, `stores ${JSON.stringify(r)}`, `net ${JSON.stringify(eco.net)}`, `knowledge ${eco.knowledge.toFixed(1)} a minute, ${run.knownAtHalfHour} discoveries at half an hour, ${run.city.discoveries().count} at the end`, `pop ${run.city.state.population} / ${eco.housing}, employed ${eco.employed} of ${eco.wanted} jobs`].join('\n'));
+    writeFileSync(`${process.env.EPOCH_REPORT}.${H.id}`, [...run.log, '', `epoch II at ${run.epochAt} min with ${run.knownAtEpoch} discoveries; script done at ${run.doneAt} min`, `longest wait ${run.longestWait.toFixed(1)} min on ${run.stuckOn}`, `stores ${JSON.stringify(r)}`, `net ${JSON.stringify(eco.net)}`, `knowledge ${eco.knowledge.toFixed(1)} a minute, ${run.knownAtHalfHour} discoveries at half an hour, ${run.city.discoveries().count} at the end`, `pop ${run.city.state.population} / ${eco.housing}, employed ${eco.employed} of ${eco.wanted} jobs`].join('\n'));
   }
 
   it('a focused player reaches the second epoch in six to twelve minutes', () => {
@@ -246,15 +286,15 @@ describe('pacing', () => {
   });
 
   it('learning speeds up as the city grows', () => {
-    expect(run.city.economy.knowledge).toBeGreaterThan(2.5 * new City(MAP).economy.knowledge);
+    expect(run.city.economy.knowledge).toBeGreaterThan(2.5 * new City(H).economy.knowledge);
   });
 });
 
-describe('fortune in play', () => {
+describe.each(CASES)('fortune in play in the $name', ({ player }) => {
   const SEEDS = [1, 2, 3, 4, 5, 6];
-  const runs = SEEDS.map((seed) => play(60, 'play', seed));
+  const runs = SEEDS.map((seed) => play(player, 60, 'play', seed));
   if (process.env.EPOCH_REPORT) {
-    writeFileSync(`${process.env.EPOCH_REPORT}.fortune`, runs.map((r, i) => [`==== seed ${SEEDS[i]}: epoch II at ${r.epochAt}, done at ${r.doneAt}, starved ${r.starved}, grades ${r.grades.join('/')}, shown ${r.seen.map((g) => g.join('/')).join('  ')}, legends ${r.city.state.fortune.legends.join(' ')}`, ...r.log.filter((l) => l.includes('hand [') || l.includes('struck') || l.includes('may raise') || l.includes('epoch'))].join('\n')).join('\n\n'));
+    writeFileSync(`${process.env.EPOCH_REPORT}.${player.heritage.id}.fortune`, runs.map((r, i) => [`==== seed ${SEEDS[i]}: epoch II at ${r.epochAt}, done at ${r.doneAt}, starved ${r.starved}, grades ${r.grades.join('/')}, shown ${r.seen.map((g) => g.join('/')).join('  ')}, legends ${r.city.state.fortune.legends.join(' ')}`, ...r.log.filter((l) => l.includes('hand [') || l.includes('struck') || l.includes('may raise') || l.includes('epoch'))].join('\n')).join('\n\n'));
   }
 
   it('leaves every city standing, and no slower than one that is dealt nothing', () => {
@@ -296,7 +336,7 @@ describe('fortune in play', () => {
   });
 
   it('a city that never answers is dealt the same troubles and still gets through', () => {
-    const idle = play(60, 'ignore', 3);
+    const idle = play(player, 60, 'ignore', 3);
     expect(idle.starved).toBe(false);
     expect(idle.epochAt).toBeLessThan(13);
     expect(idle.struck.length).toBeGreaterThan(2);
@@ -313,6 +353,11 @@ describe('content', () => {
     for (const e of EPOCHS) expect(e.playable, e.name).toBe(e.id <= LAST_PLAYABLE_EPOCH);
     expect(EPOCHS.at(-1)!.name).toBe('Futuristic');
   });
+
+});
+
+describe.each(HERITAGE_LIST.map((h) => ({ name: h.name, h })))('what the $name build', ({ h }) => {
+  const H = h, MAP = h.map, BUILDING_IDS = h.buildingIds, BUILDINGS = h.buildings as Record<BuildingId, BuildingDef>;
 
   it('gives every building sane levels', () => {
     for (const id of BUILDING_IDS) {
@@ -334,14 +379,14 @@ describe('content', () => {
 
   it('never asks for more than a fully built city could store', () => {
     // Everything at its top level on every plot of the right kind.
-    const city = new City(MAP);
+    const city = new City(H);
     city.state.epoch = LAST_PLAYABLE_EPOCH;
     const lots = MAP.plots.filter((p) => p.kind === 'lot');
     lots.forEach((p, i) => {
       const building: BuildingId = i < 3 ? 'storehouse' : i < 5 ? 'shrine' : 'house';
       city.state.plots[p.id] = { building, level: BUILDINGS[building].levels.length, job: null };
     });
-    city.state.plots['ziggurat'] = { building: 'ziggurat', level: 2, job: null };
+    city.state.plots[MAP.plots.find((p) => p.kind === 'monument')!.id] = { building: 'ziggurat', level: 2, job: null };
     city.load(city.state);
     const caps = city.economy.caps;
     for (const id of BUILDING_IDS) {

@@ -1,8 +1,8 @@
 import { Color, PointLight } from 'three';
 import { Rng } from '../core/rng';
-import { HOUSE_MAX_LEVEL, buildHouse, houseStage } from '../kit/buildings/house';
-import { WALL_MAX_TIER, buildWall } from '../kit/buildings/wall';
-import { ZIGGURAT_MAX_LEVEL, buildZiggurat } from '../kit/buildings/ziggurat';
+import { HOUSE_MAX_LEVEL, buildHouse, houseStage } from '../kit/two-rivers/house';
+import { WALL_MAX_TIER, buildWall } from '../kit/two-rivers/wall';
+import { ZIGGURAT_MAX_LEVEL, buildZiggurat } from '../kit/two-rivers/ziggurat';
 import { kitGlobals } from '../kit/material';
 import { Particles } from '../render/particles';
 import { Site } from '../render/site';

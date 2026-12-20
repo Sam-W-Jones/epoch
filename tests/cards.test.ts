@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDING_ASPECT, BUILDING_BONUS, TECH_BONUS, firstEpoch, legendsOf, marksFor } from '../src/core/fortune';
-import { BUILDINGS, BUILDING_IDS, LEGEND_IDS, isLegend, type BuildingId } from '../src/data/buildings';
-import { ASPECTS, ASPECT_INFO, CARDS, CARD_LIST, EMBLEMS, SKIES, type AspectId, type CardDef, type Outcome } from '../src/data/cards';
+import { BUILDING_BONUS, TECH_BONUS, aspectOf, firstEpoch, legendsOf, marksFor } from '../src/core/fortune';
+import type { BuildingId } from '../src/data/buildings';
+import { ASPECTS, ASPECT_INFO, EMBLEMS, SKIES, type AspectId, type CardDef, type Outcome } from '../src/data/cards';
 import { LAST_PLAYABLE_EPOCH } from '../src/data/epochs';
-import { RIVER_VALLEY as MAP } from '../src/data/maps/riverValley';
 import { RESOURCES } from '../src/data/resources';
-import { TECHS, TECH_LIST, type Mods } from '../src/data/techs';
+import type { Mods } from '../src/data/techs';
+import type { BuildingDef, LegendId } from '../src/data/buildings';
+import { HERITAGE_LIST } from '../src/data/heritages';
 
 /**
  * The deck is data, and this is what keeps it honest: every card is well
  * formed, nothing in it can break a city, grades run from worse to better,
  * every judge can be satisfied, and every story joins up.
  */
+describe.each(HERITAGE_LIST.map((h) => ({ name: h.name, h })))('the deck of the $name', ({ h }) => {
+const MAP = h.map, BUILDINGS = h.buildings as Record<BuildingId, BuildingDef>, BUILDING_IDS = h.buildingIds;
+const CARDS = h.cards, CARD_LIST = h.cardList, LEGEND_IDS = h.legendIds, TECHS = h.techs, TECH_LIST = h.techList;
+const isLegend = (id: string): id is LegendId => h.isLegend(id);
 
 const outcomesOf = (card: CardDef): Outcome[] => card.options.flatMap((o) => [...o.outcomes]);
 const lastEpoch = (card: CardDef): number => card.when?.epoch?.[1] ?? LAST_PLAYABLE_EPOCH;
@@ -37,7 +42,7 @@ function aspectCeiling(aspect: AspectId, epoch: number): number {
   let total = 2 * epoch;
   for (const t of TECH_LIST) if (t.tree === tree && t.tier <= epoch) total += 1 + 0.5 * (t.ranks - 1);
   for (const id of BUILDING_IDS) {
-    const [a, each] = BUILDING_ASPECT[id];
+    const [a, each] = aspectOf(BUILDINGS[id]);
     if (a !== aspect) continue;
     const def = BUILDINGS[id];
     const top = def.levels.filter((l) => l.epoch <= epoch).length;
@@ -323,8 +328,16 @@ describe('the deck as a whole', () => {
     }
   });
 
-  it('uses every emblem and every sky', () => {
-    for (const e of EMBLEMS) expect(count((c) => c.emblem === e), e).toBeGreaterThanOrEqual(1);
+  it('shows every sky, and draws only pictures that exist', () => {
+    for (const c of CARD_LIST) expect(EMBLEMS, c.id).toContain(c.emblem);
     for (const s of SKIES) expect(count((c) => outcomesOf(c).some((o) => o.sky === s)), s).toBeGreaterThanOrEqual(1);
+  });
+});
+});
+
+describe('the decks together', () => {
+  it('use every picture there is', () => {
+    const all = HERITAGE_LIST.flatMap((h) => h.cardList);
+    for (const e of EMBLEMS) expect(all.some((c) => c.emblem === e), e).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 import { Color, Group, type Mesh } from 'three';
 import { Rng } from '../core/rng';
-import type { BuildingModel } from '../kit/buildings/model';
-import { buildScaffold } from '../kit/buildings/scaffold';
+import type { BuildingModel } from '../kit/model';
+import { buildScaffold } from '../kit/scaffold';
 import { createKitMaterial, kitMesh, type KitMaterial } from '../kit/material';
 import { Pal } from '../kit/palette';
 import type { Particles } from './particles';

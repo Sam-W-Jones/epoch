@@ -2,13 +2,12 @@ import type { ReactNode } from 'react';
 import { useStore } from 'zustand';
 import type { City } from '../../core/city';
 import { BUILDING_BONUS, LOOM_DAYS, TECH_BONUS, aspects, judge, outcomeAt, priceOf, type Verdict } from '../../core/fortune';
-import { BUILDINGS, LEGEND_IDS } from '../../data/buildings';
-import { ASPECTS, ASPECT_INFO, CARDS, KIND_INFO, type CardDef, type OptionDef } from '../../data/cards';
-import { TECHS } from '../../data/techs';
+import { ASPECTS, ASPECT_INFO, KIND_INFO, type CardDef, type OptionDef } from '../../data/cards';
 import { daysText, gradeName, lastingLines, leftText, modsTone, outcomeLines, resultLines, type EffectLine } from '../describe';
+import type { Heritage } from '../../data/heritage';
 import type { Game } from '../game';
 import { ui, type Report } from '../store';
-import { EMBLEM } from './emblems';
+import { EMBLEM, SUIT } from './emblems';
 import { Cost } from './parts';
 
 const score = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -65,17 +64,49 @@ export function HandPanel({ game }: { game: Game }): ReactNode {
   );
 }
 
-function CardFace({ card, children, note }: { card: CardDef; children?: ReactNode; note?: string }): ReactNode {
+/** A number as the Romans wrote it, for the head of a card. */
+function roman(n: number): string {
+  const marks: [number, string][] = [[100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let out = '';
+  for (const [value, mark] of marks) {
+    while (n >= value) {
+      out += mark;
+      n -= value;
+    }
+  }
+  return out;
+}
+
+/**
+ * The face of a card, laid out as a tarot card is: its number in the deck at
+ * the head, its suit in the corners, one picture in a frame, and its name on
+ * the band beneath. The back is there to be turned over when the card is dealt.
+ */
+function Tarot({ heritage, card, note }: { heritage: Heritage; card: CardDef; note?: string }): ReactNode {
+  const number = heritage.cardList.indexOf(card) + 1;
   return (
-    <>
-      <header>
-        <span>{KIND_INFO[card.kind].name}</span>
-        {note && <em>{note}</em>}
-      </header>
-      <div className="emblem">{EMBLEM[card.emblem]}</div>
-      <h3>{card.name}</h3>
-      {children}
-    </>
+    <div className="tarot">
+      <div className="tarot-back" aria-hidden="true">
+        <i />
+      </div>
+      <div className="tarot-front">
+        <div className="tarot-frame">
+          <div className="tarot-top">
+            <i className="pip">{SUIT[card.kind]}</i>
+            <b>{number > 0 ? roman(number) : ''}</b>
+            <i className="pip">{SUIT[card.kind]}</i>
+          </div>
+          <div className="tarot-art">
+            {EMBLEM[card.emblem]}
+            {note && <em>{note}</em>}
+          </div>
+          <div className="tarot-title">
+            <h3>{card.name}</h3>
+            <small>{KIND_INFO[card.kind].name}</small>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -84,15 +115,14 @@ function HandCard({ game, card, roll, index }: { game: Game; card: CardDef; roll
   const braved = card.looms ? card.braved : undefined;
   return (
     <article className={`fcard kind-${card.kind}${card.looms ? ' looms' : ''}`}>
-      <CardFace card={card} note={card.looms ? 'Looms' : card.urgent ? 'The story goes on' : undefined}>
-        <p className="text">{card.text}</p>
-        {card.looms && (
-          <p className="loom-note">
-            Passed over, it comes by itself at dawn on day {city.state.fortune.day + LOOM_DAYS}. Faced today, the city is the readier for it
-            {braved ? ', and that is counted below.' : '.'}
-          </p>
-        )}
-      </CardFace>
+      <Tarot heritage={game.heritage} card={card} note={card.looms ? 'Looms' : card.urgent ? 'The story goes on' : undefined} />
+      <p className="text">{card.text}</p>
+      {card.looms && (
+        <p className="loom-note">
+          Passed over, it comes by itself at dawn on day {city.state.fortune.day + LOOM_DAYS}. Faced today, the city is the readier for it
+          {braved ? ', and that is counted below.' : '.'}
+        </p>
+      )}
       <div className="options">
         {card.options.map((option, o) => (
           <Option key={option.label} game={game} card={card} option={option} roll={roll} onPlay={() => game.playCard(index, o)} can={city.canPlay(index, o)} braved={o === 0 || !card.looms ? braved : undefined} />
@@ -116,6 +146,7 @@ function Lines({ lines }: { lines: EffectLine[] }): ReactNode {
 
 /** How the city stands against a judge, and what it turns on. */
 function VerdictView({ city, option, verdict }: { city: City; option: OptionDef; verdict: Verdict }): ReactNode {
+  const h = city.heritage;
   const [mid, best] = verdict.marks;
   const top = Math.max(best * 1.15, verdict.score);
   return (
@@ -138,13 +169,13 @@ function VerdictView({ city, option, verdict }: { city: City; option: OptionDef;
           </span>
         ))}
         {verdict.techs.map((t) => (
-          <span key={t.id} className={`factor${t.known ? ' on' : ''}`} title={t.known ? `Known: adds ${TECH_BONUS}` : city.state.epoch < TECHS[t.id].tier ? `A discovery of a later epoch. It would add ${TECH_BONUS}.` : `Not yet discovered. It would add ${TECH_BONUS}.`}>
-            {t.known ? '✓' : '○'} {TECHS[t.id].name}
+          <span key={t.id} className={`factor${t.known ? ' on' : ''}`} title={t.known ? `Known: adds ${TECH_BONUS}` : city.state.epoch < h.techs[t.id].tier ? `A discovery of a later epoch. It would add ${TECH_BONUS}.` : `Not yet discovered. It would add ${TECH_BONUS}.`}>
+            {t.known ? '✓' : '○'} {h.techs[t.id].name}
           </span>
         ))}
         {verdict.buildings.map((b) => (
           <span key={b.id} className={`factor${b.level > 0 ? ' on' : ''}`} title={`Adds ${BUILDING_BONUS} for each level of the best one in the city`}>
-            {b.level > 0 ? '✓' : '○'} {BUILDINGS[b.id].name}
+            {b.level > 0 ? '✓' : '○'} {h.buildings[b.id].name}
             {b.level > 0 ? ` ${b.level}` : ''}
           </span>
         ))}
@@ -179,7 +210,8 @@ function Option({ game, card, option, roll, can, onPlay, braved }: { game: Game;
 
 /** What came of a card: the telling of it, and the count. */
 function ReportView({ game, report, more }: { game: Game; report: Report; more: number }): ReactNode {
-  const card = CARDS[report.card], option = card?.options[report.option];
+  const h = game.heritage;
+  const card = h.cards[report.card], option = card?.options[report.option];
   if (!card || !option) {
     return (
       <section className="hand report">
@@ -191,11 +223,12 @@ function ReportView({ game, report, more }: { game: Game; report: Report; more: 
   }
   const outcome = outcomeAt(option, report.grade);
   const judged = option.outcomes.length === 3;
-  const lines = [...resultLines(report.result), ...lastingLines(outcome)];
+  const lines = [...resultLines(h, report.result), ...lastingLines(h, outcome)];
   return (
     <section className="hand report" aria-label="What happened">
       <article className={`fcard big kind-${card.kind} g${judged ? report.grade : 1}`}>
-        <CardFace card={card} note={`Day ${report.day}`}>
+        <Tarot heritage={h} card={card} note={`Day ${report.day}`} />
+        <div className="telling">
           <small className="how">{report.how === 'struck' ? 'It was passed over, and it came' : option.label}</small>
           {judged && <b className={`grade g${report.grade}`}>{gradeName(option, report.grade)}</b>}
           <p className="outcome">{outcome.text}</p>
@@ -203,7 +236,7 @@ function ReportView({ game, report, more }: { game: Game; report: Report; more: 
           <button className="primary" autoFocus onClick={() => game.dismissReport()}>
             {more > 0 ? `Go on · ${more} more` : game.city.state.fortune.hand ? 'Go on to the hand' : 'Go on'}
           </button>
-        </CardFace>
+        </div>
       </article>
     </section>
   );
@@ -216,6 +249,7 @@ function ReportView({ game, report, more }: { game: Game; report: Report; more: 
  * way, and what is still running. Small, and always there.
  */
 export function FortuneStrip({ game }: { game: Game }): ReactNode {
+  const h = game.heritage;
   const city = game.city, f = city.state.fortune, now = city.state.time;
   const unread = useStore(ui, (s) => s.reports.length);
   const waiting = f.hand ? f.hand.cards.length : 0;
@@ -226,7 +260,7 @@ export function FortuneStrip({ game }: { game: Game }): ReactNode {
         <span>{unread > 0 ? 'News from the cards' : waiting > 0 ? `A hand is waiting · ${waiting}` : 'Fortune · next hand at dawn'}</span>
       </button>
       {f.looming.map((l) => {
-        const card = CARDS[l.card], option = card?.options[0];
+        const card = h.cards[l.card], option = card?.options[0];
         if (!card || !option) return null;
         const v = judge(city, card, option);
         return (
@@ -239,12 +273,12 @@ export function FortuneStrip({ game }: { game: Game }): ReactNode {
         );
       })}
       {f.effects.map((e) => {
-        const card = CARDS[e.card], option = card?.options[e.option];
+        const card = h.cards[e.card], option = card?.options[e.option];
         if (!card || !option) return null;
         const outcome = outcomeAt(option, e.grade);
         const tone = modsTone(outcome.mods);
         return (
-          <button key={e.card} className={`pill ${tone}`} onClick={() => ui.setState({ panel: 'chronicle', selected: null })} title={lastingLines(outcome).map((l) => l.text).join('. ') || outcome.text}>
+          <button key={e.card} className={`pill ${tone}`} onClick={() => ui.setState({ panel: 'chronicle', selected: null })} title={lastingLines(h, outcome).map((l) => l.text).join('. ') || outcome.text}>
             <i>{EMBLEM[card.emblem]}</i>
             <span>
               {card.name} · {leftText(e.until - now)}
@@ -260,10 +294,11 @@ export function FortuneStrip({ game }: { game: Game }): ReactNode {
 
 /** The city's fortunes: what is coming, what is running, how it stands, and all that has been. */
 export function Chronicle({ game }: { game: Game }): ReactNode {
+  const h = game.heritage;
   const city = game.city, f = city.state.fortune, now = city.state.time;
   const standing = aspects(city);
   const most = Math.max(10, ...ASPECTS.map((a) => standing[a]));
-  const held = LEGEND_IDS.filter((id) => f.legends.includes(id) || city.count(id) > 0);
+  const held = h.legendIds.filter((id) => f.legends.includes(id) || city.count(id) > 0);
   const entries = [...f.chronicle].reverse();
   return (
     <aside className="panel chronicle">
@@ -283,7 +318,7 @@ export function Chronicle({ game }: { game: Game }): ReactNode {
         <section className="card">
           <small className="eyebrow">On its way</small>
           {f.looming.map((l) => {
-            const card = CARDS[l.card], option = card?.options[0];
+            const card = h.cards[l.card], option = card?.options[0];
             if (!card || !option) return null;
             const v = judge(city, card, option);
             return (
@@ -305,7 +340,7 @@ export function Chronicle({ game }: { game: Game }): ReactNode {
         <section className="card">
           <small className="eyebrow">Still running</small>
           {f.effects.map((e) => {
-            const card = CARDS[e.card], option = card?.options[e.option];
+            const card = h.cards[e.card], option = card?.options[e.option];
             if (!card || !option) return null;
             const outcome = outcomeAt(option, e.grade);
             return (
@@ -314,7 +349,7 @@ export function Chronicle({ game }: { game: Game }): ReactNode {
                 <div>
                   <b>{card.name}</b>
                   <small>{leftText(e.until - now)}</small>
-                  <Lines lines={modsLinesOnly(outcome)} />
+                  <Lines lines={modsLinesOnly(h, outcome)} />
                 </div>
               </div>
             );
@@ -348,8 +383,8 @@ export function Chronicle({ game }: { game: Game }): ReactNode {
             <div key={id} className="entry good">
               <i>{EMBLEM[id]}</i>
               <div>
-                <b>{BUILDINGS[id].name}</b>
-                <small>{city.count(id) > 0 ? 'It stands in the city' : city.highest(id) === 0 && city.map.plots.some((p) => city.plot(p.id)?.building === id) ? 'Being raised' : `The right is held. Raise it on ${id === 'weir' ? 'a river bank' : 'a town lot'}.`}</small>
+                <b>{h.buildings[id]?.name}</b>
+                <small>{city.count(id) > 0 ? 'It stands in the city' : city.highest(id) === 0 && city.map.plots.some((p) => city.plot(p.id)?.building === id) ? 'Being raised' : `The right is held. Raise it on a ${h.grounds[h.buildings[id]?.kind ?? 'lot'].name.toLowerCase()}.`}</small>
               </div>
             </div>
           ))}
@@ -360,7 +395,7 @@ export function Chronicle({ game }: { game: Game }): ReactNode {
       {entries.length === 0 && <p className="note">Nothing has been written yet. The first hand comes with the first dawn.</p>}
       <ol className="annals">
         {entries.map((e, i) => {
-          const card = CARDS[e.card], option = card?.options[e.option];
+          const card = h.cards[e.card], option = card?.options[e.option];
           if (!card || !option) return null;
           const judged = option.outcomes.length === 3;
           return (
@@ -382,7 +417,7 @@ export function Chronicle({ game }: { game: Game }): ReactNode {
   );
 }
 
-function modsLinesOnly(outcome: ReturnType<typeof outcomeAt>): EffectLine[] {
-  const lines = lastingLines({ ...outcome, legend: undefined, sets: undefined });
+function modsLinesOnly(h: Heritage, outcome: ReturnType<typeof outcomeAt>): EffectLine[] {
+  const lines = lastingLines(h, { ...outcome, legend: undefined, sets: undefined });
   return lines.length > 0 ? lines : [{ text: `For ${daysText(outcome.days ?? 1)}`, tone: 'plain' }];
 }

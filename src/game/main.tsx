@@ -8,14 +8,31 @@ import { Hud } from './ui/Hud';
 // This module only boots the page. It defines no components, so editing it (or
 // anything the scene imports) reloads the page rather than hot-swapping a second
 // renderer onto the same canvas.
-const canvas = document.getElementById('stage') as HTMLCanvasElement;
+let canvas = document.getElementById('stage') as HTMLCanvasElement;
 const game = new Game();
-const scene = new CityScene(canvas, game);
+let scene = new CityScene(canvas, game);
 
 const fit = (): void => scene.resize(window.innerWidth, window.innerHeight);
 window.addEventListener('resize', fit);
 fit();
 scene.start();
+
+// Handy when poking at the game from the browser console.
+const handle = { game, scene, ui };
+(window as unknown as { epoch: unknown }).epoch = handle;
+
+// A city of another heritage stands on other ground, drawn with another kit:
+// the old scene is thrown away, canvas and all, and a new one built.
+game.on((e) => {
+  if (e.type !== 'reset' || game.heritage === scene.heritage) return;
+  scene.dispose();
+  const fresh = canvas.cloneNode(false) as HTMLCanvasElement;
+  canvas.replaceWith(fresh);
+  canvas = fresh;
+  scene = handle.scene = new CityScene(canvas, game);
+  fit();
+  scene.start();
+});
 
 // Keep the save current when the tab is hidden or closed.
 document.addEventListener('visibilitychange', () => {
@@ -27,6 +44,11 @@ let resume: Speed = 1;
 window.addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement | null;
   if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT')) return;
+  // The founding screen answers to nothing but its own buttons, and Escape once there is a city to go back to.
+  if (ui.getState().panel === 'found') {
+    if (e.key === 'Escape') game.closeFounding();
+    return;
+  }
   if (e.code === 'Space') {
     e.preventDefault();
     if (game.speed === 0) game.setSpeed(resume);
@@ -47,9 +69,6 @@ window.addEventListener('keydown', (e) => {
     else ui.setState({ panel: 'chronicle', selected: null });
   } else if (e.key === 'Escape') ui.setState({ selected: null, panel: 'none' });
 });
-
-// Handy when poking at the game from the browser console.
-(window as unknown as { epoch: unknown }).epoch = { game, scene, ui };
 
 createRoot(document.getElementById('ui') as HTMLElement).render(
   <StrictMode>

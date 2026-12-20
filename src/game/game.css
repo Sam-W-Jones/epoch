@@ -967,6 +967,7 @@ button.danger:hover:not(:disabled) {
 
 @media (prefers-reduced-motion: reduce) {
   .panel, .toast, .banner, .epoch-chip.ready, .store.low, .tech, .store.study.idle, .mastery.open { animation: none; }
+  .tarot, .fcard { animation: none; }
 }
 
 /* ------------------------------------------------------------ discoveries */
@@ -1569,6 +1570,7 @@ button.wide {
 }
 
 .hand-cards {
+  perspective: 1600px;
   display: flex;
   justify-content: center;
   align-items: stretch;
@@ -1618,63 +1620,206 @@ button.wide {
 .kind-legendary { --kind: #ffe08a; }
 .fcard.looms { --kind: #ff8f73; }
 
-.fcard > header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin: 0 -14px;
-  padding: 6px 14px;
-  font-size: 10.5px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--kind);
-  border-bottom: 1px solid color-mix(in srgb, var(--kind) 30%, transparent);
-  background: color-mix(in srgb, var(--kind) 9%, transparent);
-  border-radius: 6px 6px 0 0;
+/*
+ * The face of a card, laid out as a tarot card: parchment, an inked frame, the
+ * card's number at the head, its suit in the corners, one picture, and its
+ * name on the band beneath. Everything inside is sized from the card's height.
+ */
+.tarot {
+  --parch: #f0e4c8;
+  --parch-deep: #dbc89c;
+  --sepia: #2b2218;
+  --tarot-h: clamp(232px, 33vh, 304px);
+  position: relative;
+  flex: none;
+  align-self: center;
+  height: var(--tarot-h);
+  aspect-ratio: 0.66;
+  margin: 14px 0 12px;
+  font-size: calc(var(--tarot-h) / 20);
+  transform-style: preserve-3d;
+  animation: turn 0.7s cubic-bezier(0.3, 0.7, 0.25, 1) 0.1s backwards;
 }
 
-.fcard > header em {
-  font-style: normal;
-  letter-spacing: 0.08em;
-  color: var(--ink-soft);
+.fcard:nth-child(2) .tarot { animation-delay: 0.24s; }
+.fcard:nth-child(3) .tarot { animation-delay: 0.38s; }
+
+@keyframes turn {
+  from { transform: rotateY(180deg); }
+  to { transform: none; }
 }
 
-.fcard.looms > header em {
-  color: #1a0d08;
-  background: var(--bad);
-  padding: 1px 7px;
-  border-radius: 9px;
+.tarot-front, .tarot-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 0.6em;
+  backface-visibility: hidden;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.4);
 }
 
-.fcard .emblem {
+/* The back: lapis and a gold lattice, with a sun at the middle. */
+.tarot-back {
+  transform: rotateY(180deg);
   display: grid;
   place-items: center;
-  height: 84px;
-  margin: 0 -14px;
-  color: var(--kind);
-  background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--kind) 22%, transparent), transparent 62%);
-}
-
-.fcard .emblem svg {
-  width: 58px;
-  height: 58px;
-  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5));
-}
-
-.kind-legendary .emblem {
+  border: 0.4em solid var(--parch);
   background:
-    radial-gradient(circle at 50% 55%, rgba(255, 224, 138, 0.34), transparent 60%),
-    repeating-conic-gradient(from 0deg at 50% 55%, rgba(255, 224, 138, 0.1) 0 9deg, transparent 9deg 18deg);
+    repeating-linear-gradient(45deg, rgba(212, 165, 60, 0.3) 0 1px, transparent 1px 0.7em),
+    repeating-linear-gradient(-45deg, rgba(212, 165, 60, 0.3) 0 1px, transparent 1px 0.7em),
+    linear-gradient(#24376a, #121b38);
 }
 
-.fcard h3 {
-  margin: 0 0 5px;
+.tarot-back i {
+  width: 34%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--gold);
+  background:
+    radial-gradient(circle, var(--gold) 0 26%, transparent 27%),
+    repeating-conic-gradient(var(--gold) 0 7deg, transparent 7deg 22.5deg),
+    #121b38;
+}
+
+.tarot-front {
+  padding: 0.42em;
+  color: var(--sepia);
+  background:
+    radial-gradient(ellipse at 28% 16%, rgba(255, 255, 255, 0.4), transparent 58%),
+    radial-gradient(ellipse at 84% 92%, rgba(110, 80, 30, 0.2), transparent 55%),
+    linear-gradient(var(--parch), var(--parch-deep));
+}
+
+.tarot-frame {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1.5px solid var(--sepia);
+  border-radius: 0.34em;
+  box-shadow: inset 0 0 0 0.16em var(--parch), inset 0 0 0 calc(0.16em + 1px) color-mix(in srgb, var(--sepia) 60%, transparent);
+}
+
+.tarot-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5em 0.72em 0.3em;
+}
+
+.tarot-top b {
   font-family: var(--font-display);
   font-weight: 500;
-  font-size: 20px;
-  letter-spacing: 0.02em;
+  font-size: 1.02em;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-indent: 0.14em;
+}
+
+.tarot .pip {
+  display: block;
+  width: 0.86em;
+  height: 0.86em;
+  color: color-mix(in srgb, var(--kind) 45%, var(--sepia));
+}
+
+.tarot .pip svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The picture: an arched window on a sky of the card's own colour, rays behind the figure and ground under it. */
+.tarot-art {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 0.6em;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1.5px solid var(--sepia);
+  border-radius: 50% 50% 0.2em 0.2em / 24% 24% 0.2em 0.2em;
+  background:
+    linear-gradient(transparent 0 79%, color-mix(in srgb, var(--sepia) 70%, transparent) 79% 80%, color-mix(in srgb, var(--kind) 34%, var(--parch-deep)) 80%),
+    radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--parch) 92%, transparent) 0 22%, transparent 56%),
+    repeating-conic-gradient(from 2.5deg at 50% 46%, color-mix(in srgb, var(--sepia) 11%, transparent) 0 5deg, transparent 5deg 10deg),
+    linear-gradient(color-mix(in srgb, var(--kind) 70%, var(--parch)), color-mix(in srgb, var(--kind) 20%, var(--parch)) 80%);
+}
+
+.tarot-art svg {
+  width: 56%;
+  height: auto;
+  aspect-ratio: 1;
+  margin-bottom: 12%;
+  color: var(--sepia);
+  filter: drop-shadow(0 0.1em 0 rgba(255, 255, 255, 0.45));
+}
+
+.tarot-art em {
+  position: absolute;
+  left: 50%;
+  bottom: 0.38em;
+  transform: translateX(-50%);
+  padding: 0.12em 0.7em;
+  font-style: normal;
+  font-size: max(8.5px, 0.6em);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sepia);
+  background: var(--parch);
+  border: 1px solid var(--sepia);
+  border-radius: 1em;
+}
+
+.fcard.looms .tarot-art em {
+  color: #fbeee0;
+  background: #a02b1c;
+  border-color: #5e150c;
+}
+
+.tarot-title {
+  display: grid;
+  align-content: center;
+  min-height: 3.5em;
+  padding: 0.36em 0.5em 0.46em;
   text-align: center;
-  color: var(--ink);
+}
+
+.tarot-title h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.74em;
+  line-height: 1.18;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--sepia);
+}
+
+.tarot-title small {
+  display: block;
+  margin-top: 0.3em;
+  font-size: max(8px, 0.56em);
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--sepia) 66%, transparent);
+}
+
+/* A legend is printed on gold. */
+.kind-legendary .tarot-front {
+  background:
+    radial-gradient(ellipse at 28% 16%, rgba(255, 255, 255, 0.55), transparent 55%),
+    linear-gradient(135deg, #f6e6a8, #dcb954 48%, #f4e3a0 70%, #cda847);
+}
+
+.kind-legendary .tarot-art {
+  background:
+    linear-gradient(transparent 0 79%, color-mix(in srgb, var(--sepia) 70%, transparent) 79% 80%, #d9bb62 80%),
+    radial-gradient(circle at 50% 46%, #fff7d6 0 22%, transparent 58%),
+    repeating-conic-gradient(from 2.5deg at 50% 46%, rgba(120, 84, 10, 0.3) 0 5deg, transparent 5deg 10deg),
+    linear-gradient(#f3d77c, #fbf0c4 80%);
 }
 
 .fcard .text {
@@ -1835,27 +1980,25 @@ button.wide {
 /* What came of a card. */
 .hand.report {
   justify-content: center;
+  perspective: 1600px;
 }
 
 .fcard.big {
   flex: none;
-  width: min(460px, 100%);
+  width: min(480px, 100%);
   max-width: none;
   padding-bottom: 18px;
   text-align: center;
 }
 
-.fcard.big .emblem {
-  height: 116px;
+.fcard.big .tarot {
+  --tarot-h: clamp(250px, 38vh, 350px);
 }
 
-.fcard.big .emblem svg {
-  width: 82px;
-  height: 82px;
-}
-
-.fcard.big h3 {
-  font-size: 25px;
+.fcard.big .telling {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .fcard.big .how {
@@ -1889,7 +2032,7 @@ button.wide {
 
 .fcard.big .lines {
   display: inline-block;
-  margin: 0 auto 6px;
+  margin: 0 auto 10px;
   text-align: left;
   font-size: 14px;
 }
@@ -1910,24 +2053,29 @@ button.wide {
   border-top: 1px solid var(--line-soft);
 }
 
+.entry {
+  --kind: var(--gold);
+}
+
 .entry > i, .annals li > i {
   flex: none;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--ink-soft);
+  width: 32px;
+  height: 46px;
+  border-radius: 3px;
+  color: #2b2218;
+  background: linear-gradient(color-mix(in srgb, var(--kind) 38%, #f0e4c8), #dbc89c);
+  box-shadow: inset 0 0 0 2px #f0e4c8, inset 0 0 0 3px rgba(43, 34, 24, 0.7), 0 2px 5px rgba(0, 0, 0, 0.4);
 }
 
 .entry > i svg, .annals li > i svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
 }
 
-.entry.good > i { color: var(--good); }
-.entry.bad > i { color: var(--bad); }
+.entry.good > i { --kind: var(--good); }
+.entry.bad > i { --kind: var(--bad); }
 
 .entry > div {
   flex: 1;
@@ -1991,10 +2139,6 @@ button.wide {
   gap: 10px;
   padding: 8px 0;
   border-top: 1px solid var(--line-soft);
-}
-
-.annals li > i {
-  color: var(--kind);
 }
 
 .annals small {
@@ -2068,4 +2212,189 @@ button.wide {
 
 @media (prefers-reduced-motion: reduce) {
   .fcard, .hand, .pill.hand-pill.waiting { animation: none; }
+}
+
+/* ------------------------------------------------------------------ founding */
+
+/* The founding screen: whose city this will be. It covers everything. */
+.found {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 16px 16px;
+  overflow-y: auto;
+  background: radial-gradient(ellipse at 50% 20%, rgba(14, 20, 38, 0.82), rgba(8, 11, 22, 0.95));
+  backdrop-filter: blur(5px);
+  animation: rise 0.25s ease-out;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold-dim) transparent;
+}
+
+.found-head {
+  max-width: 660px;
+  text-align: center;
+}
+
+.found-head h1 {
+  margin: 2px 0 8px;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 46px;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  text-indent: 0.16em;
+  color: var(--gold);
+  text-shadow: 0 2px 18px rgba(212, 165, 60, 0.28);
+}
+
+.found-head p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.found-head .found-warn {
+  margin-top: 8px;
+  color: var(--bad);
+}
+
+.found-cards {
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  gap: 18px;
+  width: 100%;
+  max-width: 940px;
+}
+
+.found-card {
+  --accent: var(--gold);
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(rgba(27, 36, 62, 0.97), rgba(14, 20, 38, 0.97));
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  border-radius: 6px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: transform 0.16s ease-out, border-color 0.16s, box-shadow 0.16s;
+  animation: deal 0.36s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+}
+
+.found-card:nth-child(2) { animation-delay: 0.08s; }
+.found-card:nth-child(3) { animation-delay: 0.16s; }
+
+.found-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.found-two-rivers { --accent: #d9a45c; }
+.found-aegean { --accent: #6fb1e0; }
+
+.found-art {
+  position: relative;
+  aspect-ratio: 320 / 126;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.found-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.found-tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.found-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 18px 16px;
+}
+
+.found-body h2 {
+  margin: 1px 0 6px;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 27px;
+  letter-spacing: 0.03em;
+  color: var(--accent);
+}
+
+.found-body p {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.found-body dl {
+  flex: 1;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 5px 12px;
+  margin: 0 0 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 13px;
+  line-height: 1.4;
+  align-content: start;
+}
+
+.found-body dt {
+  color: var(--ink-faint);
+}
+
+.found-body dd {
+  margin: 0;
+  color: var(--ink);
+}
+
+.found-body dd b {
+  font-weight: 600;
+  color: var(--tree, var(--gold));
+}
+
+.found-foot {
+  max-width: 660px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--ink-faint);
+}
+
+.menu .whose {
+  font-size: 12.5px;
+  color: var(--ink-faint);
+}
+
+@media (max-width: 760px) {
+  .found-cards { flex-direction: column; align-items: center; }
+  .found-card { width: 100%; flex: none; }
+  .found-head h1 { font-size: 40px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .found, .found-card { animation: none; }
+  .found-card:hover { transform: none; }
 }

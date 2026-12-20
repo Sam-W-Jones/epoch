@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { dayAt, hourAt, isNight } from '../../core/clock';
-import { GOALS, currentGoal } from '../../core/goals';
-import { BUILDINGS, levelDef } from '../../data/buildings';
+import { currentGoal } from '../../core/goals';
 import { AGES, EPOCHS, epochDef } from '../../data/epochs';
-import { RESOURCES, RESOURCE_INFO } from '../../data/resources';
-import { TECHS, techCost } from '../../data/techs';
-import { GROUND, amount, clock, rate, whole } from '../describe';
+import { RESOURCES } from '../../data/resources';
+import { techCost } from '../../data/techs';
+import { amount, clock, rate, whole } from '../describe';
 import type { Game, Speed } from '../game';
 import { ui } from '../store';
 import { Chronicle, FortuneStrip, HandPanel } from './Fortune';
+import { Founding } from './Founding';
 import { ICON } from './icons';
 import { Bar, Cost } from './parts';
 import { SidePanel } from './SidePanel';
@@ -19,6 +19,7 @@ import { TechTree } from './TechTree';
 export function Hud({ game }: { game: Game }): ReactNode {
   const state = useStore(ui);
   const overlay = state.panel === 'tech' || state.panel === 'hand';
+  if (state.panel === 'found') return <Founding game={game} />;
   return (
     <>
       <TopBar game={game} />
@@ -58,6 +59,7 @@ const SPEEDS: { speed: Speed; label: string; title: string }[] = [
 ];
 
 function TopBar({ game }: { game: Game }): ReactNode {
+  const h = game.heritage;
   const city = game.city, s = city.state, eco = city.economy;
   const epoch = epochDef(s.epoch);
   const panel = ui.getState().panel;
@@ -71,7 +73,7 @@ function TopBar({ game }: { game: Game }): ReactNode {
   }
   const toggle = (which: 'epoch' | 'menu' | 'tech'): void => ui.setState({ panel: panel === which ? 'none' : which, ...(which === 'tech' ? { selected: null } : {}) });
   const research = s.research;
-  const inHand = research ? TECHS[research.tech] : null;
+  const inHand = research ? h.techs[research.tech] : null;
   const choices = city.masteryOpen().length;
   const stalled = city.researchWaiting;
 
@@ -92,7 +94,7 @@ function TopBar({ game }: { game: Game }): ReactNode {
           const full = amount >= cap - 0.5;
           const low = r === 'food' && (s.starving || (net < 0 && amount / Math.max(1, -net) < 2));
           return (
-            <div key={r} className={`store res-${r}${full ? ' full' : ''}${low ? ' low' : ''}`} title={`${RESOURCE_INFO[r].name}. ${RESOURCE_INFO[r].blurb}`}>
+            <div key={r} className={`store res-${r}${full ? ' full' : ''}${low ? ' low' : ''}`} title={`${h.resources[r].name}. ${h.resources[r].blurb}`}>
               <span className="glyph">{ICON[r]}</span>
               <div>
                 <div className="store-line">
@@ -174,6 +176,7 @@ function TopBar({ game }: { game: Game }): ReactNode {
 }
 
 function GoalCard({ game }: { game: Game }): ReactNode {
+  const h = game.heritage;
   const cur = currentGoal(game.city);
   if (!cur) {
     return (
@@ -187,7 +190,7 @@ function GoalCard({ game }: { game: Game }): ReactNode {
   return (
     <aside className="goal">
       <small>
-        Next · {cur.index + 1} of {GOALS.length}
+        Next · {cur.index + 1} of {h.goals.length}
       </small>
       <b>{cur.goal.text}</b>
       <p>{cur.goal.hint}</p>
@@ -270,7 +273,6 @@ function EpochPanel({ game }: { game: Game }): ReactNode {
 function Menu({ game, fps, pauseAtDawn }: { game: Game; fps: number; pauseAtDawn: boolean }): ReactNode {
   const [code, setCode] = useState('');
   const [note, setNote] = useState('');
-  const [armed, setArmed] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
 
   const exportCity = (): void => {
@@ -305,27 +307,10 @@ function Menu({ game, fps, pauseAtDawn }: { game: Game; fps: number; pauseAtDawn
       {note && <p className="note">{note}</p>}
 
       <div className="row">
-        {armed ? (
-          <>
-            <span>Abandon this city for good?</span>
-            <button
-              className="danger"
-              onClick={() => {
-                setArmed(false);
-                game.newCity();
-              }}
-            >
-              Found a new city
-            </button>
-            <button className="quiet" onClick={() => setArmed(false)}>
-              Keep it
-            </button>
-          </>
-        ) : (
-          <button className="quiet" onClick={() => setArmed(true)}>
-            Found a new city…
-          </button>
-        )}
+        <button className="quiet" onClick={() => game.openFounding()} title="Choose a people and begin again. Nothing is lost until you choose.">
+          Found a new city…
+        </button>
+        <span className="whose">This is a city of {game.heritage.people.replace(/^the people of /, '')}.</span>
       </div>
 
       <label className="check">
@@ -348,6 +333,7 @@ function Menu({ game, fps, pauseAtDawn }: { game: Game; fps: number; pauseAtDawn
 
 /** A label that follows the pointer, naming the plot beneath it. */
 function HoverTip({ game, plotId }: { game: Game; plotId: string | null }): ReactNode {
+  const h = game.heritage;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const move = (e: PointerEvent): void => {
@@ -363,14 +349,14 @@ function HoverTip({ game, plotId }: { game: Game; plotId: string | null }): Reac
   let title = '', sub = '';
   if (def && ps && plotId) {
     if (!city.unlocked(plotId)) {
-      title = GROUND[def.kind].name;
+      title = h.grounds[def.kind].name;
       sub = `Opens in the ${epochDef(def.epoch).name} epoch`;
     } else if (ps.building) {
-      const b = BUILDINGS[ps.building];
-      title = (ps.level > 0 ? levelDef(ps.building, ps.level)?.name : levelDef(ps.building, 1)?.name) ?? b.name;
+      const b = h.buildings[ps.building];
+      title = (ps.level > 0 ? h.level(ps.building, ps.level)?.name : h.level(ps.building, 1)?.name) ?? b.name;
       sub = ps.job ? (ps.job.active ? `Building · ${Math.floor((ps.job.done / ps.job.total) * 100)}%` : 'Waiting for a crew') : b.name;
     } else {
-      title = GROUND[def.kind].name;
+      title = h.grounds[def.kind].name;
       sub = 'Empty · click to build';
     }
   }
