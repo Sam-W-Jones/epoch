@@ -4,6 +4,7 @@ import { CARDS } from './cards';
 import { GOALS } from './goals';
 import { BAY } from './map';
 import { MASTERY, TECHS } from './techs';
+import { FOES, UNITS } from './units';
 import { WORK_INFO } from './works';
 
 /**
@@ -46,6 +47,8 @@ export const AEGEAN = new Heritage({
   works: WORK_INFO,
   cards: CARDS,
   goals: GOALS,
+  units: UNITS,
+  foes: FOES,
   looks: {
     1: 'Fieldstone huts under thatch, a stockade and goat paths.',
     2: 'Whitewashed houses under tiled roofs, a painted hall on the rock and walls of great boulders.',

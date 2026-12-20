@@ -4,6 +4,7 @@ import { CARDS } from './cards';
 import { GOALS } from './goals';
 import { RIVER_VALLEY } from './map';
 import { MASTERY, TECHS } from './techs';
+import { FOES, UNITS } from './units';
 import { WORK_INFO } from './works';
 
 /**
@@ -41,6 +42,8 @@ export const TWO_RIVERS = new Heritage({
   works: WORK_INFO,
   cards: CARDS,
   goals: GOALS,
+  units: UNITS,
+  foes: FOES,
   looks: {
     1: 'Reed houses, a timber palisade and dirt paths.',
     2: 'Mudbrick quarters, a stepped temple platform and brick walls.',

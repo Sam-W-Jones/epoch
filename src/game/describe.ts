@@ -101,11 +101,20 @@ export function modLines(h: Heritage, mods: Mods | undefined, times = 1): string
 
 /** The building levels a discovery opens, as phrases. */
 export function unlockLines(h: Heritage, def: TechDef): string[] {
-  return (def.unlocks ?? []).map(([building, level]) => {
+  const out = (def.unlocks ?? []).map(([building, level]) => {
     const b = h.buildings[building] as BuildingDef;
     const name = h.level(building, level)?.name ?? b.name;
     return level === 1 ? `Lets you build: ${name}` : `Lets you build: ${name} (${b.name.toLowerCase()} level ${level})`;
   });
+  // What it does for the army: a kind of company it lets the city raise, or something it gives one.
+  for (const unit of h.unitList) {
+    if (unit.needs.includes(def.id)) {
+      const also = unit.needs.filter((t) => t !== def.id).map((t) => h.techs[t]?.name ?? t);
+      out.push(`Lets you muster: ${unit.name}${also.length ? ` (with ${also.join(' and ')})` : ''}`);
+    }
+    for (const up of unit.upgrades) if (up.tech === def.id) out.push(`${unit.name}: ${up.text}`);
+  }
+  return out;
 }
 
 /** What a discovery puts on the map, if anything. */

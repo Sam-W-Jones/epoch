@@ -66,6 +66,9 @@ export interface StageOptions {
   /** Half the width of the square the sun's shadow covers. */
   shadowExtent?: number;
   minZoom?: number;
+  /** Where the opening camera stands, in degrees: round from the south toward the east, and up from the ground. */
+  azimuth?: number;
+  elevation?: number;
 }
 
 /**
@@ -86,6 +89,8 @@ export class Stage {
   readonly sunDir = new Vector3();
   /** Rough colour of ambient light, for tinting unlit effects such as smoke. */
   readonly ambientTint = new Color();
+  /** Moves the picture for one frame without moving the camera: a jolt. In world units, across and up the screen. */
+  readonly jolt = new Vector2();
   hour = 15.5;
 
   private composer: EffectComposer;
@@ -125,7 +130,7 @@ export class Stage {
     this.renderer.outputColorSpace = SRGBColorSpace;
 
     this.camera = new OrthographicCamera(-1, 1, 1, -1, 1, 700);
-    const az = MathUtils.degToRad(42), el = MathUtils.degToRad(34);
+    const az = MathUtils.degToRad(options.azimuth ?? 42), el = MathUtils.degToRad(options.elevation ?? 34);
     this.camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(260).add(this.focus);
     this.camera.lookAt(this.focus);
 
@@ -271,6 +276,22 @@ export class Stage {
     kitGlobals.uTime.value = timeSeconds;
     this.controls.update();
     (this.grade.uniforms.uTime as { value: number }).value = timeSeconds;
+    if (this.jolt.x !== 0 || this.jolt.y !== 0) {
+      // Slide the view sideways for this frame only, and put it back before the controls look again.
+      const { left, right, top, bottom } = this.camera;
+      this.camera.left = left + this.jolt.x;
+      this.camera.right = right + this.jolt.x;
+      this.camera.top = top + this.jolt.y;
+      this.camera.bottom = bottom + this.jolt.y;
+      this.camera.updateProjectionMatrix();
+      this.composer.render();
+      this.camera.left = left;
+      this.camera.right = right;
+      this.camera.top = top;
+      this.camera.bottom = bottom;
+      this.camera.updateProjectionMatrix();
+      return;
+    }
     this.composer.render();
   }
 }

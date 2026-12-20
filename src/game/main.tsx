@@ -1,8 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { BattleScene } from './battle/field';
 import { Game, type Speed } from './game';
 import { CityScene } from './scene';
-import { ui } from './store';
+import { field, ui } from './store';
 import { Hud } from './ui/Hud';
 
 // This module only boots the page. It defines no components, so editing it (or
@@ -12,13 +13,19 @@ let canvas = document.getElementById('stage') as HTMLCanvasElement;
 const game = new Game();
 let scene = new CityScene(canvas, game);
 
-const fit = (): void => scene.resize(window.innerWidth, window.innerHeight);
+let battle: BattleScene | null = null;
+let battleCanvas: HTMLCanvasElement | null = null;
+
+const fit = (): void => {
+  scene.resize(window.innerWidth, window.innerHeight);
+  battle?.resize(window.innerWidth, window.innerHeight);
+};
 window.addEventListener('resize', fit);
 fit();
 scene.start();
 
 // Handy when poking at the game from the browser console.
-const handle = { game, scene, ui };
+const handle: { game: Game; scene: CityScene; ui: typeof ui; field: typeof field; battle: BattleScene | null } = { game, scene, ui, field, battle: null };
 (window as unknown as { epoch: unknown }).epoch = handle;
 
 // A city of another heritage stands on other ground, drawn with another kit:
@@ -34,6 +41,26 @@ game.on((e) => {
   scene.start();
 });
 
+// A battle is watched on a field of its own, laid over the city, which waits underneath.
+ui.subscribe((state, before) => {
+  if (state.battle === before.battle) return;
+  battle?.dispose();
+  battleCanvas?.remove();
+  battle = handle.battle = null;
+  battleCanvas = null;
+  if (!state.battle) {
+    scene.start();
+    return;
+  }
+  scene.stop();
+  battleCanvas = document.createElement('canvas');
+  battleCanvas.id = 'field';
+  canvas.after(battleCanvas);
+  battle = handle.battle = new BattleScene(battleCanvas, state.battle.log, game.heritage.id);
+  fit();
+  battle.start();
+});
+
 // Keep the save current when the tab is hidden or closed.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') game.save();
@@ -47,6 +74,22 @@ window.addEventListener('keydown', (e) => {
   // The founding screen answers to nothing but its own buttons, and Escape once there is a city to go back to.
   if (ui.getState().panel === 'found') {
     if (e.key === 'Escape') game.closeFounding();
+    return;
+  }
+  // On the battlefield the same keys run the battle's clock, not the city's.
+  if (ui.getState().battle) {
+    const { transport, rate, report } = field.getState();
+    if (!transport) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      transport.setRate(rate === 0 ? 1 : 0);
+    } else if (e.key === '1') transport.setRate(1);
+    else if (e.key === '2') transport.setRate(2);
+    else if (e.key === '3') transport.setRate(4);
+    else if (e.key === 'Escape' || e.key === 'Enter') {
+      if (report) game.leaveBattle();
+      else transport.skip();
+    }
     return;
   }
   if (e.code === 'Space') {
@@ -67,6 +110,9 @@ window.addEventListener('keydown', (e) => {
     if (s.panel === 'hand' || s.panel === 'chronicle') ui.setState({ panel: 'none' });
     else if (game.city.state.fortune.hand || s.reports.length > 0) game.openHand();
     else ui.setState({ panel: 'chronicle', selected: null });
+  } else if (e.key === 'w' || e.key === 'W') {
+    if (ui.getState().panel === 'war') ui.setState({ panel: 'none' });
+    else game.openWar();
   } else if (e.key === 'Escape') ui.setState({ selected: null, panel: 'none' });
 });
 

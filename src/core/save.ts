@@ -4,6 +4,9 @@ import type { Heritage } from '../data/heritage';
 import { FIRST_HERITAGE, HERITAGES, isHeritageId } from '../data/heritages';
 import { RESOURCES, emptyBundle } from '../data/resources';
 import type { MasteryKey, TechId } from '../data/techs';
+import { STANCES, UNIT_IDS, SECTORS, SECTOR_ROOM, VETERANCY, WINGS, type Sector, type Stance, type UnitId } from '../data/units';
+import { canStand, newArmy, type ArmyState, type BattleRecord, type Company } from './army';
+import type { ArmySetup, BattleSetup, SquadSetup } from './battle/types';
 import { QUEUE_MAX, START_INSIGHT, type CityState, type Job, type PlotState } from './city';
 import { dayAt } from './clock';
 import { CHRONICLE_MAX, HAND_SIZE, OWED_MAX, newFortune, type FortuneState } from './fortune';
@@ -15,9 +18,10 @@ import { CHRONICLE_MAX, HAND_SIZE, OWED_MAX, newFortune, type FortuneState } fro
  *
  * A save says whose city it is, and is read against that heritage's content.
  * Saves from before there were heritages (versions 1 to 3) are cities of the
- * Land of Two Rivers.
+ * Land of Two Rivers. Saves from before there were armies (versions 1 to 4)
+ * are cities with nobody under arms.
  */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 const SHARE_PREFIX = 'EPOCH1:';
 
 export interface SaveFile {
@@ -116,7 +120,15 @@ export function parseSave(text: string): LoadResult {
     insight: Math.max(0, num(c.insight, version < 2 ? START_INSIGHT : 0)),
     // Version 2 had no deck. Such a city is dealt its first hand at the next dawn.
     fortune: readFortune(heritage, c.fortune, time),
+    army: readArmy(heritage, c.army, time),
   };
+  // Nobody is under arms who does not live in the city.
+  let over = state.army.companies.reduce((n, co) => n + co.men + co.wounded, 0) - Math.floor(state.population);
+  while (over > 0 && state.army.companies.length) {
+    const last = state.army.companies[state.army.companies.length - 1] as Company;
+    over -= last.men + last.wounded;
+    state.army.companies.pop();
+  }
   return { ok: true, state, savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : '' };
 }
 
@@ -180,6 +192,105 @@ function readFortune(heritage: Heritage, saved: unknown, time: number): FortuneS
     }
   }
   return out;
+}
+
+const isUnit = (v: unknown): v is UnitId => typeof v === 'string' && (UNIT_IDS as readonly string[]).includes(v);
+const isSector = (v: unknown): v is Sector => typeof v === 'string' && (SECTORS as readonly string[]).includes(v);
+const isStance = (v: unknown): v is Stance => typeof v === 'string' && (STANCES as readonly string[]).includes(v);
+
+/** The army as it was saved, minus anything this version of the game does not know how to field. */
+function readArmy(heritage: Heritage, saved: unknown, time: number): ArmyState {
+  const out = newArmy();
+  if (!isObject(saved)) return out;
+  const used: Record<Sector, number> = { skirmish: 0, left: 0, centre: 0, right: 0, reserve: 0 };
+  if (Array.isArray(saved.companies)) {
+    for (const c of saved.companies) {
+      if (!isObject(c) || !isUnit(c.unit)) continue;
+      const def = heritage.units[c.unit];
+      const men = clampInt(num(c.men, 0), 0, def.stats.men);
+      const wounded = clampInt(num(c.wounded, 0), 0, def.stats.men - men);
+      if (men + wounded <= 0) continue;
+      const id = Math.max(1, Math.floor(num(c.id, 0)));
+      if (out.companies.some((x) => x.id === id)) continue;
+      // A company whose place is taken or is not one it can stand in goes wherever there is room.
+      let sector = isSector(c.sector) && canStand(def, c.sector) && used[c.sector] < SECTOR_ROOM[c.sector] ? c.sector : null;
+      sector ??= SECTORS.find((s) => canStand(def, s) && used[s] < SECTOR_ROOM[s]) ?? null;
+      if (!sector) continue;
+      used[sector] += 1;
+      let no = clampInt(num(c.no, 1), 1, 99);
+      while (out.companies.some((x) => x.unit === c.unit && x.no === no)) no += 1;
+      out.companies.push({
+        id, unit: c.unit, no, men, wounded, sector,
+        xp: Math.min(VETERANCY[VETERANCY.length - 1].xp * 4, Math.max(0, num(c.xp, 0))),
+        drill: Math.min(def.drill, Math.max(0, num(c.drill, 0))),
+        battles: Math.max(0, Math.floor(num(c.battles, 0))),
+        kills: Math.max(0, Math.floor(num(c.kills, 0))),
+        mend: Math.max(0, num(c.mend, 0)),
+      });
+      out.seq = Math.max(out.seq, id + 1);
+    }
+  }
+  out.seq = Math.max(out.seq, Math.floor(num(saved.seq, 1)));
+  if (isObject(saved.stances)) {
+    for (const w of WINGS) {
+      const st = saved.stances[w];
+      if (isStance(st) && !(w === 'centre' && st === 'flank')) out.stances[w] = st;
+    }
+  }
+  out.renown = Math.max(0, Math.floor(num(saved.renown, 0)));
+  if (isObject(saved.beaten)) {
+    for (const [id, n] of Object.entries(saved.beaten)) if (heritage.foes[id] && num(n, 0) >= 1) out.beaten[id] = Math.floor(num(n, 0));
+  }
+  out.fought = Math.max(0, Math.floor(num(saved.fought, 0)));
+  out.restUntil = Math.min(time + 600, Math.max(0, num(saved.restUntil, 0)));
+  out.last = readRecord(heritage, saved.last);
+  return out;
+}
+
+/** The last battle, if every part of it still makes sense. A record that does not is dropped whole. */
+function readRecord(heritage: Heritage, saved: unknown): BattleRecord | null {
+  if (!isObject(saved) || typeof saved.foe !== 'string' || !heritage.foes[saved.foe] || !isObject(saved.setup)) return null;
+  const sides = saved.setup.sides;
+  if (!Array.isArray(sides) || sides.length !== 2) return null;
+  const armies: ArmySetup[] = [];
+  for (const a of sides) {
+    if (!isObject(a) || !isHeritageId(a.heritage) || !Array.isArray(a.squads) || !isObject(a.stances) || a.squads.length > 24) return null;
+    const theirs = HERITAGES[a.heritage];
+    const squads: SquadSetup[] = [];
+    for (const q of a.squads) {
+      if (!isObject(q) || !isUnit(q.unit) || !isSector(q.sector)) return null;
+      const men = clampInt(num(q.men, 0), 0, theirs.units[q.unit].stats.men);
+      if (men <= 0) continue;
+      const squad: SquadSetup = { unit: q.unit, men, rank: clampInt(num(q.rank, 0), 0, VETERANCY.length - 1), sector: q.sector };
+      if (typeof q.company === 'number' && Number.isFinite(q.company)) squad.company = Math.floor(q.company);
+      if (typeof q.name === 'string') squad.name = q.name.slice(0, 40);
+      squads.push(squad);
+    }
+    const stances = { left: 'advance', centre: 'advance', right: 'advance' } as ArmySetup['stances'];
+    for (const w of WINGS) {
+      const st = a.stances[w];
+      if (isStance(st)) stances[w] = st;
+    }
+    armies.push({
+      heritage: a.heritage, name: typeof a.name === 'string' ? a.name.slice(0, 60) : '', squads, stances,
+      arms: Array.isArray(a.arms) ? a.arms.filter((t): t is TechId => theirs.isTech(t)) : [],
+    });
+  }
+  const setup: BattleSetup = { seed: Math.floor(num(saved.setup.seed, 1)) >>> 0, sides: [armies[0] as ArmySetup, armies[1] as ArmySetup] };
+  const spoils = emptyBundle();
+  if (isObject(saved.spoils)) for (const r of RESOURCES) spoils[r] = Math.max(0, num(saved.spoils[r], 0));
+  const winner = saved.winner === 0 || saved.winner === 1 ? saved.winner : -1;
+  const verdicts = ['crushing', 'clear', 'hard', 'pyrrhic', 'draw'] as const;
+  const verdict = verdicts.find((v) => v === saved.verdict) ?? 'draw';
+  const promoted: [number, number][] = [];
+  if (Array.isArray(saved.promoted)) {
+    for (const p of saved.promoted.slice(0, 24)) if (Array.isArray(p) && typeof p[0] === 'number' && typeof p[1] === 'number') promoted.push([Math.floor(p[0]), clampInt(p[1], 0, VETERANCY.length - 1)]);
+  }
+  const lost = Array.isArray(saved.lost) ? saved.lost.filter((n): n is string => typeof n === 'string').slice(0, 24).map((n) => n.slice(0, 40)) : [];
+  return {
+    setup, foe: saved.foe, day: Math.max(1, Math.floor(num(saved.day, 1))), winner, verdict, first: saved.first === true,
+    spoils: Object.fromEntries(RESOURCES.filter((r) => spoils[r] > 0).map((r) => [r, spoils[r]])), renown: Math.max(0, Math.floor(num(saved.renown, 0))), promoted, lost,
+  };
 }
 
 /** The discoveries a city must have made to have built what stands in it. */

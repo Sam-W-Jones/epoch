@@ -2,14 +2,14 @@
 
 *v0.8. Drafted 2026-12-19. Milestone 0 was built and its look approved on 2026-12-20, so the art direction (procedural 3D diorama) is settled; see the [style guide](STYLE.md). Also on 2026-12-20 the epoch ladder was extended to run from the Bronze Age to a futuristic age (section 3), and the roadmap was re-cut to match (section 13). Milestone 1 (the city vertical slice) and Milestone 2 (discoveries, mastery, public works and the change of epoch) were built on 2026-12-20 and are waiting for your playtest; section 13 says what is in each. Heritages (section 4) and the event deck with its legendary buildings (section 10) were added to the plan on 2026-12-20. The event deck (Milestone E1) was built the same day and is waiting for your playtest; section 10 ends with how it was built, and section 13 says what is in it. The Aegean heritage and the founding screen (Milestone H1) were built on 2026-12-20 too, and the event cards were restyled as tarot cards at your request; section 4 ends with how heritages were built, and section 13 says what is in H1.*
 
-Epoch is a browser city-builder / autobattler. You raise a city from a Bronze Age riverside settlement, epoch by epoch, into a city of the future, growing it through seven interlocking tech trees, and you contend with rival cities by waging war in several distinct ways. The city visibly transforms with every upgrade. That transformation is the heart of the game.
+Epoch is a browser city-builder / autobattler. You raise a city from a Bronze Age riverside settlement, epoch by epoch, into a city of the future, growing it through seven interlocking tech trees, and you contend with rival cities in whichever way your city is good at: by arms, or by its priests and poets, its learning, its envoys or its markets (section 11). The city visibly transforms with every upgrade. That transformation is the heart of the game.
 
 ---
 
 ## 1. Design pillars
 
 1. **Every upgrade is visible.** No level-up is only a number. Each building level adds something you can see, each epoch re-skins the whole city, and construction itself is an animation worth watching.
-2. **Wars are won before the battle.** It is an autobattler: you choose composition, equipment, formation, doctrine and commander, then watch the battle play out. Skill lives in preparation and in reading the replay.
+2. **Contests are won before they begin.** It is an autobattler: you choose composition, equipment, formation, doctrine and commander, then watch the battle play out. Skill lives in preparation and in reading the replay. The same holds for a city that does not rely on its army: whatever it brings to the battleground is prepared, then watched (section 11.6).
 3. **Deep but legible progression.** Seven tech trees and six level-up systems, all data-driven, all explained in the UI by what they unlock and what they change on screen.
 4. **One world.** The city you build is the city you defend. The enemy city you scout is the city you besiege, rendered from its real state.
 5. **No two runs the same.** Every city is founded on its own seed. What the river does, who comes down the road, which legendary building is ever offered: all of it is drawn from a deck that the city's own choices keep reshaping (section 10).
@@ -26,8 +26,8 @@ Epoch is a browser city-builder / autobattler. You raise a city from a Bronze Ag
 
 - **Minute to minute:** assign plots, queue construction, watch the city fill in, spend Knowledge on tech.
 - **Day to day:** each dawn the city draws a hand of event cards and you choose one: a flood, a caravan, a stranger at the gate (section 10).
-- **Session to session:** reach the next epoch, raise an army, pick a rival and a way of making war on them.
-- **Campaign:** achieve hegemony over the region (conquest, vassals, wonder or culture victory).
+- **Session to session:** reach the next epoch, pick a rival, and contend with them in the way your city has been built for: raise an army and make war, or outshine, out-think, out-talk or out-trade them.
+- **Campaign:** achieve hegemony over the region: every rival brought into your orbit, by any mix of conquest, splendour, learning, alliance and trade. A city that never musters a company can finish a campaign.
 
 The economy runs in real time with pause and 1×/2×/4× speed. There are no wait-timers designed to be paid past and no offline accrual in v1; the game pauses when you close it.
 
@@ -87,6 +87,7 @@ You choose a **heritage** when you found a city: the people whose city this is. 
 | Monument line | Temple mound → ziggurat → great ziggurat | Megaron hall → acropolis temple → forum and dome | Great hall → stave temple → stave church |
 | Leans toward | Irrigation, brick, writing and statecraft | Seafaring, trade, colonies, civic life | Timber, fishing, iron, far trade and raiding |
 | Fights by | Walls and sieges, war carts and chariots | The hoplite line and the fleet, later legions and engineers | The shield wall and the longship raid |
+| Contends best without an army by | Learning and statecraft: scribes, the law and the stars | Splendour: games, theatre and the festival; trade by sea | Far trade, and the sagas its poets carry |
 | Accent colours | Lapis and gold | Sea blue, white and terracotta | Tar black, ochre red and weathered silver |
 
 Each has a real Bronze Age to start from, so every heritage begins at epoch I and climbs the same ladder. Candidates for later are listed in section 3.
@@ -97,7 +98,7 @@ Each has a real Bronze Age to start from, so every heritage begins at epoch I an
 2. **The ground.** Its own home map: a different height function, water, vegetation and dressing on the same terrain engine. The fjord gets winter.
 3. **The tech trees.** The same seven fields, so the screen and the systems are shared. Within each tier of each tree about three of the five discoveries are a **common spine** (Kiln Pottery, Carpentry, Barter, Writing) and about two belong to the heritage (Irrigation Canals and the Temple Mound; Olive & Vine and the Agora; Clinker-Built Hulls and the Thing). So roughly 40% of the nodes differ, and with them the buildings, works and bonuses they unlock. Each heritage also has its own mastery perks and one **favoured tree** with a sixth discovery in every tier.
 4. **The economy.** A signature chain on top of the shared goods: irrigated barley and brick; olive oil, wine and marble; timber, iron and furs.
-5. **War.** A signature unit line and a war mode it does best (section 11).
+5. **War and the battleground.** A signature unit line and a war mode it does best, and the way of contending without an army that it does best (section 11).
 6. **Names.** Buildings, levels, discoveries, people, and the names offered for the city.
 
 What does not change: the simulation, the epochs and their gates, the seven fields, the interface, saves and the battle model. A heritage is content, not code.
@@ -333,7 +334,9 @@ A city that only ever does what you tell it is a spreadsheet. So each city also 
 
 **How the cards look.** *Changed 2026-12-20 at your request.* Each card is drawn as a tarot card: a tall parchment face with an inked double frame, its number in the deck in Roman numerals at the head, one picture in an arched window with rays behind it, and its name in capitals on the band beneath. The six kinds are six suits, marked in the corners: staves for visitors, coins for windfalls, swords for troubles and cups for stories (the four old suits), the moon for weather and a star for legends. A legend is printed on gold. The hand is dealt face down and turned over card by card, and what the card says and asks is written beneath it as its reading. The chronicle keeps every card played as a small card of the same kind. Reversed cards for a poor outcome are an idea for later.
 
-## 11. War
+## 11. War, and the other ways to contend
+
+War is one way to bring a rival into your orbit, not the only one. Sections 11.1 to 11.5 are about armies; section 11.6 is about every other way a city can contend, on the same battleground.
 
 ### 11.1 Ways of waging war
 
@@ -382,7 +385,52 @@ Unit lines are lineages like buildings: the spearman's line becomes pikemen, mus
 
 ### 11.5 Rivals
 
-Five to eight AI city-states with distinct personalities (aggressive, mercantile, pious, isolationist). They grow by simplified versions of the same rules, so they have real cities with real walls and armies, and they wage every war mode against you and each other.
+Five to eight AI city-states with distinct personalities (aggressive, mercantile, pious, isolationist). They grow by simplified versions of the same rules, so they have real cities with real walls and armies, and they wage every war mode against you and each other. They contend in the other ways too (section 11.6), each mostly in the one its temper suits.
+
+### 11.6 The battleground: a city contends in its own way
+
+*Added 2026-12-20 at your request, in two notes: a city that has not invested in its army should "battle" in its own way and try for a cultural, intellectual or diplomatic victory; and the autobattler should be a battleground, not only a battle. Both are decided: of the two designs set out below, you chose A on 2026-12-20. B is kept for the record.*
+
+**Decided.** The autobattler is the place where two cities meet, and what a city brings to it is whatever the city is. War is one way to bring a rival into your orbit, not the only one, and a city that never musters a soldier can finish a campaign.
+
+**Common to both designs.**
+
+- *Standing.* Each rival has one standing toward you, from enemy through rival and respectful to **in your orbit** (conquered, a vassal, a client or an ally who follows your lead, depending on how it was won). Hegemony is every rival in your orbit, by any mix of means.
+- *The city contends by existing.* Between meetings, a rival's standing drifts toward the city with the greater splendour, learning and trade, slowly and visibly on the regional map. Building the city is already contending; a meeting on the battleground is how the matter is forced, or resisted.
+- *Tempers.* Each rival's temper makes one way hard against it and one easy: the warlike city scorns priests but respects a battle won, the pious city cannot be bought, the merchant city has no stomach for a fight. No one way is the answer to every rival.
+- *Fear and friendship.* Standing won by arms is held by fear and slips when the army is away or beaten. Standing won in peace is slower to win and slower to lose.
+
+**Design A: one battleground, mixed hosts. Chosen.**
+
+When two cities contend they meet on the field that is built (M3), and each draws up a host as now: skirmish line, wings, centre, reserve, twelve companies. What changes is what a company can be. Each field of discovery raises its own kind, as Warfare raises soldiers:
+
+| Raised by | Companies | What they do on the field | The day ends with |
+|---|---|---|---|
+| Warfare | Soldiers (built) | Take men | The enemy broken and running |
+| Faith & Culture | Priests, singers, the god carried in procession | Take nerve at a distance and steady their own side. A company that loses its nerve to them does not run: it kneels, alive and out of the fight | The enemy host won over |
+| Governance | Heralds and envoys | Halt a company in parley; bring allied companies onto the field from cities already in your orbit; offer terms when the day is going your way | A truce on your terms |
+| Trade | Paymasters | Hire companies for the day with stores instead of people; buy the enemy's hired and wavering companies off the field, or onto your side | The enemy host paid and gone home |
+| Crafts, and learning as a whole | Engineers, physicians, scholars | Field works that stop a charge, signals that make the wings quicker to act, fewer dead among the fallen, and the enemy's order of battle known before the day | Nothing of their own: they make every other kind count for more |
+
+Agriculture and Construction sit under all of it, as they do now: how many companies a city can keep, and for how long.
+
+The simulation already keeps two numbers for every company, men and nerve, and already decides battles by nerve. These companies are new ways of moving the second number, plus one new thing a company can do, which is change its mind. The verdict then names the kind of victory (broken, won over, treated with, bought) and that decides the hold you have on the rival: fear, admiration, a treaty, dependence.
+
+A city with no soldiers still takes the field, and it is a gamble worth watching. The enemy line comes on; company by company it slows, wavers, kneels or crosses over before the procession; what does arrive is met by the allies the envoys brought, or paid to stop at the last moment. If it fails, the host is ridden down.
+
+- *For it:* one system, which every tree feeds and everything built in M3 is the base of. Unlike cities make unlike battles, which is where replay value comes from. There is no second game to build, animate and balance.
+- *Against it:* a peaceful city still goes to the field, so this is victory by other means on the day, not victory without a day. Learning has no ending of its own. Unlike kinds of company are harder to balance than six kinds of soldier.
+
+**Design B: a separate arena for each way of contending. Not chosen.**
+
+Each way gets its own staged contest, built on the battle's shape (set up, simulate to a log, replay, report): a festival day in your own city with their envoys in the crowd, a disputation in a temple court with rounds drawn from the seven fields, a council of the region's cities whose votes are courted, a season of markets. Each has its own companies by another name (troupes, scholars, envoys, caravans) that are raised, learn and rest as soldiers do.
+
+- *For it:* the clearest picture of each kind of victory, and the festival shows off the city, which is the first pillar.
+- *Against it:* four more games to build and balance, each of which will be thinner than the battle, and a campaign that feels like switching between them.
+
+**Still open:** A with one piece of B: festivals, already in the deck as cards, become something the city *holds*, in its own streets, and what it gains is veterancy for its priests and singers and a pull on every rival's standing. That keeps one battleground and still gives the city its day.
+
+**When.** M4 brings rival cities and standing, and with them the first way of contending without an army, built end to end. Under A that is priests and envoys on the field and the two new endings; the rest follow in M5.
 
 ## 12. Asset generation plan
 
@@ -459,14 +507,14 @@ Each milestone ends in a playable build deployed to the web.
 | **M2** | Tech and progression | All seven trees for epochs I–II (~70 nodes), tech tree UI, building levels 1–4, mastery perks, epoch I→II transformation | A full run to epoch II with meaningful choices. **Built 2026-12-20; awaiting your playtest** |
 | **E1** | Fortune | The event deck: a hand of three at each dawn, timed buffs and debuffs, the seven aspects, outcome grades shown before the choice, the chronicle. About sixty cards for epochs I–II, six scenario chains among them, and three legendary buildings with their own models | Three runs that tell three different stories. **Built 2026-12-20; awaiting your playtest** |
 | **H1** | Heritage vertical slice | The founding screen; heritages as content packs; the **Aegean** heritage through epochs I–II: its bay map, all ten building lineages, wall, monument, public works, dress, and its own nodes in all seven trees | Two cities you could not mistake for each other. **Built 2026-12-20; awaiting your playtest** |
-| **M3** | Battle vertical slice | Deterministic sim and BattleLog, battle renderer, 6 units, pitched battle, army setup UI, veterancy, battle report, balance harness | A battle you want to rewatch |
-| **M4** | World and war | Regional map, rival AI, raid and siege, diplomacy basics, city damage and repair | A campaign against two rivals from start to conquest |
-| **M5** | Ancient age complete | Epochs III–IV, all ~140 ancient nodes, all buildings and units, generals, subterfuge, naval, duels, the full ancient deck and its legendary buildings, time-lapse | A full campaign through the ancient age |
-| **H2** | Third heritage | The **Northern** heritage through the ancient age: fjord map with winter, kit, trees, units and the raid as its signature war mode | A longship raid on a walled city |
+| **M3** | Battle vertical slice | Deterministic sim and BattleLog, battle renderer, 6 units, pitched battle, army setup UI, veterancy, battle report, balance harness | A battle you want to rewatch. **Built 2026-12-20; awaiting your playtest** |
+| **M4** | World, war and the battleground | Regional map, rival AI and standing, raid and siege, city damage and repair, and the first way of contending without an army, end to end (section 11.6) | A campaign against two rivals, won once by arms and once without an army |
+| **M5** | Ancient age complete | Epochs III–IV, all ~140 ancient nodes, all buildings and units, generals, subterfuge, naval, duels, the other ways of contending without an army (section 11.6), the full ancient deck and its legendary buildings, time-lapse | A full campaign through the ancient age, by any road |
+| **H2** | Third heritage | The **Northern** heritage through the ancient age: fjord map with winter, kit, trees, units, the raid as its signature war mode and far trade as its way of contending in peace | A longship raid on a walled city |
 | **M6** | Classical and medieval ages | Epochs V–VI: new art kit, building and unit lineages carried forward, castle sieges | A city that has visibly lived through three thousand years |
 | **M7** | Early modern and industrial ages | Epochs VII–VIII: gunpowder battle model, rail and factories, smoke and gaslight | A battle won by firepower rather than the charge |
 | **M8** | Modern age | Epochs IX–X: power and data economy, air power, a lit night skyline | A skyline you recognise |
-| **M9** | Futuristic age and end game | Epoch XI, the final wonder, victory conditions across the whole ladder | A campaign from reed hut to orbital elevator |
+| **M9** | Futuristic age and end game | Epoch XI, the final wonder, hegemony by every road across the whole ladder | A campaign from reed hut to orbital elevator |
 | **M10** | Polish and release | Audio, tutorial, balance pass, quality settings, accessibility, touch support | v1.0 public |
 | **M11** | Stretch | Async PvP, cloud saves, leaderboards, new maps | — |
 
@@ -520,7 +568,31 @@ Not in it: the difficulty setting, cards of war, and the third heritage's deck.
 - **How it plays**, as measured by scripted players for both peoples: the second epoch in nine to ten minutes with either, everything built in about forty, all seventy-two discoveries inside the hour, no city starving, and a spread of poor, fair and good outcomes on the cards through every third of the hour. The Aegean deck needed one correction to get there: its tests named three discoveries each where the valley's often name two, which made them too easy for a city that had learned everything.
 - **How it was made.** The pack boundary, the map, the buildings' rules, the discoveries, the house, wall, great hall, camp and ground dressing were written first. Then six helpers worked in parallel against the tests and a written brief: one cheaper model on the deck, and five on the other building lines, the public works and the legends. Every model they made was reviewed in the gallery, and the deck by the scripted games. The same split suits the third heritage.
 
-Not in it: the Aegean beyond epoch II, heritage-specific dress for the townsfolk, unit skins (these come with the battle milestone), and names offered for the city. The battle vertical slice (M3) is next.
+Not in it: the Aegean beyond epoch II, heritage-specific dress for the townsfolk, unit skins (these came with the battle milestone), and names offered for the city.
+
+### What Milestone M3 contains
+
+- **Soldiers are the city's people.** A company is raised from people the city can spare, costs food and timber (and more for the better kinds), and has to drill before it can march. Its men are counted out of the workforce for as long as it stands, so an army is paid for in fields left unworked. Up to twelve companies.
+- **Six kinds of soldier for each people**, each opened and improved by discoveries that until now only carried a promise: the levy's spearmen, skirmishers, shock infantry, archers, carts and a guard. The Land of Two Rivers fields spearmen behind tall hide shields, slingers, axemen, archers, four-wheeled war carts drawn by onagers, and the royal guard; the Aegean fields spearmen behind figure-of-eight and tower shields, javelin men, swordsmen, archers, two-horse chariots, and the companions. Shields, the spear wall and bronze change both the numbers and what the soldiers are seen to carry.
+- **The war council** (the crossed-swords chip in the top bar, or **W**): muster, the order of battle, and the enemies. The order of battle is the field seen from behind your own line: a skirmish line, a left wing, a centre, a right wing and a reserve, each with room for two or three companies, and an order for each wing (advance, hold, or flank). The enemy is drawn up above it as they will stand. A company can be moved, have its ranks filled (recruits dilute what it has learned) or be sent home.
+- **Six enemies for each people**, met in order, from hill herders and cattle raiders to the Great King's host and the High King's host. Two of them fight in the other people's gear. Each shows its numbers, its prize and **the omens**: how a dozen trial battles went, in words and five pips, before you march. Beating one for the first time brings its prize and renown; beating it again brings a third of the prize. The army rests for a minute and a half after any battle.
+- **The battle** is simulated to the end the moment the army marches, and its cost is paid then; what you watch is the record. Companies, not men, are simulated: headcount, nerve, and what each is doing, five times a second. It runs through a skirmish, the advance, the clash, the breaking of a line and the pursuit. Nerve decides it: a company breaks when it has seen too much, and a broken company can rally or leave the field. Spears stop carts, carts ride down skirmishers and archers, missiles wear down the unshielded, a flank attack costs nerve, and a reserve comes up where the line is thinnest.
+- **The battlefield** is a second diorama, dressed as the home country: palms, reed beds, a ditch and a stubble field for the valley; olives, pines, drystone walls and a shrine for the bay. Soldiers are the puppet from the look-dev scene with gear hung on it, drawn by instancing (one draw call per kind of part, however many men). Formations march in ranks, the front rank heaves in the melee, the fallen lie where they fell, routed men throw down their shields and scatter. Arrows, javelins and sling stones fly in arcs with shadows under them and stay stuck in the ground; carts and chariots have turning wheels, teams with moving legs and a crew of two, and tip over when they are wrecked. Standards fall when their company breaks. Marching raises dust; an impact jolts the camera; the moment a line breaks plays in slow motion at the ordinary speed.
+- **Watching it.** The camera keeps whoever is still fighting in the picture, close when the lines are together and wide when they are apart, until you take hold of it (and a button gives it back). Down each side, every company's men and nerve and what it is doing; across the top, the balance of men standing; a caption at each turn of the battle. Below, stop, three speeds, a timeline that can be dragged to any moment, and a way straight to the end.
+- **The report**: the verdict, what it cost, a graph of the men still fighting on each side with the turns of the battle marked, both armies' rolls (men, dead, hurt, and enemies struck down by each company), the spoils, renown and promotions, and "Watch it again". Any past battle can be watched again from the council: it is simulated afresh from its setup and comes out the same.
+- **Veterancy.** Companies learn by living through battles, more by winning them and by striking the enemy down: recruits, seasoned, veterans, elite, legendary. Rank adds to attack, defence and nerve. About a third of the fallen are dead; the rest mend over time and return.
+- **Tests**: 459 in all. The battle tests fix that the same setup always gives the same battle, that nobody is counted twice or lost, that each counter holds (spears against carts, carts against skirmishers, shields against missiles), that every enemy of both peoples can be beaten by a city of its epoch and not by a handful of recruits, and that a whole battle can be played back forwards and from any moment for both peoples.
+- **How it was made.** The simulation, the army's place in the city, the shared soldier rig, the playback and the interface were written first. Two helpers then modelled one people's soldiers, cart, standard and battlefield dressing each, against the rig and a written brief; both were reviewed on the battlefield.
+
+Where it departs from the plan above:
+
+- Field battles are open as soon as the city has a company, in epoch I, where section 11.1 says epoch II. The enemies of epoch I are small enough for it, and it gives the first age something to fight.
+- There are no generals, stratagems, feigned retreats or defended ground yet, and no sound. All of these are scheduled later (M5, M10).
+- The enemies are hosts with a name and a reason, not cities: there is nothing yet to besiege, scout or be raided by. That is M4.
+- Outcomes are steep: most match-ups are won or lost by a wide margin, and a reserve is worth less than a company in the line. That is honest to how such battles went, but it leaves the omens mostly saying "sure" or "hopeless", and it wants another balance pass once rivals give battles more variety.
+- **Everything here is war.** Section 11.6 was written after this milestone, and nothing in it is built.
+
+Not in it: rival cities, raids and sieges, damage to the city, any way of contending without an army, generals, cards of war, and any age after the second.
 
 ## 14. Quality
 
@@ -555,6 +627,8 @@ Not in it: the Aegean beyond epoch II, heritage-specific dress for the townsfolk
 | 10 | When the second heritage arrives | After the event deck (H1), before battles, so that units are designed per heritage from the start. **Decided 2026-12-20** |
 | 11 | When the event deck arrives | Straight after Milestone 2 (E1), before the second heritage. **Decided 2026-12-20** |
 | 12 | How often a hand is drawn | Each dawn, plus an extra draw for each major thing finished. Pausing on the draw is on by default. **Decided 2026-12-20** |
+| 13 | Whether a city can win without an army | Yes: the autobattler is a battleground, and a city brings to it whatever it is (section 11.6). **Decided 2026-12-20**, at your request |
+| 14 | How a city without an army contends | One battleground with mixed hosts (design A in section 11.6). **Decided 2026-12-20.** Whether festivals are also held in the city is still open |
 
 ## 16. Risks
 
@@ -562,6 +636,7 @@ Not in it: the Aegean beyond epoch II, heritage-specific dress for the townsfolk
 |---|---|
 | Procedural art does not look good enough | Look-dev gate in M0 before any content is mass-produced (passed 2026-12-20); glTF escape hatch for shapes the kit cannot do well |
 | Scope: 140 techs, 24 buildings, 7 war modes | Vertical slices first (M1–M3); content is data, added in M5 once systems are proven |
+| Winning without an army becomes four more half-built games | One battleground for everything (design A, section 11.6): new kinds of company on the field that is built, not new games. One kind is built end to end before the next is started |
 | Three heritages roughly double the content again | Shared simulation, interface and tree spine; heritages are content packs with a tested boundary (H1); full kits only for the two oldest ages, a regional layer after that; the count is held at three for v1 |
 | Random events feel unfair, or decide a run by luck | Choose one of three; never more than one trouble in a hand; outcomes graded by the city's own aspects and shown before the choice; nothing in the deck ends a city |
 | Heritages end up as recolours | The differ-in-kind rule and the skyline test in section 4; a different map, roof form, monument line and about 40% of the tree nodes per heritage |

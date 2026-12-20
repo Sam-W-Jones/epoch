@@ -108,6 +108,20 @@ const SHOULDER_Y = 0.46;
 const ARM = 0.5;
 const HIP_X = 0.105;
 
+/** The rig's proportions, for anything else that has to fit a puppet: what it carries, what it rides in. */
+export const RIG = { hip: HIP, torso: TORSO, shoulderX: SHOULDER_X, shoulderY: SHOULDER_Y, arm: ARM, hipX: HIP_X } as const;
+
+export type BodyPart = 'torso' | 'kilt' | 'head' | 'cap' | 'armL' | 'armR' | 'legL' | 'legR';
+export const BODY_PARTS: readonly BodyPart[] = ['torso', 'kilt', 'head', 'cap', 'armL', 'armR', 'legL', 'legR'];
+
+/** The eight parts of a body, each modelled about its own joint. New geometry on every call. */
+export function bodyGeometries(): Record<BodyPart, BufferGeometry> {
+  const { torso, kilt, head, cap, armL, armR, legL, legR, spear, shield } = partGeometries();
+  spear.dispose();
+  shield.dispose();
+  return { torso, kilt, head, cap, armL, armR, legL, legR };
+}
+
 type PartName = 'torso' | 'kilt' | 'head' | 'cap' | 'armL' | 'armR' | 'legL' | 'legR' | 'spear' | 'shield';
 const PART_NAMES: PartName[] = ['torso', 'kilt', 'head', 'cap', 'armL', 'armR', 'legL', 'legR', 'spear', 'shield'];
 

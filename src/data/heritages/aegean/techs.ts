@@ -188,17 +188,17 @@ const DEFS: Record<Id, TechSpec<Id, WorkId>> = {
   levy: {
     tree: 'warfare', tier: 1, name: 'Militia Levy', knowledge: 16, cost: { food: 20 },
     text: 'Every household owes a spear when the horn sounds.',
-    mods: { growth: 0.08 }, work: 'muster', later: 'Lets the city muster spearmen.',
+    mods: { growth: 0.08 }, work: 'muster',
   },
   slings: {
     tree: 'warfare', tier: 1, name: 'Slings & Javelins', knowledge: 16, cost: { timber: 15 },
     text: 'What brings down a hare brings down a raider.',
-    mods: { forage: { food: 5 } }, later: 'Lets the city field skirmishers.',
+    mods: { forage: { food: 5 } },
   },
   shields: {
     tree: 'warfare', tier: 1, name: 'Ox-hide Shields', needs: ['levy', 'herding'], knowledge: 24, cost: { food: 30 },
     text: 'A whole hide stretched on a frame covers a man from chin to shin.',
-    mods: { growth: 0.05, forage: { food: 3 } }, later: 'Gives the levy shields.',
+    mods: { growth: 0.05, forage: { food: 3 } },
   },
   watch: {
     tree: 'warfare', tier: 1, name: 'Lookouts', needs: ['levy'], knowledge: 22, cost: { timber: 40 },
@@ -213,12 +213,12 @@ const DEFS: Record<Id, TechSpec<Id, WorkId>> = {
   spearwall: {
     tree: 'warfare', tier: 2, name: 'Spear Wall', needs: ['shields'], knowledge: 55, cost: { timber: 40 },
     text: 'Shields locked edge to edge, and long spears over the top of them.',
-    mods: { growth: 0.1 }, later: 'Spearmen hold their formation.',
+    mods: { growth: 0.1 },
   },
   bow: {
     tree: 'warfare', tier: 2, name: 'Composite Bow', needs: ['slings', 'herding'], knowledge: 55, cost: { timber: 40 },
     text: 'Horn, wood and sinew glued in layers: half the length and twice the reach.',
-    mods: { forage: { food: 6 } }, later: 'Lets the city field archers.',
+    mods: { forage: { food: 6 } },
   },
   galleys: {
     tree: 'warfare', tier: 2, name: 'War Galleys', needs: ['longboats', 'spearwall'], knowledge: 65, cost: { timber: 100 },
@@ -228,12 +228,12 @@ const DEFS: Record<Id, TechSpec<Id, WorkId>> = {
   arms: {
     tree: 'warfare', tier: 2, name: 'Bronze Arms', needs: ['bronze', 'spearwall'], knowledge: 90, cost: { timber: 60, brick: 60 },
     text: 'A bronze spearhead, a helmet of boar’s tusk and a sword long enough to thrust with.',
-    mods: { growth: 0.1 }, later: 'Arms every soldier better.',
+    mods: { growth: 0.1 },
   },
   chariots: {
     tree: 'warfare', tier: 2, name: 'Chariots', needs: ['cart', 'arms'], knowledge: 95, cost: { timber: 120 },
     text: 'Two horses, two spoked wheels, a driver and a spearman. Nothing on a plain can catch it.',
-    mods: { buildSpeed: 0.08 }, work: 'chariots', later: 'Lets the city field chariots.',
+    mods: { buildSpeed: 0.08 }, work: 'chariots',
   },
 
   // ------------------------------------------------------ Trade & Seafaring

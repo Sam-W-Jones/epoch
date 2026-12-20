@@ -8,18 +8,22 @@ import { techCost } from '../../data/techs';
 import { amount, clock, rate, whole } from '../describe';
 import type { Game, Speed } from '../game';
 import { ui } from '../store';
+import { BattleHud } from './Battle';
 import { Chronicle, FortuneStrip, HandPanel } from './Fortune';
 import { Founding } from './Founding';
 import { ICON } from './icons';
 import { Bar, Cost } from './parts';
 import { SidePanel } from './SidePanel';
 import { TechTree } from './TechTree';
+import { WarChip, WarCouncil } from './War';
 
 /** Everything drawn over the city. */
 export function Hud({ game }: { game: Game }): ReactNode {
   const state = useStore(ui);
-  const overlay = state.panel === 'tech' || state.panel === 'hand';
+  const overlay = state.panel === 'tech' || state.panel === 'hand' || state.panel === 'war';
   if (state.panel === 'found') return <Founding game={game} />;
+  // A battle has the whole screen: the city waits underneath.
+  if (state.battle) return <BattleHud game={game} show={state.battle} key={state.battle.id} />;
   return (
     <>
       <TopBar game={game} />
@@ -28,6 +32,7 @@ export function Hud({ game }: { game: Game }): ReactNode {
       {state.panel === 'epoch' && <EpochPanel game={game} />}
       {state.panel === 'menu' && <Menu game={game} fps={state.fps} pauseAtDawn={state.pauseAtDawn} />}
       {state.panel === 'tech' && <TechTree game={game} />}
+      {state.panel === 'war' && <WarCouncil game={game} />}
       {state.panel === 'chronicle' && <Chronicle game={game} />}
       {state.panel === 'hand' && <HandPanel game={game} />}
       {state.selected && state.panel === 'none' && <SidePanel game={game} plotId={state.selected} />}
@@ -46,7 +51,7 @@ export function Hud({ game }: { game: Game }): ReactNode {
         ))}
       </div>
       <HoverTip game={game} plotId={state.hover} />
-      {!overlay && <div className="hint">Drag to move · scroll to zoom · right-drag to turn · click ground to build · T for discoveries · F for fortune</div>}
+      {!overlay && <div className="hint">Drag to move · scroll to zoom · right-drag to turn · click ground to build · T for discoveries · F for fortune · W for war</div>}
     </>
   );
 }
@@ -71,7 +76,7 @@ function TopBar({ game }: { game: Game }): ReactNode {
     const job = city.plot(p.id)?.job;
     if (job) job.active ? busy++ : waiting++;
   }
-  const toggle = (which: 'epoch' | 'menu' | 'tech'): void => ui.setState({ panel: panel === which ? 'none' : which, ...(which === 'tech' ? { selected: null } : {}) });
+  const toggle = (which: 'epoch' | 'menu' | 'tech' | 'war'): void => ui.setState({ panel: panel === which ? 'none' : which, ...(which === 'tech' || which === 'war' ? { selected: null } : {}) });
   const research = s.research;
   const inHand = research ? h.techs[research.tech] : null;
   const choices = city.masteryOpen().length;
@@ -109,7 +114,7 @@ function TopBar({ game }: { game: Game }): ReactNode {
         })}
       </div>
 
-      <div className={`store people${s.starving ? ' low' : ''}`} title="People living in the city, and the room there is for them">
+      <div className={`store people${s.starving ? ' low' : ''}`} title={`People living in the city, and the room there is for them.${eco.soldiers > 0 ? ` ${eco.soldiers} are under arms and do no other work.` : ''}`}>
         <span className="glyph">{ICON.people}</span>
         <div>
           <div className="store-line">
@@ -150,6 +155,8 @@ function TopBar({ game }: { game: Game }): ReactNode {
         </div>
         {choices > 0 && <em className="badge">{choices}</em>}
       </button>
+
+      <WarChip game={game} on={panel === 'war'} onClick={() => toggle('war')} />
 
       <div className="spacer" />
 

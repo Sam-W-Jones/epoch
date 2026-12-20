@@ -5,6 +5,10 @@ import type { Heritage, HeritageId } from '../data/heritage';
 import type { MapDef, PlotDef } from '../data/map';
 import { BASE_STORAGE, RESOURCES, emptyBundle, type Bundle, type ResourceId } from '../data/resources';
 import { TREES, masteryKey, techCost, type MasteryKey, type TechId, type TreeId } from '../data/techs';
+import { STANCES, WINGS, rankOf, type FoeDef, type Sector, type Stance, type UnitId, type Wing } from '../data/units';
+import { ARMY_REST, MEND_SECONDS, MIN_CIVILIANS, REPEAT_PRIZE, battleSeed, canStand, companyName, fieldArmy, firstPost, foeArmy, isReady, newArmy, nextNo, roomIn, soldiersOf, type ArmyState, type BattleRecord, type Company } from './army';
+import { simulate } from './battle/sim';
+import type { BattleLog, BattleSetup, Verdict } from './battle/types';
 import { DAY_SECONDS, dayAt } from './clock';
 import { CHRONICLE_MAX, FIRST_HAND_AT, LOOM_DAYS, OWED_MAX, deal, effectMods, judge, newFortune, outcomeAt, priceOf, realise, strikeRoll, type FortuneState, type Realised } from './fortune';
 import { addMods, totalMods, type Totals } from './tech';
@@ -107,6 +111,8 @@ export interface CityState {
   insight: number;
   /** The deck: the hand in play, what is still running, what looms, and what has been. */
   fortune: FortuneState;
+  /** The companies under arms, and what they have done. */
+  army: ArmyState;
 }
 
 export type CityEvent =
@@ -128,7 +134,14 @@ export type CityEvent =
   /** What a card set going has run its course. */
   | { type: 'ended'; card: string }
   /** The right to raise a legendary building. */
-  | { type: 'legend'; building: LegendId };
+  | { type: 'legend'; building: LegendId }
+  | { type: 'mustered'; company: number; unit: UnitId }
+  /** A company has finished its drill and can take the field. */
+  | { type: 'drilled'; company: number; unit: UnitId }
+  | { type: 'disbanded'; unit: UnitId }
+  /** Soldiers have gone home because the city could not keep them. */
+  | { type: 'deserted'; men: number }
+  | { type: 'battle'; foe: string; winner: 0 | 1 | -1; verdict: Verdict; first: boolean };
 
 /** `tech` names the discovery that would lift the refusal, when there is one. */
 export type Result = { ok: true } | { ok: false; reason: string; tech?: TechId };
@@ -143,7 +156,9 @@ export interface Staffing {
 /** Everything about the city's economy at this instant. Rates are per minute. */
 export interface Economy {
   housing: number;
+  /** People free to work: everyone who is not under arms. */
   workforce: number;
+  soldiers: number;
   employed: number;
   wanted: number;
   staff: Record<string, Staffing>;
@@ -222,6 +237,7 @@ export class City {
       queue: [],
       insight: START_INSIGHT,
       fortune: newFortune(dayAt(0)),
+      army: newArmy(),
     };
   }
 
@@ -310,7 +326,9 @@ export class City {
     });
     working.sort((a, b) => a.order - b.order || a.index - b.index);
 
-    const workforce = Math.floor(s.population);
+    // Whoever carries a spear is not in the fields.
+    const soldiers = soldiersOf(s.army);
+    const workforce = Math.max(0, Math.floor(s.population) - soldiers);
     let free = workforce, wanted = 0;
     const staff: Record<string, Staffing> = {};
     for (const w of working) {
@@ -329,7 +347,7 @@ export class City {
     const net = { ...gross };
     net.food -= eaten;
     return {
-      housing, workforce, employed: workforce - free, wanted, staff, gross, eaten, net, caps,
+      housing, workforce, soldiers, employed: workforce - free, wanted, staff, gross, eaten, net, caps,
       growth: Math.max(MIN_GROWTH, growth),
       barter: barter > 0 ? Math.min(MAX_BARTER, Math.max(MIN_BARTER, barter + mods.barter)) : 0,
       crews: Math.max(1, crewsFor(s.epoch) + mods.crews),
@@ -713,6 +731,254 @@ export class City {
     for (const r of RESOURCES) this.state.resources[r] = Math.min(caps[r], Math.max(0, this.state.resources[r]));
   }
 
+  // -------------------------------------------------------------------- war
+
+  /** People under arms, fit or mending. */
+  get soldiers(): number {
+    return soldiersOf(this.state.army);
+  }
+
+  /** People the city could still put under arms. */
+  get spare(): number {
+    return Math.max(0, Math.floor(this.state.population) - this.soldiers - MIN_CIVILIANS);
+  }
+
+  /** The discoveries that decide how this city's soldiers are armed. */
+  get arms(): TechId[] {
+    return this.heritage.techList.filter((t) => this.knows(t.id)).map((t) => t.id);
+  }
+
+  company(id: number): Company | undefined {
+    return this.state.army.companies.find((c) => c.id === id);
+  }
+
+  /** Can the city muster this kind at all, whatever it would cost? */
+  unitKnown(unit: UnitId): boolean {
+    return this.heritage.units[unit].needs.every((t) => this.knows(t));
+  }
+
+  canMuster(unit: UnitId): Result {
+    const def = this.heritage.units[unit];
+    for (const need of def.needs) if (!this.knows(need)) return no(`Needs the discovery of ${this.heritage.techs[need].name}.`, need);
+    if (!firstPost(this.state.army, unit)) return no('The army has no room for another company.');
+    if (this.spare < def.stats.men) return no(`Needs ${def.stats.men} people the city can spare. It has ${this.spare}.`);
+    return this.canPay(def.cost);
+  }
+
+  /** Raise a new company. Its men leave their work at once and drill before they can fight. */
+  muster(unit: UnitId): Result {
+    const check = this.canMuster(unit);
+    if (!check.ok) return check;
+    const def = this.heritage.units[unit], army = this.state.army;
+    this.pay(def.cost);
+    const c: Company = {
+      id: army.seq++, unit, no: nextNo(army, unit), men: def.stats.men, wounded: 0, xp: 0,
+      sector: firstPost(army, unit) as Sector, drill: def.drill, battles: 0, kills: 0, mend: 0,
+    };
+    army.companies.push(c);
+    this.cached = null;
+    this.events.push({ type: 'mustered', company: c.id, unit });
+    return OK;
+  }
+
+  /** Men a company is short of, counting its wounded as present. */
+  missing(c: Company): number {
+    return Math.max(0, this.heritage.units[c.unit].stats.men - c.men - c.wounded);
+  }
+
+  reinforceCost(c: Company): Bundle {
+    const def = this.heritage.units[c.unit];
+    const share = this.missing(c) / def.stats.men;
+    const out: Bundle = {};
+    for (const r of RESOURCES) if (def.cost[r]) out[r] = Math.ceil((def.cost[r] as number) * share);
+    return out;
+  }
+
+  canReinforce(id: number): Result {
+    const c = this.company(id);
+    if (!c) return no('There is no such company.');
+    const short = this.missing(c);
+    if (short <= 0) return no('The company is at full strength.');
+    if (this.spare < short) return no(`Needs ${short} people the city can spare. It has ${this.spare}.`);
+    return this.canPay(this.reinforceCost(c));
+  }
+
+  /** Fill a company's gaps with recruits. What it knew is shared out among more men. */
+  reinforce(id: number): Result {
+    const check = this.canReinforce(id);
+    if (!check.ok) return check;
+    const c = this.company(id) as Company, def = this.heritage.units[c.unit];
+    const short = this.missing(c), had = c.men + c.wounded;
+    this.pay(this.reinforceCost(c));
+    c.xp *= had / (had + short);
+    c.men += short;
+    c.drill = Math.max(c.drill, (def.drill * short) / def.stats.men / 2);
+    this.cached = null;
+    return OK;
+  }
+
+  /** Send a company home. Its people go back to work; what was spent on them is spent. */
+  disband(id: number): Result {
+    const army = this.state.army;
+    const c = this.company(id);
+    if (!c) return no('There is no such company.');
+    army.companies = army.companies.filter((x) => x !== c);
+    this.cached = null;
+    this.events.push({ type: 'disbanded', unit: c.unit });
+    return OK;
+  }
+
+  canPost(id: number, sector: Sector): Result {
+    const c = this.company(id);
+    if (!c) return no('There is no such company.');
+    if (c.sector === sector) return OK;
+    if (!canStand(this.heritage.units[c.unit], sector)) return no('Only troops with something to throw stand out in front.');
+    if (roomIn(this.state.army, sector, c.id) <= 0) return no('There is no room there.');
+    return OK;
+  }
+
+  /** Move a company to another part of the line. */
+  post(id: number, sector: Sector): Result {
+    const check = this.canPost(id, sector);
+    if (!check.ok) return check;
+    (this.company(id) as Company).sector = sector;
+    return OK;
+  }
+
+  setStance(wing: Wing, stance: Stance): Result {
+    if (!WINGS.includes(wing) || !STANCES.includes(stance)) return no('There is no such order.');
+    if (wing === 'centre' && stance === 'flank') return no('The centre cannot go round: it is what the others go round.');
+    this.state.army.stances[wing] = stance;
+    return OK;
+  }
+
+  /** The foes in the order they must be met, and where the city stands with each. */
+  foes(): { foe: FoeDef; beaten: number; open: boolean }[] {
+    const list = this.heritage.foeList, beaten = this.state.army.beaten;
+    return list.map((foe, i) => ({
+      foe, beaten: beaten[foe.id] ?? 0,
+      open: foe.epoch <= this.state.epoch && (i === 0 || (beaten[(list[i - 1] as FoeDef).id] ?? 0) > 0),
+    }));
+  }
+
+  canFight(foeId: string): Result {
+    const entry = this.foes().find((f) => f.foe.id === foeId);
+    if (!entry) return no('There is no such enemy.');
+    if (entry.foe.epoch > this.state.epoch) return no(`They will not trouble a city until the ${epochDef(entry.foe.epoch).name} epoch.`);
+    if (!entry.open) return no('Nearer enemies must be dealt with first.');
+    const army = this.state.army;
+    if (!army.companies.some(isReady)) return no(army.companies.length ? 'No company is ready to march.' : 'The city has no soldiers.');
+    if (this.state.time < army.restUntil) return no('The army is resting after its last battle.');
+    return OK;
+  }
+
+  /** Seconds until the army can march again, 0 if it can now. */
+  get resting(): number {
+    return Math.max(0, this.state.army.restUntil - this.state.time);
+  }
+
+  /** The battle that would be fought against a foe if the army marched now. */
+  battleSetup(foeId: string): BattleSetup | null {
+    const index = this.heritage.foeList.findIndex((f) => f.id === foeId);
+    if (index < 0) return null;
+    const army = this.state.army;
+    return {
+      seed: battleSeed(this.state.seed, army.fought, index),
+      sides: [fieldArmy(this.heritage, army, this.arms), foeArmy(this.heritage.foeList[index] as FoeDef)],
+    };
+  }
+
+  /**
+   * March out and fight. The battle is decided here, at once: the city gets
+   * the result and the log, and whoever wants to watch plays the log back.
+   */
+  fight(foeId: string): { ok: true; log: BattleLog; record: BattleRecord } | { ok: false; reason: string } {
+    const check = this.canFight(foeId);
+    if (!check.ok) return check;
+    const s = this.state, army = s.army;
+    const foe = this.heritage.foes[foeId] as FoeDef;
+    const setup = this.battleSetup(foeId) as BattleSetup;
+    const log = simulate(setup);
+    const res = log.result;
+
+    const promoted: [number, number][] = [], lost: string[] = [];
+    let dead = 0;
+    log.squads.forEach((info, i) => {
+      const c = info.side === 0 && info.company !== undefined ? this.company(info.company) : undefined;
+      const r = res.squads[i];
+      if (!c || !r) return;
+      const before = rankOf(c.xp);
+      c.men = r.standing;
+      c.wounded += r.wounded;
+      c.xp += r.xp;
+      c.battles += 1;
+      c.kills += r.kills;
+      dead += r.dead;
+      if (c.men + c.wounded <= 0) lost.push(companyName(this.heritage, c));
+      else if (rankOf(c.xp) > before) promoted.push([c.id, rankOf(c.xp)]);
+    });
+    army.companies = army.companies.filter((c) => c.men + c.wounded > 0);
+    // The dead were people of the city.
+    s.population = Math.max(Math.min(s.population, MIN_POPULATION), s.population - dead);
+    this.cached = null;
+
+    const won = res.winner === 0;
+    const first = won && !army.beaten[foe.id];
+    const spoils: Bundle = {};
+    if (won) {
+      const caps = this.economy.caps;
+      for (const r of RESOURCES) {
+        const gain = Math.round((foe.prize[r] ?? 0) * (first ? 1 : REPEAT_PRIZE));
+        if (gain <= 0) continue;
+        spoils[r] = gain;
+        s.resources[r] = Math.min(Math.max(caps[r], s.resources[r]), s.resources[r] + gain);
+      }
+      army.beaten[foe.id] = (army.beaten[foe.id] ?? 0) + 1;
+    }
+    const renown = first ? foe.renown : 0;
+    army.renown += renown;
+    army.fought += 1;
+    army.restUntil = s.time + ARMY_REST;
+    const record: BattleRecord = { setup, foe: foe.id, day: dayAt(s.time), winner: res.winner, verdict: res.verdict, first, spoils, renown, promoted, lost };
+    army.last = record;
+    this.events.push({ type: 'battle', foe: foe.id, winner: res.winner, verdict: res.verdict, first });
+    return { ok: true, log, record };
+  }
+
+  /** Drill, mending, and men going home when the city can no longer hold them. */
+  private stepArmy(dt: number): void {
+    const army = this.state.army;
+    if (!army.companies.length) return;
+    for (const c of army.companies) {
+      if (c.drill > 0) {
+        c.drill = Math.max(0, c.drill - dt);
+        if (c.drill === 0) this.events.push({ type: 'drilled', company: c.id, unit: c.unit });
+      }
+      if (c.wounded > 0) {
+        c.mend += dt;
+        while (c.mend >= MEND_SECONDS && c.wounded > 0) {
+          c.mend -= MEND_SECONDS;
+          c.wounded -= 1;
+          c.men += 1;
+        }
+      } else {
+        c.mend = 0;
+      }
+    }
+    let over = soldiersOf(army) - Math.floor(this.state.population);
+    if (over <= 0) return;
+    const gone = over;
+    while (over > 0) {
+      const c = army.companies.reduce((a, b) => (b.men + b.wounded > a.men + a.wounded ? b : a));
+      if (c.wounded > 0) c.wounded -= 1;
+      else c.men -= 1;
+      over -= 1;
+    }
+    army.companies = army.companies.filter((c) => c.men + c.wounded > 0);
+    this.cached = null;
+    this.events.push({ type: 'deserted', men: gone });
+  }
+
   // ------------------------------------------------------------------- time
 
   /** Advance the city by dt seconds of game time. Call with small, fixed steps. */
@@ -749,6 +1015,7 @@ export class City {
       }
     }
     if (Math.floor(s.population) !== before) this.cached = null;
+    this.stepArmy(dt);
 
     this.learn(eco.knowledge * minutes);
 

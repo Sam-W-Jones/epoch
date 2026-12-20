@@ -1,3 +1,5 @@
+import { companyName } from '../core/army';
+import { simulate } from '../core/battle/sim';
 import { City, STEP, type CityEvent, type Result } from '../core/city';
 import { decodeShare, encodeShare, parseSave, serialize } from '../core/save';
 import { outcomeAt } from '../core/fortune';
@@ -7,6 +9,7 @@ import { HERITAGES, heritageOf, type Heritage, type HeritageId } from '../data/h
 import type { MapDef } from '../data/map';
 import type { ResourceId } from '../data/resources';
 import { TREE_INFO, masteryKey, type TechId, type TreeId } from '../data/techs';
+import type { Sector, Stance, UnitId, Wing } from '../data/units';
 import { ui, type Toast } from './store';
 
 export type Speed = 0 | 1 | 2 | 4;
@@ -36,6 +39,7 @@ export class Game {
   private publishClock = 0;
   private toastId = 0;
   private reportId = 0;
+  private battleId = 0;
   /** The speed the game ran at before it stopped itself for a hand of cards. */
   private held: Speed | null = null;
   private readonly listeners = new Set<(e: GameEvent) => void>();
@@ -187,6 +191,66 @@ export class Game {
     ui.setState((s) => ({ panel: 'tech', selected: null, tech: tech ?? s.tech }));
   }
 
+  // -------------------------------------------------------------------- war
+
+  /** Open the war council. */
+  openWar(): void {
+    ui.setState({ panel: 'war', selected: null });
+  }
+
+  muster(unit: UnitId): Result {
+    return this.act(() => this.city.muster(unit));
+  }
+
+  reinforce(company: number): Result {
+    return this.act(() => this.city.reinforce(company));
+  }
+
+  disband(company: number): Result {
+    return this.act(() => this.city.disband(company));
+  }
+
+  post(company: number, sector: Sector): Result {
+    return this.act(() => this.city.post(company, sector));
+  }
+
+  setStance(wing: Wing, stance: Stance): Result {
+    return this.act(() => this.city.setStance(wing, stance));
+  }
+
+  /**
+   * March on an enemy. The battle is fought, and paid for, here and now; what
+   * the player then watches is how it went.
+   */
+  march(foe: string): Result {
+    const out = this.city.fight(foe);
+    if (!out.ok) {
+      this.toast(out.reason, 'bad');
+      return out;
+    }
+    this.dispatch();
+    this.publish();
+    this.save();
+    this.hold();
+    ui.setState({ panel: 'none', selected: null, hover: null, battle: { id: ++this.battleId, log: out.log, record: out.record, again: false } });
+    return { ok: true };
+  }
+
+  /** Watch the last battle again. Nothing comes of it a second time. */
+  watchAgain(): void {
+    const last = this.city.state.army.last;
+    if (!last) return;
+    this.hold();
+    ui.setState({ panel: 'none', selected: null, hover: null, battle: { id: ++this.battleId, log: simulate(last.setup), record: last, again: true } });
+  }
+
+  /** Leave the battlefield for the city. */
+  leaveBattle(): void {
+    if (!ui.getState().battle) return;
+    ui.setState({ battle: null, panel: 'war' });
+    this.settle();
+  }
+
   toast(text: string, tone: Toast['tone'] = 'plain'): void {
     const id = ++this.toastId;
     ui.setState((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, tone }] }));
@@ -233,7 +297,7 @@ export class Game {
     this.pending = 0;
     this.save();
     this.held = null;
-    ui.setState({ selected: null, hover: null, panel: 'none', banner: null, reports: [], tech: null });
+    ui.setState({ selected: null, hover: null, panel: 'none', banner: null, reports: [], tech: null, battle: null });
     this.emit({ type: 'reset' });
     this.publish();
   }
@@ -266,7 +330,7 @@ export class Game {
   /** With nothing left to read or answer, put the cards away and let the clock run again. */
   private settle(): void {
     const s = ui.getState();
-    if (s.reports.length > 0 || this.city.state.fortune.hand) return;
+    if (s.battle || s.reports.length > 0 || this.city.state.fortune.hand) return;
     if (s.panel === 'hand') ui.setState({ panel: 'none' });
     if (this.held !== null) {
       const speed = this.held;
@@ -368,6 +432,14 @@ export class Game {
       }
       case 'legend':
         this.toast(`The city may now raise ${h.buildings[e.building]?.name ?? 'a wonder'}.`, 'good');
+        break;
+      case 'drilled': {
+        const c = this.city.company(e.company);
+        if (c) this.toast(`The ${companyName(h, c)} are drilled and ready to march.`, 'good');
+        break;
+      }
+      case 'deserted':
+        this.toast(`${e.men} ${e.men === 1 ? 'soldier has' : 'soldiers have'} gone home: the city has not the people to keep them under arms.`, 'bad');
         break;
       default:
         break;

@@ -166,6 +166,20 @@ People are **puppets**: ten boxy parts (torso, kilt, head, hair, arms, legs, spe
 - People have somewhere to go. Villagers walk the roads between houses, market, well and jetty. Nobody walks through a building.
 - In battle: formations hold ranks while marching, break into a charge, and fight in pairs. Hits flash, the fallen stay down.
 
+### Soldiers and the battlefield
+
+Soldiers are the same puppet with gear hung on it ([`src/kit/warband.ts`](../src/kit/warband.ts)). Each people's gear, cart, standard and battlefield are in `src/kit/<heritage>/soldiers.ts`.
+
+- **Whose side.** Your host is blue and the enemy red, whoever they are, so a battle between two armies of the same people still reads. A people's own colours stay on what is theirs (bronze, leather, fleece, a plume); the army's colour goes on what armies have always painted: the shield's face, a sash, a headband, a cloak, the cart's sides, the cloth of the standard. Those parts are modelled white and tinted.
+- **Gear is small and hangs from six places:** the right hand, the left hand, the shield arm, the head, the body and the hips. A piece is a few dozen triangles. A soldier is told apart at field zoom by one thing: the shape of his shield, what is in his hand, or what is on his head.
+- **A discovery shows.** Shields, bronze and the spear wall change what the soldiers carry as well as their numbers: flint spearheads become bronze, a cap becomes a helmet, the front rank locks shields.
+- **Carts and chariots** are a body, wheels that turn with the ground covered, a team whose legs move, and a crew of two puppets. A wreck tips over and stays.
+- **Standards.** Every company has one behind it, with its people's device on a pole (a gold crescent; a double axe) and cloth in the army's colour. It goes down when the company breaks, which is how a rout is seen from far off.
+- **Motion carries the meaning.** Ranks while marching, a lean and a run in the charge, the front rank heaving in the melee, shields thrown down in a rout. Missiles fly in arcs with a blob of shadow under each, and arrows and javelins stay in the ground, so the field keeps a record of the fight.
+- **The field** is flat where the armies fight and rolls outside it, dressed round the edge as the home country and never in the middle. The camera sits lower and more side-on than the city's (14° round, 37° up), with the player's host on the left, and keeps whoever is still fighting in the picture until the player takes hold of it.
+- **Light.** Battles are fought at mid-morning or late afternoon, when shadows are long enough to pick out the ranks.
+- **Direction is sparing:** dust under moving feet, a jolt of the camera at an impact, and slow motion once, when a line breaks.
+
 ## 11. Terrain and dressing
 
 - The world is a slab with visible strata on its cut edges. The edge is part of the picture.
@@ -206,7 +220,7 @@ Measured at 2048 × 1536 on an integrated Intel Arc GPU, with the GPU forced to 
 
 - Target 60 fps on integrated graphics at the default view.
 - One material for the whole kit. Static scenery is merged into as few meshes as possible.
-- People are instanced: one draw call per body part, not per person.
+- People are instanced: one draw call per body part, not per person. So is a battle: one draw call per kind of body part and piece of gear, however many soldiers; missiles, their shadows, carts and standards likewise.
 - One shadow-casting light (the sun). Lamps do not cast shadows.
 
 ## 14. Checklist for a new asset
@@ -218,4 +232,4 @@ Measured at 2048 × 1536 on an integrated Intel Arc GPU, with the GPU forced to 
 - [ ] Parts are declared in building order; reports a `core` box
 - [ ] Deterministic for a given seed
 - [ ] Has something that glows at night, if people live or work there
-- [ ] Covered by the recipe tests in [`tests/kit.test.ts`](../tests/kit.test.ts)
+- [ ] Covered by the recipe tests in [`tests/kit.test.ts`](../tests/kit.test.ts), or for soldiers' gear by [`tests/warkit.test.ts`](../tests/warkit.test.ts)

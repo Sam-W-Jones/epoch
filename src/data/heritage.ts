@@ -5,6 +5,7 @@ import { epochDef } from './epochs';
 import type { MapDef } from './map';
 import { RESOURCE_INFO, type ResourceId } from './resources';
 import type { Perk, TechDef, TechId, TreeId } from './techs';
+import type { FoeDef, UnitDef, UnitId } from './units';
 import type { WorkId, WorkInfo } from './works';
 
 /**
@@ -48,6 +49,10 @@ export interface HeritagePack {
   works: Readonly<Record<WorkId, WorkInfo>>;
   cards: readonly CardDef[];
   goals: readonly Goal[];
+  /** All six kinds of company, in its own arms. */
+  units: readonly UnitDef[];
+  /** The hosts it may have to face, weakest first. */
+  foes: readonly FoeDef[];
   /** How the city looks in each epoch it can reach, by epoch. */
   looks: Readonly<Record<number, string>>;
 }
@@ -79,6 +84,11 @@ export class Heritage {
   readonly cards: Readonly<Record<string, CardDef | undefined>>;
   readonly cardList: readonly CardDef[];
   readonly goals: readonly Goal[];
+  /** By kind. */
+  readonly units: Readonly<Record<UnitId, UnitDef>>;
+  readonly unitList: readonly UnitDef[];
+  readonly foes: Readonly<Record<string, FoeDef | undefined>>;
+  readonly foeList: readonly FoeDef[];
   private readonly looks: Readonly<Record<number, string>>;
   private readonly gates = new Map<string, TechId>();
 
@@ -105,6 +115,10 @@ export class Heritage {
     this.cards = Object.fromEntries(pack.cards.map((c) => [c.id, c]));
     this.cardList = pack.cards;
     this.goals = pack.goals;
+    this.units = Object.fromEntries(pack.units.map((u) => [u.id, u])) as Record<UnitId, UnitDef>;
+    this.unitList = pack.units;
+    this.foes = Object.fromEntries(pack.foes.map((f) => [f.id, f]));
+    this.foeList = pack.foes;
     this.looks = pack.looks;
     for (const t of pack.techs) for (const [building, level] of t.unlocks ?? []) this.gates.set(`${building}:${level}`, t.id);
   }

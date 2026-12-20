@@ -185,17 +185,17 @@ const DEFS: Record<Id, TechSpec<Id, WorkId>> = {
   levy: {
     tree: 'warfare', tier: 1, name: 'Militia Levy', knowledge: 16, cost: { food: 20 },
     text: 'Every household owes a spear when the horn sounds.',
-    mods: { growth: 0.08 }, work: 'muster', later: 'Lets the city muster spearmen.',
+    mods: { growth: 0.08 }, work: 'muster',
   },
   slings: {
     tree: 'warfare', tier: 1, name: 'Slings & Javelins', knowledge: 16, cost: { timber: 15 },
     text: "Hunters' weapons, and the first to reach an enemy.",
-    mods: { forage: { food: 5 } }, later: 'Lets the city field skirmishers.',
+    mods: { forage: { food: 5 } },
   },
   shields: {
     tree: 'warfare', tier: 1, name: 'Hide Shields', needs: ['levy', 'herding'], knowledge: 24, cost: { food: 30 },
     text: 'Oxhide stretched on a wicker frame, and herdsmen who can hold a line.',
-    mods: { growth: 0.05, forage: { food: 3 } }, later: 'Gives the levy shields.',
+    mods: { growth: 0.05, forage: { food: 3 } },
   },
   watch: {
     tree: 'warfare', tier: 1, name: 'Watch Posts', needs: ['levy'], knowledge: 22, cost: { timber: 40 },
@@ -210,12 +210,12 @@ const DEFS: Record<Id, TechSpec<Id, WorkId>> = {
   spearwall: {
     tree: 'warfare', tier: 2, name: 'Spear Wall', needs: ['shields'], knowledge: 55, cost: { timber: 40 },
     text: 'Shields overlapped and spears levelled: a line that does not break.',
-    mods: { growth: 0.1 }, later: 'Spearmen hold their formation.',
+    mods: { growth: 0.1 },
   },
   bow: {
     tree: 'warfare', tier: 2, name: 'Composite Bow', needs: ['slings', 'herding'], knowledge: 55, cost: { timber: 40 },
     text: 'Horn, wood and sinew glued in layers: twice the reach of a plain stave.',
-    mods: { forage: { food: 6 } }, later: 'Lets the city field archers.',
+    mods: { forage: { food: 6 } },
   },
   ladders: {
     tree: 'warfare', tier: 2, name: 'Scaling Ladders', needs: ['carpentry', 'spearwall'], knowledge: 65, cost: { timber: 80 },
@@ -225,12 +225,12 @@ const DEFS: Record<Id, TechSpec<Id, WorkId>> = {
   arms: {
     tree: 'warfare', tier: 2, name: 'Bronze Arms', needs: ['bronze', 'spearwall'], knowledge: 90, cost: { timber: 60, brick: 60 },
     text: 'Socketed spearheads, axes and daggers of cast bronze.',
-    mods: { growth: 0.1 }, later: 'Arms every soldier better.',
+    mods: { growth: 0.1 },
   },
   warcarts: {
     tree: 'warfare', tier: 2, name: 'War Carts', needs: ['cart', 'arms'], knowledge: 95, cost: { timber: 120 },
     text: 'Four solid wheels, a team of onagers and a quiver of javelins.',
-    mods: { buildSpeed: 0.08 }, work: 'cartshed', later: 'Lets the city field war carts.',
+    mods: { buildSpeed: 0.08 }, work: 'cartshed',
   },
 
   // ------------------------------------------------------ Trade & Seafaring
