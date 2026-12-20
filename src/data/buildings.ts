@@ -1,4 +1,5 @@
 import type { Bundle } from './resources';
+import type { Mods } from './techs';
 
 /**
  * Building definitions: what each level costs, does and looks like.
@@ -9,7 +10,13 @@ import type { Bundle } from './resources';
  * lists. Odd levels rebuild the building; even levels add to what is there.
  * Outputs are per minute of game time at full staffing.
  */
-export type BuildingId = 'house' | 'farm' | 'fishery' | 'woodcutter' | 'brickyard' | 'storehouse' | 'shrine' | 'market' | 'wall' | 'ziggurat';
+export type BuildingId = 'house' | 'farm' | 'fishery' | 'woodcutter' | 'brickyard' | 'storehouse' | 'shrine' | 'market' | 'wall' | 'ziggurat' | LegendId;
+
+/**
+ * Legendary buildings. They are on no tech tree: the right to raise one comes
+ * only from a card (see cards/legendary.ts), so no run sees them all.
+ */
+export type LegendId = 'garden' | 'tower' | 'weir';
 
 /** What kind of ground a plot is, which decides what can stand on it. */
 export type PlotKind = 'lot' | 'field' | 'river' | 'grove' | 'clay' | 'wall' | 'monument';
@@ -38,6 +45,8 @@ export interface LevelDef {
   barter?: number;
   /** Added to how fast people settle: 0.25 means a quarter faster. */
   growth?: number;
+  /** Changes to the numbers the whole city runs on while this stands. */
+  mods?: Mods;
 }
 
 export interface BuildingDef {
@@ -49,6 +58,8 @@ export interface BuildingDef {
   staffOrder: number;
   /** Only one of these may exist. */
   unique?: boolean;
+  /** A legendary building: it can be raised only once fortune has offered it. */
+  legend?: boolean;
   levels: readonly LevelDef[];
 }
 
@@ -150,9 +161,35 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
       { name: 'High shrine', adds: 'A plastered third terrace crowned with a lapis shrine.', cost: { food: 300, timber: 150, brick: 650, favour: 180 }, seconds: 60, epoch: 2, output: { favour: 14 }, favourCap: 200 },
     ],
   },
+  garden: {
+    id: 'garden', name: 'The Hanging Garden', kind: 'lot', staffOrder: 99, unique: true, legend: true,
+    blurb: 'Terraces of trees in the middle of a brick city, watered from the river by a screw of bronze.',
+    levels: [
+      { name: 'The Hanging Garden', adds: 'Three brick terraces planted with palms and fruit trees, with water running down from the top.', cost: { food: 220, timber: 260, brick: 520, favour: 80 }, seconds: 90, epoch: 2, workers: 2, output: { favour: 6 }, favourCap: 60, growth: 0.5, mods: { eat: -0.08 } },
+    ],
+  },
+  tower: {
+    id: 'tower', name: 'The Star Tower', kind: 'lot', staffOrder: 99, unique: true, legend: true,
+    blurb: 'A tower for watching the sky, built where the star fell. Those who keep it write down everything.',
+    levels: [
+      { name: 'The Star Tower', adds: 'A tall stepped tower with a blue-glazed crown and a sighting platform.', cost: { timber: 300, brick: 600, favour: 100 }, seconds: 100, epoch: 2, workers: 2, mods: { knowledgePct: 0.3, insight: 100 } },
+    ],
+  },
+  weir: {
+    id: 'weir', name: 'The Great Weir', kind: 'river', staffOrder: 99, unique: true, legend: true,
+    blurb: 'A barrage of fired brick across the river. It holds the flood back and lets it out as the fields need it.',
+    levels: [
+      { name: 'The Great Weir', adds: 'Brick piers and timber sluices across the river, with a keeper’s house on the bank.', cost: { timber: 350, brick: 650, favour: 60 }, seconds: 110, epoch: 2, workers: 3, mods: { output: { farm: 0.25, fishery: 0.2 } } },
+    ],
+  },
 };
 
 export const BUILDING_IDS = Object.keys(BUILDINGS) as BuildingId[];
+export const LEGEND_IDS = BUILDING_IDS.filter((id) => BUILDINGS[id].legend) as LegendId[];
+
+export function isLegend(id: string): id is LegendId {
+  return id in BUILDINGS && !!BUILDINGS[id as BuildingId].legend;
+}
 
 /** The definition of a building at a level (1-based), or undefined past the last. */
 export function levelDef(id: BuildingId, level: number): LevelDef | undefined {

@@ -90,6 +90,14 @@ export class Site {
     this.model = null;
   }
 
+  /** A small bounce where it stands: the city greeting something. Does nothing while building. */
+  hop(): void {
+    if (this.phase !== 'idle' || !this.mesh) return;
+    this.onDone = undefined;
+    this.phase = 'settle';
+    this.t = 0;
+  }
+
   /** Pull the building down in a cloud of dust. */
   raze(): void {
     this.snap();

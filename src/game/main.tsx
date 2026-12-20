@@ -37,7 +37,15 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === '1') game.setSpeed(1);
   else if (e.key === '2') game.setSpeed(2);
   else if (e.key === '3') game.setSpeed(4);
-  else if (e.key === 'Escape') ui.setState({ selected: null, panel: 'none' });
+  else if (e.key === 't' || e.key === 'T') {
+    if (ui.getState().panel === 'tech') ui.setState({ panel: 'none' });
+    else game.openTech();
+  } else if (e.key === 'f' || e.key === 'F') {
+    const s = ui.getState();
+    if (s.panel === 'hand' || s.panel === 'chronicle') ui.setState({ panel: 'none' });
+    else if (game.city.state.fortune.hand || s.reports.length > 0) game.openHand();
+    else ui.setState({ panel: 'chronicle', selected: null });
+  } else if (e.key === 'Escape') ui.setState({ selected: null, panel: 'none' });
 });
 
 // Handy when poking at the game from the browser console.

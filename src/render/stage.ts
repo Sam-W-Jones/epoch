@@ -247,6 +247,13 @@ export class Stage {
     (this.grade.uniforms.uNight as { value: number }).value = night;
   }
 
+  /** The weather's cast over the picture: a tint, and a haze of the given colour and thickness (0–1). */
+  setWeather(tint: Color, haze: Color, amount: number): void {
+    (this.grade.uniforms.uTint as { value: Color }).value.copy(tint);
+    (this.grade.uniforms.uHaze as { value: Color }).value.copy(haze);
+    (this.grade.uniforms.uHazeAmount as { value: number }).value = amount;
+  }
+
   render(timeSeconds: number): void {
     kitGlobals.uTime.value = timeSeconds;
     this.controls.update();

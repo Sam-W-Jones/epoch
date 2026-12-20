@@ -115,6 +115,13 @@ Buildings are **recipes**: functions that take a level and a seed and return geo
 - **Stay on the plot.** The core lies inside the plot and nothing but a palm crown or a banner reaches more than two metres past its edge (jetties over the water excepted). The tests check this for every building on every plot it can stand on.
 - A recipe may also report where its **smoke** rises and where its **lamp** burns at night.
 
+**Public works** are what discoveries add to the valley ([`src/kit/works/`](../src/kit/works)). They follow the same rules as buildings, with four of their own:
+
+- **They take no plot.** Each has a fixed spot on the map with a footprint; plots, roads, other works and the scattered trees and rocks keep clear of it. The tests check every spot.
+- **Small beside a building.** A work is a detail of the city, not a rival to the houses: a well, a fold of sheep, a moored barge. Only the watchtowers stand taller than a reed house.
+- **They sit where their trade is.** Boats at the landing, weirs in the shallows, the donkey yard by the gate, burial mounds across the river.
+- **Works that run along the ground** (canals, flagstones, kerbs) are built outward from where they start, a few metres to a part, so they are seen to be dug or laid. A ranked work adds to what is there and animates only the new length.
+
 ## 9. Construction
 
 Every change to the city plays the same five beats ([`src/render/site.ts`](../src/render/site.ts)):
@@ -124,6 +131,10 @@ Every change to the city plays the same five beats ([`src/render/site.ts`](../sr
 3. **Build**: parts grow from their base one after another, each with a slight overshoot. Builders hammer; dust puffs at the base.
 4. **Scaffold down**.
 5. **Settle**: a small bounce, a ring of dust, a scatter of golden motes.
+
+A discovery's public work goes up the same way, without scaffolding, in three to fourteen seconds depending on its size.
+
+**A change of epoch** is the one moment the whole city moves at once. A ring of gold light leaves the square and crosses the valley at about eight metres a second. Each building it passes gives the settle bounce and a scatter of motes; ground newly open to the city is drawn as the ring reaches it; whatever the epoch rebuilds city-wide (the founders' camp, the kerbs) starts as the ring sets out. The ring stops at the edge of the diorama.
 
 In the game the simulation sets the pace: a job's progress drives the first three beats, so construction speeds up, slows down and pauses with the game clock, and a city loaded mid-build picks up where it left off. A reed house takes about 10 seconds at normal speed, a mudbrick rebuild 20 to 30, a ziggurat terrace up to a minute. Additions go up without scaffolding. Shadows follow the animation.
 
@@ -153,7 +164,22 @@ People are **puppets**: ten boxy parts (torso, kilt, head, hair, arms, legs, spe
 - **Plots are drawn on the ground**: corner brackets joined by dashes, cream for empty ground, amber for a site waiting for a crew, gold for the selection. Ground that is not yet open is not drawn at all, so a new epoch visibly adds land.
 - Each good has one colour (barley yellow, timber brown, brick orange, lapis for favour), used for its icon and its bar and nowhere else.
 - Numbers that are a problem turn red; a store that is full says so in gold.
+- **The discoveries screen** is the one panel allowed to cover the city, because it is read rather than glanced at. Seven columns, one a tree, each with its own accent colour (used for that tree's rules, ticks and rank pips and nowhere else); tiers run downward. A discovery is a small card: name, cost in knowledge, and two tags, a key if it opens a building and a ziggurat glyph if it adds a work to the city. Its left edge says where it stands: bright if it can be begun, gold if in hand, dashed if lined up, tinted and ticked if known, dim if something is still needed. Prerequisites are named on the card and drawn as lines only for the discovery under the pointer, so the screen stays quiet.
+- **Event cards** are the other thing allowed to cover the city, and only while one is being answered. A card is a tall panel: a band naming its kind, an emblem, the name in the display serif, two or three lines of story, then one box for each answer. Each kind has one colour, used for the band, the emblem and the card's edge and nowhere else: sky blue for weather, gold for visitors, green for windfalls, red for troubles (and for anything that looms), violet for stories, bright gold with rays for legends. An answer's box always reads in the same order: the grade and a gauge with the two marks, the things it turns on as small pills (lit if the city has them), what it would do in plain amounts (green for gain, red for loss), the button, the price.
+- **Emblems** are flat single-colour glyphs on a 48-unit square, drawn in the card's colour: one shape you could name from across the room (a wave under a roof for the flood, a pack donkey for the caravan). No outlines, no gradients, no faces. They live in [`src/game/ui/emblems.tsx`](../src/game/ui/emblems.tsx).
+- Card text is in the voice of the city's own chronicle: past or present tense, concrete, no numbers and no dashes. The numbers go in the answer's box.
 - Variables live in [`src/ui/theme.css`](../src/ui/theme.css).
+
+### Weather and events in the scene
+
+A card that lasts shows in the valley, and fades in and out over a few seconds:
+
+- **Rain**: thin slanting streaks over the whole slab and a cool cast. **Flood**: a second, browner sheet of water cut for the higher level, thin over the drowned banks. **Drought**: the river sinks a little and the light goes straw-coloured. **Dust**: a tan haze and big soft puffs driven up the valley from the east.
+- **Locusts**: a dark, restless cloud of specks that drifts over the fields and never settles. **Fire**: soot, sparks and an orange glare from one house (nothing is damaged in the model: the card says what was lost).
+- **Festival**: bright scraps of madder, saffron and indigo rising over the square, glowing after dark. **Visitors**: a caravan halted on the roadside outside the gate, with a striped shade, pack donkeys, a cart and a fire. **A new star**: one bright point low over the hills, with a tail.
+- The cast is a tint and a haze in the final grade, so it reaches the sky too. Effects use the shared particle pool; rain is its own line mesh, moved in the shader.
+
+**Legendary buildings** follow section 8 and are allowed two liberties: one accent the rest of the city does not have (lapis glaze and a gold star on the Star Tower, greenery spilling down every wall of the Hanging Garden), and a footprint that leaves the plot when the thing demands it (the Great Weir crosses the river, adding gates until it reaches the far bank).
 
 ## 13. Performance budget
 

@@ -4,6 +4,7 @@ import { buildBrickyard } from './brickyard';
 import { buildFarm } from './farm';
 import { buildFishery } from './fishery';
 import { buildHouse } from './house';
+import { buildGarden, buildTower, buildWeir } from './legends';
 import { buildMarket } from './market';
 import type { BuildingModel } from './model';
 import { buildShrine } from './shrine';
@@ -22,6 +23,8 @@ export interface ModelSite {
   gateZ?: number;
   /** Height of the river surface relative to the plot's ground. */
   water?: number;
+  /** How far out the far bank's waterline is, along the plot's own z, for what is built across the river. */
+  far?: number;
 }
 
 /** Where a house's cooking fire is, by level. */
@@ -60,6 +63,12 @@ export function buildModel(id: BuildingId, level: number, seed: number, prevLeve
     }
     case 'ziggurat':
       return { ...buildZiggurat(level, prevLevel), lamp: [10.5, 6, 0] };
+    case 'garden':
+      return buildGarden(seed);
+    case 'tower':
+      return buildTower(seed);
+    case 'weir':
+      return buildWeir(seed, site.water ?? -0.42, site.far);
   }
 }
 

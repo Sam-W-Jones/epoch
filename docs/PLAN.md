@@ -1,6 +1,6 @@
 # Epoch — Game Plan
 
-*v0.3. Drafted 2026-12-19. Milestone 0 was built and its look approved on 2026-12-20, so the art direction (procedural 3D diorama) is settled; see the [style guide](STYLE.md). Also on 2026-12-20 the epoch ladder was extended to run from the Bronze Age to a futuristic age (section 3), and the roadmap was re-cut to match (section 11). Milestone 1 (the city vertical slice) was built on 2026-12-20 and is waiting for your playtest; section 11 says what is in it.*
+*v0.7. Drafted 2026-12-19. Milestone 0 was built and its look approved on 2026-12-20, so the art direction (procedural 3D diorama) is settled; see the [style guide](STYLE.md). Also on 2026-12-20 the epoch ladder was extended to run from the Bronze Age to a futuristic age (section 3), and the roadmap was re-cut to match (section 13). Milestone 1 (the city vertical slice) and Milestone 2 (discoveries, mastery, public works and the change of epoch) were built on 2026-12-20 and are waiting for your playtest; section 13 says what is in each. Heritages (section 4) and the event deck with its legendary buildings (section 10) were added to the plan on 2026-12-20. The event deck (Milestone E1) was built the same day and is waiting for your playtest; section 10 ends with how it was built, and section 13 says what is in it. Heritages are not built yet.*
 
 Epoch is a browser city-builder / autobattler. You raise a city from a Bronze Age riverside settlement, epoch by epoch, into a city of the future, growing it through seven interlocking tech trees, and you contend with rival cities by waging war in several distinct ways. The city visibly transforms with every upgrade. That transformation is the heart of the game.
 
@@ -12,7 +12,8 @@ Epoch is a browser city-builder / autobattler. You raise a city from a Bronze Ag
 2. **Wars are won before the battle.** It is an autobattler: you choose composition, equipment, formation, doctrine and commander, then watch the battle play out. Skill lives in preparation and in reading the replay.
 3. **Deep but legible progression.** Seven tech trees and six level-up systems, all data-driven, all explained in the UI by what they unlock and what they change on screen.
 4. **One world.** The city you build is the city you defend. The enemy city you scout is the city you besiege, rendered from its real state.
-5. **Everything is regenerable text.** Art, animation, content and balance all live in the repo as code and data, so any asset can be regenerated, diffed and reviewed.
+5. **No two runs the same.** Every city is founded on its own seed. What the river does, who comes down the road, which legendary building is ever offered: all of it is drawn from a deck that the city's own choices keep reshaping (section 10).
+6. **Everything is regenerable text.** Art, animation, content and balance all live in the repo as code and data, so any asset can be regenerated, diffed and reviewed.
 
 ## 2. Core loop
 
@@ -24,6 +25,7 @@ Epoch is a browser city-builder / autobattler. You raise a city from a Bronze Ag
 ```
 
 - **Minute to minute:** assign plots, queue construction, watch the city fill in, spend Knowledge on tech.
+- **Day to day:** each dawn the city draws a hand of event cards and you choose one: a flood, a caravan, a stranger at the gate (section 10).
 - **Session to session:** reach the next epoch, raise an army, pick a rival and a way of making war on them.
 - **Campaign:** achieve hegemony over the region (conquest, vassals, wonder or culture victory).
 
@@ -35,7 +37,9 @@ The economy runs in real time with pause and 1×/2×/4× speed. There are no wai
 |---|---|---|
 | Eras | Eleven epochs, from a Bronze Age settlement to a futuristic city (below), built and released age by age | Alternate-history branches |
 | Opponents | 5–8 AI rival city-states on a regional map | Async PvP against other players' cities |
-| Maps | One hand-designed map, "River Valley" | Coast, hill fort, oasis |
+| Chance | An event deck drawn at each dawn, with scenarios whose outcomes scale with the city, and legendary buildings offered only by rare cards (section 10) | Player-made cards, seasonal decks |
+| Heritages | Three peoples to found a city as, each with its own art and its own turn of the tech trees (section 4): Land of Two Rivers, Aegean, Northern | Nile, Yellow River, Indus, Mesoamerican, Steppe |
+| Maps | One hand-designed home map per heritage: river valley, harbour bay, fjord | Hill fort, oasis, island |
 | City layout | ~60 authored plots unlocked in rings | Free-grid placement |
 | Platform | Desktop browsers first, touch-friendly UI | Installable PWA, cloud saves |
 
@@ -61,12 +65,50 @@ How this stays buildable:
 
 - **Buildings are lineages, not lists.** A dwelling is one building from reed hut to habitat tower; a farm runs from barley plot to vertical farm; the wall becomes a curtain wall, a star fort, a defence grid. The number of building types stays near 24. What grows is the number of stages each one has.
 - **One art kit per age, not per epoch.** Epochs within an age share parts, materials and palette, as reed and mudbrick already do. Five kits cover eleven epochs.
-- **Built age by age.** The ancient age (I–IV) is designed in detail below and is what the first milestones deliver. Later ages are added in order, each as a playable release (section 11).
+- **Built age by age.** The ancient age (I–IV) is designed in detail below and is what the first milestones deliver. Later ages are added in order, each as a playable release (section 13).
 - **Nothing in the code assumes a number of epochs.** Epochs, building levels and tech tiers are data. Milestone 1 plays epochs I and II; the rest of the ladder is already listed in `src/data/epochs.ts` as not yet playable.
 
 The exact count is a proposal: epochs can be merged (III with IV, or IX with X) or split without changing the design.
 
-## 4. Languages and tech stack
+## 4. Heritages
+
+*Added 2026-12-20 at your request. "Heritage" is my proposal for the name: "lineage" already means something else in this plan (one building rebuilt through the ages), and "culture" and "civilisation" both suggest a rival game.*
+
+You choose a **heritage** when you found a city: the people whose city this is. It is fixed for the campaign. It decides what the city is built of, what it looks like in every age, and what it is able to learn. Everything built so far is one heritage, the **Land of Two Rivers**.
+
+**Three for v1**
+
+| | Land of Two Rivers | Aegean | Northern |
+|---|---|---|---|
+| History it follows | Sumer, Babylon, Assyria | Mycenae, the Greek city, Rome | Nordic Bronze Age, the Viking town, the medieval kingdoms |
+| Home ground | A river valley between low hills | A rocky bay: harbour, headland, terraced slopes | A fjord under forested slopes, with snow in winter |
+| Built of | Reed, mudbrick, fired and glazed brick | Fieldstone and timber, then ashlar, columns, terracotta tile, marble, concrete | Turf, timber and thatch, then tarred plank, stave framing and carved gables |
+| Roofs | Flat, with parapets | Low-pitched and tiled | Steep, turfed or shingled |
+| Monument line | Temple mound → ziggurat → great ziggurat | Megaron hall → acropolis temple → forum and dome | Great hall → stave temple → stave church |
+| Leans toward | Irrigation, brick, writing and statecraft | Seafaring, trade, colonies, civic life | Timber, fishing, iron, far trade and raiding |
+| Fights by | Walls and sieges, war carts and chariots | The hoplite line and the fleet, later legions and engineers | The shield wall and the longship raid |
+| Accent colours | Lapis and gold | Sea blue, white and terracotta | Tar black, ochre red and weathered silver |
+
+Each has a real Bronze Age to start from, so every heritage begins at epoch I and climbs the same ladder. Candidates for later are listed in section 3.
+
+**What a heritage changes.** The rule is that heritages differ in kind, never only in tint.
+
+1. **The art kit.** Its own recipe for every building lineage (a Northern dwelling runs turf house → longhouse → stave-built townhouse, where a Two Rivers one runs reed house → mudbrick house → courtyard house), and its own wall, monument, public works, boats, dress for the people and palette accents. The test: at city zoom with the interface hidden, you can name the heritage from the roofs and the skyline.
+2. **The ground.** Its own home map: a different height function, water, vegetation and dressing on the same terrain engine. The fjord gets winter.
+3. **The tech trees.** The same seven fields, so the screen and the systems are shared. Within each tier of each tree about three of the five discoveries are a **common spine** (Kiln Pottery, Carpentry, Barter, Writing) and about two belong to the heritage (Irrigation Canals and the Temple Mound; Olive & Vine and the Agora; Clinker-Built Hulls and the Thing). So roughly 40% of the nodes differ, and with them the buildings, works and bonuses they unlock. Each heritage also has its own mastery perks and one **favoured tree** with a sixth discovery in every tier.
+4. **The economy.** A signature chain on top of the shared goods: irrigated barley and brick; olive oil, wine and marble; timber, iron and furs.
+5. **War.** A signature unit line and a war mode it does best (section 11).
+6. **Names.** Buildings, levels, discoveries, people, and the names offered for the city.
+
+What does not change: the simulation, the epochs and their gates, the seven fields, the interface, saves and the battle model. A heritage is content, not code.
+
+**Through the ages.** Heritages are furthest apart where history was: the ancient and the classical-and-medieval ages get fully separate kits. From the industrial age they converge, as cities did. Mills, railways and towers share one kit, and the heritage stays as a regional layer: roof forms, colour, street furniture, a handful of signature buildings, and the monument line, which is never pulled down. A Northern city of the future still has its stave church at the centre; a Two Rivers city still has its ziggurat.
+
+**How it is built.** A heritage is a content pack: `src/data/heritages/<id>/` for its buildings, discoveries, works, names and map, and `src/kit/<id>/` for its recipes. Today the simulation reads one global set of tables. The first job of the heritage milestone is to hand it a content object instead, so that nothing outside a pack knows which heritage is in play. The seventy discoveries written in Milestone 2 are the Two Rivers set; which of them form the common spine is settled when the second heritage is written against them. Saves record the heritage, and saves from before heritages existed are Two Rivers.
+
+**What it costs.** Each extra heritage needs a full art kit for each of the first two ages, about 40% of every tier of the trees, a map and a set of unit skins: something like two thirds of the content work of those ages over again, and perhaps a fifth for the later, converged ages. Three heritages roughly double the content of the whole game. Hence three, not more, for v1; the second arriving early as a vertical slice, to prove the boundary of a pack before content piles up on one side of it; and the third once the ancient age is complete (section 13).
+
+## 5. Languages and tech stack
 
 **One language for everything: TypeScript (strict mode).** Simulation, rendering, UI and build tools are all TypeScript, so types for content (buildings, units, techs) are shared end to end.
 
@@ -90,9 +132,9 @@ Other formats: HTML/CSS for UI, SVG for icons and tech-tree connectors, JSON for
 **Considered and not recommended**
 
 - *Godot or Unity exported to web:* larger downloads, slower to iterate here, and scenes are harder to author and review as text.
-- *Phaser or PixiJS (2D):* excellent engines, but they need a large library of consistent painted sprites, which is the hardest thing for us to produce (see section 9).
+- *Phaser or PixiJS (2D):* excellent engines, but they need a large library of consistent painted sprites, which is the hardest thing for us to produce (see section 12).
 
-## 5. Architecture
+## 6. Architecture
 
 ```
 src/
@@ -112,17 +154,17 @@ tests/
 docs/
 ```
 
-That is the destination. As of Milestone 1 the tree is flatter: `core/` holds the city simulation (`city.ts`), the calendar, goals, saves and the road graph as single files; `game/` holds the playable city (the controller that owns the clock and the save slot, the scene, townsfolk, plot markers and the React interface); `lookdev/` and `gallery/` are the two art review pages. Folders split out as each area grows.
+That is the destination. As of Milestone 2 the tree is flatter: `core/` holds the city simulation (`city.ts`), what its discoveries add up to (`tech.ts`), the calendar, goals, saves and the road graph as single files; `data/` holds the discoveries (`techs.ts`) and the public works they raise (`works.ts`) beside the buildings, epochs and map; `kit/works/` holds the recipes for those works; `game/` holds the playable city (the controller that owns the clock and the save slot, the scene, townsfolk, plot markers and the React interface); `lookdev/` and `gallery/` are the two art review pages. Folders split out as each area grows.
 
 Three rules hold this together:
 
 1. **`core/` never imports from `render/` or `ui/`.** The whole game can run headless in Node, which is what makes testing and balance simulation cheap.
 2. **Battles are simulated first, then played back.** `simulate(armyA, armyB, terrain, seed)` returns a `BattleLog` of timestamped events; the renderer animates the log. This gives pause, fast-forward, skip and replay for free, and later lets a server verify a PvP result.
-3. **Determinism.** Fixed timestep, seeded random numbers, no wall-clock time and no engine-dependent maths inside the sim.
+3. **Determinism under the hood, surprise on top.** Fixed timestep, seeded random numbers, no wall-clock time and no engine-dependent maths inside the sim. This does not make the game predictable: each city has its own seed, and the event deck (section 10) is shuffled from it, so two players never see the same run. It means only that one city's history can be saved, replayed, tested and, later, verified by a server.
 
-## 6. The city and how it grows (top priority)
+## 7. The city and how it grows (top priority)
 
-### 6.1 Layout
+### 7.1 Layout
 
 The city sits in a river valley seen from an orthographic, slightly tilted "diorama" camera that you can pan, zoom and rotate in 90° steps.
 
@@ -130,18 +172,19 @@ The city sits in a river valley seen from an orthographic, slightly tilted "dior
 - **Rings and districts.** Citadel → inner city → lower town → outskirts. New rings unlock with each epoch, so the city physically spreads outward.
 - **Why plots:** an authored street plan looks organic, as real Bronze Age cities were, and guarantees the city is well composed at every stage. Free-grid placement is a later option.
 
-### 6.2 Four ways the city visibly changes
+### 7.2 Five ways the city visibly changes
 
 | Change | Trigger | What you see |
 |---|---|---|
 | **Adornment** | Every building level | Awnings, storage jars, a rooftop shelter, an annex, banners |
 | **Stage transformation** | Every second level, gated by epoch | The building is rebuilt in the materials of its time: reed hut → mudbrick house → courtyard house → townhouse, and on through every age to a habitat tower |
+| **Public works** | A discovery | Something new in the valley that takes no plot: a well in the square, boats at the landing, canals to the fields, a watchtower, flagstones on the main street (built in Milestone 2; section 13 lists them) |
 | **District prosperity** | Combined level of a district | Dirt becomes cobble then paving; street furniture, denser crowds |
 | **Epoch advance** | City-wide milestone | Walls, gates, roads and skyline all step up in a time-lapse sweep |
 
 Monuments grow piece by piece: each ziggurat terrace is its own upgrade, so the skyline records your progress.
 
-### 6.3 Construction sequence
+### 7.3 Construction sequence
 
 Every build and upgrade plays the same readable sequence:
 
@@ -150,18 +193,18 @@ Every build and upgrade plays the same readable sequence:
 3. Scaffolding drops away with a dust burst, a chime and a brief warm glow.
 4. For major buildings, citizens gather and cheer and the camera nudges in.
 
-### 6.4 Life and atmosphere
+### 7.4 Life and atmosphere
 
 - Citizens, carts and animals walking the road network; boats on the river; smoke from kilns and hearths.
 - Day/night cycle with real moving shadows, torch and window glow at night.
 - Seasons on the fields (sowing, green, gold, stubble).
 - Battle scars: a sacked district shows burnt shells until repaired.
 
-### 6.5 Time-lapse
+### 7.5 Time-lapse
 
 The build history is an event log, so the game can replay your city's entire growth as a time-lapse at any point, and capture a snapshot at each epoch for a before/after gallery.
 
-## 7. Tech trees
+## 8. Tech trees
 
 Seven trees with one tier per epoch, roughly five nodes per tier: **about 140 nodes for the ancient age**, detailed in the table below, and about 385 across all eleven epochs. Research costs Knowledge plus materials. Nodes unlock buildings, units, building stages, war modes or modifiers.
 
@@ -198,7 +241,17 @@ These are headline nodes, not the full tiers; each age's trees are authored when
 
 All of this is defined as typed data and validated in CI: no cycles, every prerequisite resolves, every node is reachable, costs rise along each path.
 
-## 8. Level-up systems
+**As built for epochs I–II (Milestone 2).** Seventy discoveries: five to a tier in each of the seven trees, so each tier has one more node than the table above names (Ditch & Shaduf, Brick Moulds, Temple Mound, Earthworks, Wandering Traders, Votive Offerings and Work Gangs in the first; Smoking & Salting, Bronze Tools, Courtyard Houses, Seals, The City God and Archives in the second, where Warfare already had five). The full list is [`src/data/techs.ts`](../src/data/techs.ts).
+
+- **Knowledge is a rate, not a stock.** The city learns so much a minute (elders, epics, scribes, traders and head count all add to it) and puts it into the one discovery in hand. Up to five more can be lined up behind it. A little unspent knowledge is kept between discoveries, so nothing is wasted while you choose. Starting a discovery also costs goods, paid when it comes to hand.
+- **Every building level beyond the first is opened by exactly one discovery**, and so are the clay pit, granary, shrine, market, palisade and ziggurat themselves. The woodcutters' camp, reed house, farm and fishing camp need none, so a new settlement can always start.
+- **Four discoveries have three ranks** (Sowing & Harvest, Irrigation Canals, Bronze Tools, Votive Offerings), each rank dearer than the last.
+- **Mastery.** Learning all five discoveries of a tier in one tree offers one of two lasting perks; the choice cannot be undone. Fourteen pairs for the two epochs.
+- **The epoch gate** now also asks for eight discoveries spread across at least four trees.
+- **Twenty-two discoveries add a public work to the map** (section 7.2), so learning shows in the city and not only in the numbers.
+- Warfare and envoy discoveries have modest effects on the city for now (people settle faster, hunters bring in food, the wall costs less). Each also carries a note of what it will do once there are armies and rivals, shown in its description.
+
+## 9. Level-up systems
 
 | System | Range | Earned by | Gives | Seen as |
 |---|---|---|---|---|
@@ -216,9 +269,63 @@ Generals can be wounded, captured and ransomed. Veteran units are precious becau
 
 **Content budget:** about 24 building lineages, each restyled every epoch; about 16 unit lines that modernise the same way; siege engines and ships per age; one wonder per epoch. For the ancient age alone that is the original budget: 24 buildings, 16 units, 4 siege engines, 2 ship types, 4 wonders.
 
-## 9. War
+## 10. Fortune: the event deck and legendary buildings
 
-### 9.1 Ways of waging war
+*Added 2026-12-20 at your request.*
+
+A city that only ever does what you tell it is a spreadsheet. So each city also has a **deck**: weather, visitors, windfalls, troubles and stories, drawn at random and answered by choice.
+
+**A hand at each dawn.** Once every game day (five minutes at normal speed) the city draws **three cards** and you choose **one**. The game pauses on the draw by default; a setting lets it run on, with the hand waiting in a tray until noon. Finishing something major (a monument terrace, a new epoch, a mastered tier of a tree) earns an extra draw at once, so building well is also how you see more of the deck.
+
+**Kinds of card**
+
+| Kind | Examples | What it does |
+|---|---|---|
+| **Weather and seasons** | The river in flood, a dry year, a locust cloud, a mild winter | A gain or loss now, and a buff or debuff that lasts some days |
+| **Visitors** | A travelling merchant, a caravan from the mountains, pilgrims, refugees, a wandering sage, a master builder looking for work | An offer: goods at a rare price, people who join, a discovery half-made, a building raised for free |
+| **Windfalls and troubles** | A copper vein in the clay pit, a fire in the reed quarter, a sickness, a bumper catch | Something for the taking, or something to be weathered |
+| **Scenarios** | The stranger with a fever; two houses and one field boundary; the priest who has had a dream | A story told over several days. Each choice puts its consequences back into the deck as later cards |
+| **Legendary** | A plan for a hanging garden; a foreign architect; a star that fell in the hills | The right to raise a **legendary building** |
+| **Threats** (with war, M4) | Raiders on the far bank, a rival's demand for tribute | A fight, a payment, or a bluff |
+
+**Outcomes scale with the city.** A card is not a fixed number. Each outcome is worked out from what the city is:
+
+- The city has seven **aspects**, one for each tech tree: Plenty, Craft, Works, Might, Trade, Faith and Order. An aspect is the discoveries made in that tree, its mastery, and the levels of the buildings that belong to it.
+- Every card names the aspects and the particular things it **turns on**. A flood is tamed by Works, and by Irrigation Canals and Earthworks in particular; a sickness by Faith and by Wells; a merchant's prices by Trade and the level of the market; how many refugees stay by Order and by empty housing.
+- An outcome has grades (for a trouble: ruinous, hard, shrugged off; for a chance: thin, fair, rich). The card shows the grade the city would get **before** you choose, and what would lift it. The seed then varies the amount within the grade.
+- So the same card is a disaster in one city and a windfall in another, and what you chose to learn decides which.
+
+**The deck is yours.** It starts as the heritage's deck for the epoch. Then the city changes it: a discovery or a building adds its cards (Reed Boats brings river traders; a temple brings pilgrims), a scenario's choices add its sequels, some cards remove a trouble for good or shuffle in a boon, and each epoch retires old cards and brings new ones. Late in a run the deck is a portrait of the city that drew it.
+
+**Legendary buildings.** One of a kind, never on the tech tree, and offered only by a legendary card, so no run sees them all and no two runs see the same ones. Accepting the card adds the building to what a plot of the right kind can hold. It costs a great deal, rises through its own construction sequence, changes the skyline, carries one strong effect that nothing else gives, and puts cards of its own into the deck. These are the plan's wonders, reached by fortune instead of by research. Each heritage has its own set of about eight for the ancient age; for the Land of Two Rivers, for example:
+
+| Legendary building | Stands on | Gives |
+|---|---|---|
+| The Hanging Garden | A town lot | Terraces of trees fed by a screw pump: people settle much faster, and every festival card is improved |
+| The House of Tablets | A town lot | A library: a share of all knowledge is never lost when a discovery is dropped or the insight store is full, and sages visit |
+| The Blue Gate | The city wall | A gatehouse of glazed lapis brick: favour from every caravan, and visitors arrive in greater number |
+| The Great Weir | A river bank | A masonry barrage: floods become boons, and canals water every field |
+
+**Kept fair.** A hand never holds more than one trouble, and choosing a trouble always pays something for braving it. Nothing in the deck can end a city on its own. Outcomes are shown before the choice. A difficulty setting changes how often trouble comes, not how honest the cards are.
+
+**The chronicle.** Every card played is written into the city's chronicle with the day it happened, so a run can be read back as a story, and the time-lapse (section 7) can caption itself.
+
+**As built (Milestone E1).** The rules above, with these settled in the building:
+
+- *When hands come.* A new city is dealt its first hand forty-five seconds after it is founded, then one at every dawn. A monument's terrace, a legendary building, a new epoch or a mastery choice earns an extra hand (two can be owed at most). An unanswered hand lapses at the next dawn, not at noon, and counts as passed.
+- *Trouble looms.* A trouble (and the harsher weather) is a **looming** card. Passed over, it happens by itself two dawns later, at whatever grade the city has earned by then; faced from the hand, it happens now and pays a small bonus for the nerve. A hand holds one looming card at most, and none before the third day.
+- *The bar rises with the city.* A card's two marks (fair, and good) are written for a young city and climb as the city's seven aspects climb on average. So the grade is decided by the city's **shape**: how far the aspects a card names stand above the rest, and whether the discoveries and buildings it names are there. A city that grows evenly gets middling results everywhere; one that has made the water its business rides out a flood. The rate was set from scripted play so that a steady player is shown poor, fair and good outcomes in about equal measure through the first hour.
+- *Amounts are shares.* A card gives or takes a share of what the city can store, or of what it has, so the same card matters as much to a town as to a camp.
+- *Stories.* Six run over several days: the stranger with a fever, the stolen ox, the girl who dreams of water, two brothers and a field, the beast of the marsh, and the smith at the gate. What you chose is remembered and comes back as later cards.
+- *Legendary buildings.* Three for now: the Hanging Garden, the Great Weir, and the **Star Tower** (an observatory, in place of the House of Tablets, because a tower changes the skyline and a library does not). The Blue Gate waits for the wall's later levels. Each is offered by one card, stands for good once raised, works on the whole city, and brings a card of its own.
+- *What you see.* Running effects change the valley: rain, the river risen and brown or shrunk in a dry year, a dust wind, locusts over the fields, smoke and sparks from a fire, bright scraps over the square at a festival, a caravan halted outside the gate, a new star with a tail.
+- *Not built:* the difficulty setting, cards added to the deck by particular discoveries (conditions on discoveries and buildings do that job for now), and threats, which come with war.
+
+**How it is built.** Cards are data, like everything else: a condition for being in the deck, a weight, the aspects it turns on, and outcomes written in the same vocabulary of modifiers that discoveries use (section 8), with a duration. A buff from a card and a bonus from a discovery go through one code path. Draws use the city's seeded generator, so a saved city draws the same hand when it is loaded.
+
+## 11. War
+
+### 11.1 Ways of waging war
 
 | Mode | Unlocks | You prepare | It resolves as | Stakes |
 |---|---|---|---|---|
@@ -232,7 +339,7 @@ Generals can be wounded, captured and ransomed. Veteran units are precious becau
 
 Modes chain: bribe a gate, blockade the harbour, then assault a starving city.
 
-### 9.2 The battle simulation
+### 11.2 The battle simulation
 
 - **Squads, not individuals, in the sim.** Each squad tracks headcount, morale, cohesion and fatigue. Armies deploy to left wing, centre, right wing, skirmish line and reserve.
 - **Phases:** skirmish and missiles → advance and charge → melee → rout and pursuit.
@@ -241,7 +348,7 @@ Modes chain: bribe a gate, blockade the harbour, then assault a starving city.
 - **Your levers:** composition, formation, a stance per wing (hold, advance, flank, feign retreat), general and abilities, up to three single-use stratagems, and terrain when defending.
 - **Aftermath:** casualties split into dead and wounded, loot, experience, prestige, and visible damage to the losing city.
 
-### 9.3 Battle animation
+### 11.3 Battle animation
 
 - **Puppet soldiers.** One shared rig (torso, head, arms, legs, weapon, shield, optional mount) with swappable parts per unit and tier. Clips are data: idle, march, charge, thrust, slash, shoot, brace, hit, fall, flee, cheer.
 - **Hundreds on screen.** Soldiers are drawn with GPU instancing, so 500–800 figures cost about a dozen draw calls.
@@ -250,7 +357,7 @@ Modes chain: bribe a gate, blockade the harbour, then assault a starving city.
 - **Direction.** Camera shake on charges, a brief slow-motion "decisive moment" on breaches and routs, horns on phase changes, crowd roar that follows the number of men engaged.
 - **Readability.** Morale bars per wing, a timeline you can scrub, 1×/2×/4×/skip, and a battle report with a casualties graph.
 
-### 9.4 War through the ages
+### 11.4 War through the ages
 
 The seven modes above are the ancient set. Each later age keeps what still makes sense and adds its own:
 
@@ -263,17 +370,17 @@ The seven modes above are the ancient set. Each later age keeps what still makes
 
 Unit lines are lineages like buildings: the spearman's line becomes pikemen, musketeers, riflemen, infantry, powered armour. The battle model keeps squads, morale and phases throughout, but from epoch VII fire outranges contact, so cover, suppression and artillery take over from the charge. That is a real extension of the simulation and is scheduled with the age that needs it.
 
-### 9.5 Rivals
+### 11.5 Rivals
 
 Five to eight AI city-states with distinct personalities (aggressive, mercantile, pious, isolationist). They grow by simplified versions of the same rules, so they have real cities with real walls and armies, and they wage every war mode against you and each other.
 
-## 10. Asset generation plan
+## 12. Asset generation plan
 
-### 10.1 The constraint, stated plainly
+### 12.1 The constraint, stated plainly
 
 I can write geometry, shaders, animation and SVG, and I can review results by screenshotting a running build. I cannot paint raster images. A 2D game of this scope needs several hundred consistent hand-painted sprites, including four believable stages of every building from an identical angle. That is the weakest fit for how this project will be built.
 
-### 10.2 Recommended direction: a procedural 3D diorama
+### 12.2 Recommended direction: a procedural 3D diorama
 
 Bronze Age architecture is cuboid mudbrick, flat roofs, stepped platforms and crenellated walls, which is close to ideal for geometry built in code. Lighting then does most of the work of making it beautiful.
 
@@ -298,31 +405,31 @@ Benefits: a consistent style by construction, real shadows and day/night, buildi
 | Modern | Curtain walls, setbacks, pylons, road markings | Concrete, steel, glass with lit windows | Very good; mostly boxes |
 | Future | Sweeping shells, pads, elevated rails, energy conduits | Composite, hologram and light-strip emissives | Good; night skyline is the showpiece |
 
-Vehicles and animals (horses, locomotives, tanks, aircraft) are the hard cases and are where the glTF escape hatch in 10.6 is most likely to be used.
+Vehicles and animals (horses, locomotives, tanks, aircraft) are the hard cases and are where the glTF escape hatch in 12.6 is most likely to be used.
 
-### 10.3 2D assets
+### 12.3 2D assets
 
 | Asset | Count | Source |
 |---|---|---|
 | Tech and resource icons | ~170 | SVG glyph set authored in code, in a cylinder-seal pictograph style |
 | UI frames, panels, motifs | 1 set | CSS + SVG |
 | Fonts | 2 | Open-licence (OFL) display and text faces |
-| Epoch splash art, event cards, general portraits | ~40 | See 10.4 |
+| Epoch splash art, event cards, general portraits | ~40 | See 12.4 |
 
-### 10.4 Illustrations: two routes
+### 12.4 Illustrations: two routes
 
 - **If you have an image-generation tool or API:** a scripted pipeline in `tools/illustrate/`. A manifest lists each image (id, prompt, size); a locked style prefix keeps them consistent; the script post-processes (crop, palette-match to the game palette, compress) and records prompt, model and seed beside each file. You approve each image in a gallery page before it ships.
 - **If you do not:** the engine photographs itself. Splash art and event cards are rendered from staged diorama scenes with a dramatic camera and grading. This needs nothing external.
 
-### 10.5 Audio
+### 12.5 Audio
 
 CC0 sound libraries for effects and ambience, and CC0 or commissioned music. Every third-party file is logged in `ASSETS-LICENSES.md` with source and licence.
 
-### 10.6 Escape hatch
+### 12.6 Escape hatch
 
 The asset layer will also load glTF models, so a CC0 low-poly model can stand in where a procedural shape is not good enough. Horses are the likely case.
 
-### 10.7 The look-dev gate
+### 12.7 The look-dev gate
 
 Art direction is both the top priority and the biggest risk, so it is settled first, with real output:
 
@@ -331,7 +438,7 @@ Art direction is both the top priority and the biggest risk, so it is settled fi
 
 **Outcome (2026-12-20): approved.** The look-dev scene passed the gate, so the game is built as a procedural 3D diorama and the 2D fallback is retired. The rules the scene follows are written down in the [style guide](STYLE.md).
 
-## 11. Roadmap
+## 13. Roadmap
 
 Each milestone ends in a playable build deployed to the web.
 
@@ -339,10 +446,13 @@ Each milestone ends in a playable build deployed to the web.
 |---|---|---|---|
 | **M0** | Foundations and look-dev | Toolchain, scaffold, CI, deploy. Style guide. Look-dev scene: river terrain, one house at three levels with construction animation, two wall tiers, a two-terrace ziggurat, ten villagers, twenty spearmen marching and attacking, day/night | You approve the look, or we pivot. **Passed 2026-12-20** |
 | **M1** | City vertical slice | River Valley map and plots, 8 buildings through epochs I–II, resource economy, construction and upgrade animation, ambient life, HUD, save/load | Twenty minutes of building that feels good. **Built 2026-12-20; awaiting your playtest** |
-| **M2** | Tech and progression | All seven trees for epochs I–II (~70 nodes), tech tree UI, building levels 1–4, mastery perks, epoch I→II transformation | A full run to epoch II with meaningful choices |
+| **M2** | Tech and progression | All seven trees for epochs I–II (~70 nodes), tech tree UI, building levels 1–4, mastery perks, epoch I→II transformation | A full run to epoch II with meaningful choices. **Built 2026-12-20; awaiting your playtest** |
+| **E1** | Fortune | The event deck: a hand of three at each dawn, timed buffs and debuffs, the seven aspects, outcome grades shown before the choice, the chronicle. About sixty cards for epochs I–II, six scenario chains among them, and three legendary buildings with their own models | Three runs that tell three different stories. **Built 2026-12-20; awaiting your playtest** |
+| **H1** | Heritage vertical slice | The founding screen; heritages as content packs; the **Aegean** heritage through epochs I–II: its bay map, all ten building lineages, wall, monument, public works, dress, and its own nodes in all seven trees | Two cities you could not mistake for each other |
 | **M3** | Battle vertical slice | Deterministic sim and BattleLog, battle renderer, 6 units, pitched battle, army setup UI, veterancy, battle report, balance harness | A battle you want to rewatch |
 | **M4** | World and war | Regional map, rival AI, raid and siege, diplomacy basics, city damage and repair | A campaign against two rivals from start to conquest |
-| **M5** | Ancient age complete | Epochs III–IV, all ~140 ancient nodes, all buildings and units, generals, subterfuge, naval, duels, wonders, events, time-lapse | A full campaign through the ancient age |
+| **M5** | Ancient age complete | Epochs III–IV, all ~140 ancient nodes, all buildings and units, generals, subterfuge, naval, duels, the full ancient deck and its legendary buildings, time-lapse | A full campaign through the ancient age |
+| **H2** | Third heritage | The **Northern** heritage through the ancient age: fjord map with winter, kit, trees, units and the raid as its signature war mode | A longship raid on a walled city |
 | **M6** | Classical and medieval ages | Epochs V–VI: new art kit, building and unit lineages carried forward, castle sieges | A city that has visibly lived through three thousand years |
 | **M7** | Early modern and industrial ages | Epochs VII–VIII: gunpowder battle model, rail and factories, smoke and gaslight | A battle won by firepower rather than the charge |
 | **M8** | Modern age | Epochs IX–X: power and data economy, air power, a lit night skyline | A skyline you recognise |
@@ -351,6 +461,8 @@ Each milestone ends in a playable build deployed to the web.
 | **M11** | Stretch | Async PvP, cloud saves, leaderboards, new maps | — |
 
 Every milestone is deployed and playable, so the game can go public early (after M5, say) and gain ages as updates.
+
+From E1 on, each milestone adds its own cards to the deck: war brings threats, each heritage its own visitors and legends, each age its own weather. From H1 on, each milestone carries every heritage that exists: M3's six units come in two skins and M5 finishes the ancient age for both. From M6 each age is built for all three, fully separate through the medieval age and as a regional layer over a shared kit after it (section 4).
 
 ### What Milestone 1 contains
 
@@ -361,9 +473,31 @@ Every milestone is deployed and playable, so the game can go public early (after
 - **Life.** Townsfolk who keep to the roads and go indoors at night, builders who walk to each site, smoke from every hearth and kiln, a five-minute day with lamplit nights.
 - **Interface.** Stores with caps and rates, people and crews, the clock and game speed, a goal ladder, a panel for whatever plot is selected, the epoch panel with the whole eleven-epoch ladder, saves in the browser plus export and import as text.
 
-Left for later milestones, as planned: tech trees and mastery (M2), adjacency bonuses, district prosperity, seasons on the fields, carts and animals, the epoch time-lapse, sound.
+### What Milestone 2 contains
 
-## 12. Quality
+- **Discoveries.** Seventy of them in seven trees and two tiers, with cross-tree prerequisites, four ranked nodes and fourteen mastery choices (section 8 has the rules as built).
+- **The discoveries screen** (the chip in the top bar, or **T**): all seven trees side by side, what each discovery costs, opens and adds to the city, what it needs and leads to, the discovery in hand and the line behind it.
+- **Gated levels.** Every building level after the first waits on a discovery. A plot's panel says which, and links to it.
+- **Public works.** Twenty-two things that discoveries add to the valley without taking a plot: a well, council shelter, stele and festival bunting in the square; storage pits, a tablet house, smithy, dye works and potter's yard in town; a donkey yard, muster ground, caravan camp and cart shed on the east road; reed boats, a barge and fish weirs on the river; a sheepfold, burial mounds and an orchard on the far bank; watchtowers at the valley's ends; canals that reach the fields in three stages; flagstones on the main streets. Each rises with the same construction animation as a building.
+- **The change of epoch.** A ring of light runs out from the square across the valley; every building it passes stirs; the founders' camp is rebuilt as a brick court; kerbs are laid along the streets; the newly opened ground shows itself as the ring reaches it.
+- **Pacing**, as measured by a scripted player in the tests: the second epoch in about ten minutes with fourteen of the first tier's thirty-five discoveries made, everything built in about forty, and all seventy discoveries inside the hour.
+
+Left for later milestones, as planned: adjacency bonuses, district prosperity, seasons on the fields, carts and animals on the roads, the epoch time-lapse, sound.
+
+### What Milestone E1 contains
+
+- **The deck.** Seventy-three cards for the first two epochs: twelve of weather, fifteen visitors, eight windfalls, eight troubles, twenty-four story cards in six stories, and six legendary. Twelve of them loom.
+- **The hand** (the chip under the top bar, or **F**): three cards, each showing for every answer the grade this city would get, its score against the two marks, which aspects, discoveries and buildings it turns on and which of those the city has, the exact goods, people and knowledge it would bring or cost, and the price. One answer, or none.
+- **What happened.** A card that is played, or a trouble that arrives unanswered, tells its outcome in a sentence and counts it out. The game stops for both by default; a setting in the menu lets it run on instead.
+- **Running effects** sit under the top bar with the time they have left, next to whatever is on its way. They go through the same modifiers as discoveries.
+- **The chronicle**: what is coming, what is running, the seven aspects, the legends held, and every card played since the founding.
+- **Three legendary buildings** with their own models, and the look of the weather and events in the valley (section 10).
+- **How it plays**, as measured by six scripted games of an hour each: no city starves or stalls, each tells a different story and plays about thirty cards, every one is offered at least one legend, the second epoch still comes in nine to ten minutes, and a city that never answers its hands is struck by what it ignored and still gets through.
+- **How it was made.** The engine, the card format, the checks and eighteen pattern cards were written first; the other fifty-five cards were then written by a cheaper model against those checks and reviewed. The same split suits each later milestone's cards.
+
+Not in it: the difficulty setting, cards of war, and the second and third heritages' decks. The Aegean heritage (H1) is next.
+
+## 14. Quality
 
 - **Tests:** unit tests on `core/`; a golden-replay test that fails if a fixed seed stops producing the identical battle.
 - **Content validation in CI:** tech graph checks, reference checks, and "every building stage has a recipe, every unit has rig parts".
@@ -371,7 +505,7 @@ Left for later milestones, as planned: tech trees and mastery (M2), adjacency bo
 - **Performance budget:** 60 fps at 1080p on integrated graphics with 600 figures in battle; under 150 draw calls; a quality setting that drops shadows and post-processing for weaker devices.
 - **Accessibility:** colour-blind-safe faction colours, scalable text, reduced-motion option, full pause.
 
-## 13. Prerequisites and open decisions
+## 15. Prerequisites and open decisions
 
 **Checked on this machine on 2026-12-19**
 
@@ -391,13 +525,21 @@ Left for later milestones, as planned: tech trees and mastery (M2), adjacency bo
 | 5 | Era scope | **Decided 2026-12-20:** the ladder runs to a futuristic age. Eleven epochs proposed (section 3); the count can be merged or split |
 | 6 | Install Node.js LTS here | Yes. **Decided 2026-12-19:** portable zip |
 | 7 | When to call it 1.0 | When all epochs are in; public early builds from M5 |
+| 8 | What to call the choice of people | "Heritage" (section 4). **Decided 2026-12-20** |
+| 9 | Which heritages in v1 | Land of Two Rivers, Aegean, Northern. **Decided 2026-12-20** |
+| 10 | When the second heritage arrives | After the event deck (H1), before battles, so that units are designed per heritage from the start. **Decided 2026-12-20** |
+| 11 | When the event deck arrives | Straight after Milestone 2 (E1), before the second heritage. **Decided 2026-12-20** |
+| 12 | How often a hand is drawn | Each dawn, plus an extra draw for each major thing finished. Pausing on the draw is on by default. **Decided 2026-12-20** |
 
-## 14. Risks
+## 16. Risks
 
 | Risk | Mitigation |
 |---|---|
 | Procedural art does not look good enough | Look-dev gate in M0 before any content is mass-produced (passed 2026-12-20); glTF escape hatch for shapes the kit cannot do well |
 | Scope: 140 techs, 24 buildings, 7 war modes | Vertical slices first (M1–M3); content is data, added in M5 once systems are proven |
+| Three heritages roughly double the content again | Shared simulation, interface and tree spine; heritages are content packs with a tested boundary (H1); full kits only for the two oldest ages, a regional layer after that; the count is held at three for v1 |
+| Random events feel unfair, or decide a run by luck | Choose one of three; never more than one trouble in a hand; outcomes graded by the city's own aspects and shown before the choice; nothing in the deck ends a city |
+| Heritages end up as recolours | The differ-in-kind rule and the skyline test in section 4; a different map, roof form, monument line and about 40% of the tree nodes per heritage |
 | Eleven epochs multiply the content roughly threefold | Buildings and units are lineages, so types do not multiply; one art kit per age; ages ship one at a time after the systems are proven; the ladder can be shortened by merging epochs |
 | Gunpowder, air and future warfare strain a battle model built for spears | The squad, morale and phase model is kept; ranged-dominant rules are added with the age that needs them (M7), behind the same BattleLog |
 | Battles look chaotic rather than readable | Squad-level sim, phase structure, morale bars, timeline scrubber |

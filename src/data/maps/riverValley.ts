@@ -1,6 +1,7 @@
 import { fbm2, lerp, smoothstep } from '../../core/noise';
 import type { PlotKind } from '../buildings';
-import { plotDistance, segmentDistance, type MapDef, type PlotDef, type RoadDef } from '../map';
+import { plotDistance, segmentDistance, type CanalDef, type MapDef, type PlotDef, type RoadDef, type WorkSpot } from '../map';
+import type { WorkId } from '../works';
 
 /**
  * River Valley — the first map.
@@ -81,6 +82,67 @@ const ROADS: readonly RoadDef[] = [
   { pts: [[36.5, 16], [36.3, 5], [36, -5], [36.8, -20.5], [40, -21]], width: 1.1 },
 ];
 
+let workSeed = 5003;
+function work(id: WorkId, x: number, z: number, w: number, d: number, extra: Partial<WorkSpot> = {}): WorkSpot {
+  workSeed += 53;
+  return { work: id, x, z, rot: 0, w, d, ground: 'land', seed: workSeed, ...extra };
+}
+
+/**
+ * Public works. The square fills up first; trades that want water line the
+ * bank west of the landing; everything to do with the road stands outside the
+ * gate; and the far bank, nearest the eye, takes the flocks, the orchard and
+ * the dead.
+ */
+const WORKS: readonly WorkSpot[] = [
+  // In the square.
+  work('well', PLAZA.x + 2.6, PLAZA.z + 3.4, 2.4, 2.4, { ground: 'street', visit: true }),
+  work('council', PLAZA.x - 2.5, PLAZA.z + 4.1, 3.6, 3.6, { ground: 'street', visit: true }),
+  work('stele', PLAZA.x + 3.5, PLAZA.z - 4.2, 2.0, 1.6, { ground: 'street', visit: true }),
+  work('festival', PLAZA.x, PLAZA.z, 0, 0, { ground: 'street' }),
+  // Round the town.
+  work('pits', -24.0, 10.0, 3.0, 4.0),
+  work('school', -16.8, -26.3, 8.0, 4.6, { visit: true }),
+  work('smithy', 21.5, 11.3, 3.6, 4.4),
+  work('dyeworks', -31.5, 17.6, 9.0, 4.4),
+  work('potter', -42.5, 17.6, 9.0, 4.4),
+  // Outside the gate.
+  work('caravan', 32.6, -12.6, 4.6, 9.0),
+  work('donkeys', 32.6, 0.6, 4.6, 6.0),
+  work('muster', 32.6, 10.6, 4.6, 9.0),
+  work('cartshed', 32.5, 19.0, 4.6, 5.6),
+  // On and over the river.
+  work('boats', -12, 23.6, 8.0, 8.0, { ground: 'water' }),
+  work('barge', -3.4, 25.0, 7.6, 4.4, { ground: 'water' }),
+  work('weirs', 5, 29.2, 7.0, 9.0, { ground: 'water' }),
+  work('weirs', 36, 30.5, 7.0, 9.0, { ground: 'water' }),
+  work('sheepfold', -14, 40.3, 12.0, 5.4),
+  work('burial', -42, 40.4, 12.0, 5.2),
+  work('orchard', 22, 40.8, 22.0, 4.6),
+  // Lookouts.
+  work('watch', 9, -38.5, 3.0, 3.0),
+  work('watch', 53, 40.5, 3.0, 3.0),
+  // Works that follow lines on the map instead of standing on a spot.
+  work('canals', 0, 0, 0, 0),
+  work('paving', 0, 0, 0, 0, { ground: 'street' }),
+];
+
+/**
+ * Canals: up the east side of the fields from the river, with a branch west
+ * between each pair of fields. The second length passes under the main road.
+ */
+const CANALS: readonly CanalDef[] = [
+  { rank: 1, pts: [[57, 25.4], [57, 10.85], [38.8, 10.85]] },
+  { rank: 2, pts: [[57, 10.85], [57, -6.6], [41, -6.6]] },
+  { rank: 3, pts: [[57, -6.6], [57, -20.75], [41.2, -20.75]] },
+];
+
+/** The main street from the gate to the great stair, and the cross street between the back lanes. */
+const PAVING: readonly RoadDef[] = [
+  { pts: [[26.2, -5], [-22.2, -5]], width: 2.7 },
+  { pts: [[-10.5, -18.5], [-10.5, 8.25]], width: 2.1 },
+];
+
 function riverCentre(x: number): number {
   return 29 + 1.6 * Math.sin(x * 0.06 - 0.2);
 }
@@ -155,7 +217,12 @@ export const RIVER_VALLEY: MapDef = {
   roads: ROADS,
   plaza: PLAZA,
   camp: { x: -18.2, z: -8.6 },
+  // South of the main road, between the field track and the first field.
+  halt: { x: 42.2, z: -2.2, rot: -Math.atan2(2, 24) },
   landing: { x: -12, z: 19.6 },
+  works: WORKS,
+  canals: CANALS,
+  paving: PAVING,
   view: { x: 0, z: 1, width: 158, height: 100 },
   start: {
     population: 6,

@@ -5,22 +5,30 @@ import { GOALS, currentGoal } from '../../core/goals';
 import { BUILDINGS, levelDef } from '../../data/buildings';
 import { AGES, EPOCHS, epochDef } from '../../data/epochs';
 import { RESOURCES, RESOURCE_INFO } from '../../data/resources';
-import { GROUND, clock, rate, whole } from '../describe';
+import { TECHS, techCost } from '../../data/techs';
+import { GROUND, amount, clock, rate, whole } from '../describe';
 import type { Game, Speed } from '../game';
 import { ui } from '../store';
+import { Chronicle, FortuneStrip, HandPanel } from './Fortune';
 import { ICON } from './icons';
 import { Bar, Cost } from './parts';
 import { SidePanel } from './SidePanel';
+import { TechTree } from './TechTree';
 
 /** Everything drawn over the city. */
 export function Hud({ game }: { game: Game }): ReactNode {
   const state = useStore(ui);
+  const overlay = state.panel === 'tech' || state.panel === 'hand';
   return (
     <>
       <TopBar game={game} />
-      <GoalCard game={game} />
+      {(state.panel === 'none' || state.panel === 'menu') && <FortuneStrip game={game} />}
+      {!overlay && <GoalCard game={game} />}
       {state.panel === 'epoch' && <EpochPanel game={game} />}
-      {state.panel === 'menu' && <Menu game={game} fps={state.fps} />}
+      {state.panel === 'menu' && <Menu game={game} fps={state.fps} pauseAtDawn={state.pauseAtDawn} />}
+      {state.panel === 'tech' && <TechTree game={game} />}
+      {state.panel === 'chronicle' && <Chronicle game={game} />}
+      {state.panel === 'hand' && <HandPanel game={game} />}
       {state.selected && state.panel === 'none' && <SidePanel game={game} plotId={state.selected} />}
       {state.banner && (
         <div className="banner" key={state.banner.title}>
@@ -37,7 +45,7 @@ export function Hud({ game }: { game: Game }): ReactNode {
         ))}
       </div>
       <HoverTip game={game} plotId={state.hover} />
-      <div className="hint">Drag to move · scroll to zoom · right-drag to turn · click ground to build</div>
+      {!overlay && <div className="hint">Drag to move · scroll to zoom · right-drag to turn · click ground to build · T for discoveries · F for fortune</div>}
     </>
   );
 }
@@ -61,7 +69,11 @@ function TopBar({ game }: { game: Game }): ReactNode {
     const job = city.plot(p.id)?.job;
     if (job) job.active ? busy++ : waiting++;
   }
-  const toggle = (which: 'epoch' | 'menu'): void => ui.setState({ panel: panel === which ? 'none' : which });
+  const toggle = (which: 'epoch' | 'menu' | 'tech'): void => ui.setState({ panel: panel === which ? 'none' : which, ...(which === 'tech' ? { selected: null } : {}) });
+  const research = s.research;
+  const inHand = research ? TECHS[research.tech] : null;
+  const choices = city.masteryOpen().length;
+  const stalled = city.researchWaiting;
 
   return (
     <header className="topbar">
@@ -116,6 +128,26 @@ function TopBar({ game }: { game: Game }): ReactNode {
           <small>{waiting > 0 ? `${waiting} waiting` : busy > 0 ? 'at work' : 'free'}</small>
         </div>
       </div>
+
+      <button
+        className={`store study${panel === 'tech' ? ' on' : ''}${!inHand && !stalled ? ' idle' : ''}${choices > 0 ? ' choice' : ''}`}
+        onClick={() => toggle('tech')}
+        title="Discoveries (T). Knowledge is spent on the discovery in hand."
+      >
+        <span className="glyph">{ICON.knowledge}</span>
+        <div>
+          <div className="store-line">
+            <b>{inHand ? inHand.name : stalled ? `Waiting for ${stalled}` : 'Choose a discovery'}</b>
+            <em>+{amount(eco.knowledge)}</em>
+          </div>
+          {inHand && research ? (
+            <Bar value={research.done / techCost(inHand, city.techRank(inHand.id) + 1).knowledge} tone="gold" />
+          ) : (
+            <small>{choices > 0 ? 'A mastery is waiting to be chosen' : `${amount(s.insight)} of ${eco.insightCap} knowledge kept`}</small>
+          )}
+        </div>
+        {choices > 0 && <em className="badge">{choices}</em>}
+      </button>
 
       <div className="spacer" />
 
@@ -201,7 +233,7 @@ function EpochPanel({ game }: { game: Game }): ReactNode {
                 ))}
               </ul>
               <p className="note">
-                Brings another building crew, {opens} new plots of ground, and the next two levels of every building.
+                Brings another building crew, {opens} new plots of ground, the next two levels of every building, and a second tier of discoveries in every field.
               </p>
               <Cost cost={next.gate.cost} city={city} />
               <button className="primary" disabled={!can.ok} onClick={() => game.advanceEpoch()}>
@@ -235,7 +267,7 @@ function EpochPanel({ game }: { game: Game }): ReactNode {
   );
 }
 
-function Menu({ game, fps }: { game: Game; fps: number }): ReactNode {
+function Menu({ game, fps, pauseAtDawn }: { game: Game; fps: number; pauseAtDawn: boolean }): ReactNode {
   const [code, setCode] = useState('');
   const [note, setNote] = useState('');
   const [armed, setArmed] = useState(false);
@@ -296,11 +328,19 @@ function Menu({ game, fps }: { game: Game; fps: number }): ReactNode {
         )}
       </div>
 
+      <label className="check">
+        <input type="checkbox" checked={pauseAtDawn} onChange={(e) => game.setPauseAtDawn(e.target.checked)} />
+        <span>
+          Stop the clock at dawn and lay out the day's hand
+          <small>Unticked, the hand waits in the corner and lapses at the next dawn if it is not answered.</small>
+        </span>
+      </label>
+
       <p className="keys">
-        <b>Space</b> pause · <b>1 2 3</b> speed · <b>Esc</b> close
+        <b>Space</b> pause · <b>1 2 3</b> speed · <b>T</b> discoveries · <b>F</b> fortune · <b>Esc</b> close
       </p>
       <p className="keys">
-        <a href="./lookdev.html">Art look-dev scene</a> · <a href="./gallery.html">Building gallery</a> · {fps} frames a second
+        <a href="./lookdev.html">Art look-dev scene</a> · <a href="./gallery.html">Building and works gallery</a> · {fps} frames a second
       </p>
     </aside>
   );

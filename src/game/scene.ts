@@ -1,10 +1,12 @@
-import { Color, PointLight, Raycaster, Vector2 } from 'three';
+import { AdditiveBlending, BufferAttribute, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Plane, PointLight, Raycaster, RingGeometry, Vector2, Vector3, type BufferGeometry } from 'three';
 import { hourAt, isNight } from '../core/clock';
 import { Rng } from '../core/rng';
 import { nearestNode, buildRoadGraph } from '../core/roads';
 import type { BuildingId } from '../data/buildings';
-import { plotToWorld, worldToPlot, type MapDef, type PlotDef } from '../data/map';
+import { plotToWorld, worldToPlot, type MapDef, type PlotDef, type WorkSpot } from '../data/map';
+import { TECHS, techOfWork, type TechId } from '../data/techs';
 import { buildModel, type BuildingModel, type ModelSite } from '../kit/buildings';
+import { buildCamp, buildKerbs, buildWork, type WorkCtx } from '../kit/works';
 import { kitGlobals } from '../kit/material';
 import { Pal } from '../kit/palette';
 import { Particles } from '../render/particles';
@@ -16,11 +18,15 @@ import type { Game, GameEvent } from './game';
 import { PlotMarker, type MarkerState } from './markers';
 import { ui } from './store';
 import { Townsfolk, type Place } from './townsfolk';
+import { Weather } from './weather';
 
 interface PlotView {
   def: PlotDef;
   site: Site;
   marker: PlotMarker;
+  /** The middle of the plot's ground, and how far that is from the middle of the square. */
+  centre: { x: number; z: number };
+  reach: number;
   /** Ground height at the plot's origin. */
   y: number;
   ctx: ModelSite;
@@ -28,16 +34,87 @@ interface PlotView {
   door: Place;
 }
 
+/** A public work's place on the map: empty ground until its discovery is made. */
+interface WorkView {
+  spot: WorkSpot;
+  site: Site;
+  y: number;
+  ctx: WorkCtx;
+  tech: TechId;
+  /** How far it stands from the middle of the square. */
+  reach: number;
+  /** Where townsfolk stop, if they come here at all. */
+  visit: Place | null;
+}
+
+/** The change of epoch, spreading out from the square. */
+interface Wave {
+  r: number;
+  owed: number;
+  passed: Set<Site>;
+}
+
+const WAVE_SPEED = 8.5, WAVE_END = 84;
+/** How tall the curtain of light over the ring stands, in metres. */
+const WAVE_HEIGHT = 2.6;
+const WAVE_GOLD = new Color(1.0, 0.64, 0.2);
+
+/**
+ * The ring an epoch change sends out, at unit radius: a band of light on the
+ * ground, brightest at its leading edge, under a low curtain that fades
+ * upward. It is additive, so black is nothing at all.
+ */
+function buildRing(clip: Plane[]): { group: Group; material: MeshBasicMaterial } {
+  const material = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false, clippingPlanes: clip });
+  const paint = (geometry: BufferGeometry, level: (i: number, count: number) => number): void => {
+    const count = geometry.getAttribute('position').count, colours = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) WAVE_GOLD.clone().multiplyScalar(level(i, count)).toArray(colours, i * 3);
+    geometry.setAttribute('color', new BufferAttribute(colours, 3));
+  };
+  const SIDES = 160;
+  // Rows run from the inner edge outward: dark behind, bright at the front.
+  const band = new RingGeometry(0.9, 1, SIDES, 2);
+  band.rotateX(-Math.PI / 2);
+  paint(band, (i) => [0, 0.3, 1][Math.floor(i / (SIDES + 1))] ?? 0);
+  // Rows run from the top down.
+  const curtain = new CylinderGeometry(1, 1, 1, SIDES, 2, true);
+  curtain.translate(0, 0.5, 0);
+  paint(curtain, (i) => [0, 0.14, 0.55][Math.floor(i / (SIDES + 1))] ?? 0);
+  const group = new Group();
+  const flat = new Mesh(band, material), wall = new Mesh(curtain, material);
+  wall.scale.y = WAVE_HEIGHT;
+  flat.renderOrder = wall.renderOrder = 5;
+  flat.frustumCulled = wall.frustumCulled = false;
+  group.add(flat, wall);
+  group.visible = false;
+  return { group, material };
+}
+const CAMP_SEED = 4177;
+
 interface Lamp {
   light: PointLight;
   power: number;
   phase: number;
 }
 
+/** How far out from a river plot the far bank's waterline lies, along the plot's own z. */
+function farBank(map: MapDef, def: PlotDef): number {
+  let wet = false;
+  for (let t = def.d / 2; t < 40; t += 0.25) {
+    const [x, z] = plotToWorld(def, def.cx + 0.6, def.cz + t);
+    const under = map.heightAt(x, z) < map.waterY - 0.02;
+    if (under) wet = true;
+    else if (wet) return t;
+  }
+  return 15.6;
+}
+
 const LAMPS = 8;
 /** How bright a building's fire is after dark; anything not listed is a hearth. */
 const LAMP_POWER: Partial<Record<BuildingId, number>> = { ziggurat: 60, wall: 46, shrine: 34, market: 34 };
 const LAMP_ORDER: BuildingId[] = ['ziggurat', 'wall', 'shrine', 'market', 'brickyard', 'house', 'woodcutter', 'fishery', 'farm', 'storehouse'];
+/** Where a public work's fire ranks among them: after the great buildings, before the hearths. */
+const WORK_LAMP_RANK = 3.5;
 
 /**
  * The city as you see it. It draws whatever the simulation says is there and
@@ -50,10 +127,17 @@ export class CityScene {
   private readonly game: Game;
   private readonly map: MapDef;
   private readonly canvas: HTMLCanvasElement;
-  private readonly particles = new Particles(1600);
+  private readonly particles = new Particles(2600);
+  private readonly weather: Weather;
   private readonly people: Townsfolk;
   private readonly views: PlotView[] = [];
   private readonly byId = new Map<string, PlotView>();
+  private readonly works: WorkView[] = [];
+  private readonly campSite: Site;
+  private readonly kerbSite: Site;
+  private readonly kerbCtx: WorkCtx;
+  private wave: Wave | null = null;
+  private ring: { group: Group; material: MeshBasicMaterial };
   private readonly lamps: Lamp[] = [];
   private readonly rng = new Rng(99);
   private readonly raycaster = new Raycaster();
@@ -76,9 +160,11 @@ export class CityScene {
     const scene = this.stage.scene;
 
     scene.add(buildTerrain(map));
-    scene.add(buildWater(map));
+    const water = buildWater(map);
+    scene.add(water);
     scene.add(buildDressing(map));
     scene.add(this.particles.points);
+    this.weather = new Weather(this.stage, this.particles, map, water);
 
     this.people = new Townsfolk(map);
     scene.add(this.people.crowd.group);
@@ -96,11 +182,38 @@ export class CityScene {
       const [wx, wz] = plotToWorld(def, ex, ez);
       const gap = Math.hypot(node.x - wx, node.z - wz) || 1;
       const door = { x: wx + ((node.x - wx) / gap) * 0.9, z: wz + ((node.z - wz) / gap) * 0.9 };
-      const view: PlotView = { def, site, marker, y, ctx: { w: def.w, d: def.d, length: def.length, gateZ: def.gateZ, water: map.waterY - y }, door };
+      const view: PlotView = { def, site, marker, centre: { x: mx, z: mz }, reach: Math.hypot(mx - map.plaza.x, mz - map.plaza.z), y, ctx: { w: def.w, d: def.d, length: def.length, gateZ: def.gateZ, water: map.waterY - y, far: def.kind === 'river' ? farBank(map, def) : undefined }, door };
       this.views.push(view);
       this.byId.set(def.id, view);
       scene.add(site.group, marker.mesh);
     }
+
+    // Public works: a site for each, standing empty until its discovery is made.
+    const seen = new Map<string, number>();
+    for (const spot of map.works) {
+      const lines = spot.work === 'canals' || spot.work === 'paving';
+      const y = lines ? 0 : spot.ground === 'water' ? map.waterY : map.heightAt(spot.x, spot.z);
+      const index = seen.get(spot.work) ?? 0;
+      seen.set(spot.work, index + 1);
+      const site = new Site(this.particles, spot.x, y, spot.z, spot.rot, spot.seed);
+      let visit: Place | null = null;
+      if (spot.visit) {
+        const [vx, vz] = plotToWorld(spot, 0, spot.d / 2 + 0.7);
+        visit = { x: vx, z: vz };
+      }
+      this.works.push({ spot, site, y, ctx: this.workCtx(spot, y, index), tech: techOfWork(spot.work).id, reach: Math.hypot(spot.x - map.plaza.x, spot.z - map.plaza.z), visit });
+      scene.add(site.group);
+    }
+    this.campSite = new Site(this.particles, map.camp.x, map.heightAt(map.camp.x, map.camp.z), map.camp.z, 0, CAMP_SEED);
+    this.kerbSite = new Site(this.particles, 0, 0, 0, 0, CAMP_SEED + 1);
+    // The ring stops at the edge of the valley rather than running on into the air.
+    const S = map.slab;
+    this.ring = buildRing([new Plane(new Vector3(1, 0, 0), -S.x0), new Plane(new Vector3(-1, 0, 0), S.x1), new Plane(new Vector3(0, 0, 1), -S.z0), new Plane(new Vector3(0, 0, -1), S.z1)]);
+    this.ring.group.position.set(map.plaza.x, 0.16, map.plaza.z);
+    this.stage.renderer.localClippingEnabled = true;
+    this.stage.scene.add(this.ring.group);
+    this.kerbCtx = this.workCtx({ work: 'paving', x: 0, z: 0, rot: 0, w: 0, d: 0, ground: 'street', seed: CAMP_SEED + 2 }, 0, 0);
+    scene.add(this.campSite.group, this.kerbSite.group);
 
     for (let i = 0; i < LAMPS; i++) {
       const light = new PointLight(0xffa24a, 0, 22, 1.7);
@@ -145,6 +258,51 @@ export class CityScene {
       if (ps.level > 0) v.site.place(this.model(v, ps.building, ps.level, 0));
       if (ps.job?.active) this.begin(v, ps.building, ps.job.level, ps.level, true);
     }
+    for (const w of this.works) {
+      w.site.clear();
+      const rank = city.techRank(w.tech);
+      if (rank > 0) w.site.place(buildWork(w.spot.work, rank, 0, w.ctx));
+    }
+    this.wave = null;
+    this.ring.group.visible = false;
+    this.campSite.place(buildCamp(city.state.epoch, CAMP_SEED));
+    this.kerbSite.clear();
+    if (city.state.epoch >= 2) this.kerbSite.place(buildKerbs(this.kerbCtx));
+    this.weather.sync(city);
+    this.refresh();
+  }
+
+  /** What a public work's recipe may ask of the map, in the work's own frame. */
+  private workCtx(spot: WorkSpot, y: number, index: number): WorkCtx {
+    const map = this.map;
+    const [px, pz] = worldToPlot(spot, map.plaza.x, map.plaza.z);
+    return {
+      seed: spot.seed, index, w: spot.w, d: spot.d,
+      ground: (lx, lz) => {
+        const [x, z] = plotToWorld(spot, lx, lz);
+        return map.heightAt(x, z) - y;
+      },
+      water: map.waterY - y,
+      onRoad: (lx, lz) => {
+        const [x, z] = plotToWorld(spot, lx, lz);
+        return map.roadness(x, z) < 1;
+      },
+      plaza: { x: px, z: pz, w: map.plaza.w, d: map.plaza.d },
+      canals: map.canals,
+      streets: map.paving,
+    };
+  }
+
+  /** A discovery has been made: if it adds something to the map, raise it. */
+  private raiseWork(tech: TechId, rank: number): void {
+    const work = TECHS[tech].work;
+    if (!work) return;
+    for (const w of this.works) {
+      if (w.spot.work !== work) continue;
+      const model = buildWork(work, rank, rank - 1, w.ctx);
+      w.site.snap();
+      w.site.build(model, { duration: Math.min(14, 3 + model.partCount * 0.42), scaffold: false });
+    }
     this.refresh();
   }
 
@@ -154,7 +312,11 @@ export class CityScene {
       return;
     }
     if (e.type === 'epoch') {
-      this.celebrate();
+      this.transform(e.epoch);
+      return;
+    }
+    if (e.type === 'researched') {
+      this.raiseWork(e.tech, e.rank);
       return;
     }
     if (e.type !== 'started' && e.type !== 'built' && e.type !== 'demolished') return;
@@ -204,18 +366,29 @@ export class CityScene {
   private refresh(): void {
     const city = this.game.city;
     const standing = this.views.filter((v) => (city.plot(v.def.id)?.level ?? 0) > 0);
-    this.people.setPlaces(standing.filter((v) => v.def.kind !== 'wall').map((v) => v.door));
+    const built = this.works.filter((w) => city.techRank(w.tech) > 0);
+    this.people.setPlaces([
+      ...standing.filter((v) => v.def.kind !== 'wall').map((v) => v.door),
+      ...built.flatMap((w) => (w.visit ? [w.visit] : [])),
+    ]);
 
     const camp = this.map.camp;
-    const fires: { x: number; y: number; z: number; power: number }[] = [{ x: camp.x + 0.3, y: this.map.heightAt(camp.x, camp.z) + 0.9, z: camp.z + 0.7, power: 26 }];
-    const ranked = standing.slice().sort((a, b) => LAMP_ORDER.indexOf(city.plot(a.def.id)?.building as BuildingId) - LAMP_ORDER.indexOf(city.plot(b.def.id)?.building as BuildingId));
-    for (const v of ranked) {
+    const campLamp = this.campSite.current?.lamp ?? [0.3, 0.9, 0.7];
+    const fires: { x: number; y: number; z: number; power: number; rank: number }[] = [{ x: camp.x + campLamp[0], y: this.map.heightAt(camp.x, camp.z) + campLamp[1], z: camp.z + campLamp[2], power: 26, rank: -1 }];
+    for (const v of standing) {
       const building = city.plot(v.def.id)?.building as BuildingId;
       const lamp = this.model(v, building, city.plot(v.def.id)?.level ?? 1, 0).lamp;
       if (!lamp) continue;
       const [x, z] = plotToWorld(v.def, lamp[0], lamp[2]);
-      fires.push({ x, y: v.y + lamp[1], z, power: LAMP_POWER[building] ?? 24 });
+      fires.push({ x, y: v.y + lamp[1], z, power: LAMP_POWER[building] ?? 24, rank: LAMP_ORDER.indexOf(building) });
     }
+    for (const w of built) {
+      const lamp = w.site.current?.lamp;
+      if (!lamp) continue;
+      const [x, z] = plotToWorld(w.spot, lamp[0], lamp[2]);
+      fires.push({ x, y: w.y + lamp[1], z, power: w.spot.work === 'watch' ? 30 : 22, rank: WORK_LAMP_RANK });
+    }
+    fires.sort((a, b) => a.rank - b.rank);
     this.lamps.forEach((lamp, i) => {
       const f = fires[i];
       lamp.power = f ? f.power : 0;
@@ -223,20 +396,65 @@ export class CityScene {
     });
   }
 
-  /** A new epoch: gold rises over the whole town. */
-  private celebrate(): void {
-    const city = this.game.city;
-    const spots: [number, number, number][] = [[this.map.plaza.x, 0.3, this.map.plaza.z]];
-    for (const v of this.views) if ((city.plot(v.def.id)?.level ?? 0) > 0 && v.def.kind !== 'wall') spots.push([v.def.x, v.y + 0.5, v.def.z]);
-    for (const [x, y, z] of spots) {
-      for (let i = 0; i < 26; i++) {
-        this.particles.emit({
-          x: x + this.rng.range(-3.5, 3.5), y: y + this.rng.range(0, 2.5), z: z + this.rng.range(-3.5, 3.5),
-          vx: this.rng.range(-0.3, 0.3), vy: this.rng.range(1.4, 3.6), vz: this.rng.range(-0.3, 0.3),
-          life: this.rng.range(1.4, 3.0), size: this.rng.range(0.18, 0.34), sizeEnd: 0.05, color: MOTE, alpha: 0.95, lift: 0.5, glow: 1,
-        });
-      }
+  /**
+   * A new epoch. The change starts in the square and spreads: a ring of gold
+   * runs out across the valley, every building it passes stirs, the founders'
+   * camp is rebuilt in brick, kerbs are laid along the streets, and the ground
+   * newly open to the city shows itself as the ring reaches it.
+   */
+  private transform(epoch: number): void {
+    const { x, z } = this.map.plaza;
+    this.wave = { r: 0, owed: 0, passed: new Set() };
+    for (let i = 0; i < 90; i++) this.mote(x + this.rng.range(-3, 3), this.map.heightAt(x, z) + this.rng.range(0, 1.5), z + this.rng.range(-3, 3), 2.2);
+    if (epoch === 2) {
+      this.campSite.snap();
+      this.campSite.build(buildCamp(2, CAMP_SEED, 1), { replace: true, duration: 4.5, onDone: () => this.refresh() });
+      this.kerbSite.snap();
+      this.kerbSite.build(buildKerbs(this.kerbCtx), { duration: 8, scaffold: false });
     }
+  }
+
+  /** Move the ring on, scattering gold along it and stirring whatever it reaches. */
+  private sweep(dt: number): void {
+    const wave = this.wave;
+    if (!wave) return;
+    wave.r += WAVE_SPEED * dt;
+    const map = this.map, S = map.slab;
+    const { x, z } = map.plaza;
+    wave.owed += dt * Math.min(520, 60 + wave.r * 13);
+    while (wave.owed >= 1) {
+      wave.owed -= 1;
+      const a = this.rng.range(0, Math.PI * 2), r = wave.r + this.rng.range(-0.5, 0.5);
+      const mx = x + Math.cos(a) * r, mz = z + Math.sin(a) * r;
+      if (mx < S.x0 || mx > S.x1 || mz < S.z0 || mz > S.z1) continue;
+      this.mote(mx, Math.max(map.heightAt(mx, mz), map.waterY) + this.rng.range(0.1, 0.5), mz, 1);
+    }
+    const stir = (site: Site, reach: number, sx: number, sy: number, sz: number): void => {
+      if (reach > wave.r || wave.passed.has(site)) return;
+      wave.passed.add(site);
+      if (!site.current || site.busy) return;
+      site.hop();
+      for (let i = 0; i < 14; i++) this.mote(sx + this.rng.range(-2.5, 2.5), sy + this.rng.range(0.3, 2.5), sz + this.rng.range(-2.5, 2.5), 1.5);
+    };
+    for (const v of this.views) stir(v.site, v.reach, v.centre.x, v.y, v.centre.z);
+    for (const w of this.works) if (w.spot.w > 0) stir(w.site, w.reach, w.spot.x, w.y, w.spot.z);
+    // The ring itself: quick to appear, and fading as it nears the edge of the valley.
+    const ring = this.ring;
+    ring.group.visible = true;
+    ring.group.scale.set(wave.r, 1, wave.r);
+    ring.material.opacity = Math.min(1, wave.r / 4) * Math.min(1, (WAVE_END - wave.r) / 26) * 0.85;
+    if (wave.r > WAVE_END) {
+      this.wave = null;
+      ring.group.visible = false;
+    }
+  }
+
+  private mote(x: number, y: number, z: number, vigour: number): void {
+    this.particles.emit({
+      x, y, z,
+      vx: this.rng.range(-0.3, 0.3), vy: this.rng.range(1.0, 2.4) * vigour, vz: this.rng.range(-0.3, 0.3),
+      life: this.rng.range(0.9, 1.9) * Math.sqrt(vigour), size: this.rng.range(0.18, 0.34), sizeEnd: 0.05, color: MOTE, alpha: 0.95, lift: 0.5, glow: 1,
+    });
   }
 
   // ----------------------------------------------------------------------- loop
@@ -286,10 +504,18 @@ export class CityScene {
       if (id === selected) state = 'selected';
       else if (id === hover) state = 'hover';
       else if (!city.unlocked(id)) state = 'hidden';
+      // Ground a new epoch opens shows itself as the change reaches it.
+      else if (this.wave && v.def.epoch === city.state.epoch && v.reach > this.wave.r) state = 'hidden';
       else if (!ps?.building) state = 'empty';
       else if (ps.level === 0 && ps.job && !ps.job.active) state = 'queued';
       v.marker.set(state, time);
     }
+
+    for (const w of this.works) w.site.update(gdt);
+    this.campSite.update(gdt);
+    this.kerbSite.update(gdt);
+    this.sweep(gdt);
+    this.weather.update(gdt, time, city);
 
     const hour = hourAt(game.time);
     if (Math.abs(hour - this.shownHour) > 0.004) {
@@ -326,7 +552,15 @@ export class CityScene {
     this.smokeClock = 0;
     const city = this.game.city;
     const camp = this.map.camp;
-    this.puff(camp.x + 0.3, this.map.heightAt(camp.x, camp.z) + 0.35, camp.z + 0.7);
+    if (!this.campSite.busy) for (const [lx, ly, lz] of this.campSite.current?.smoke ?? []) this.puff(camp.x + lx, this.map.heightAt(camp.x, camp.z) + ly, camp.z + lz);
+    for (const w of this.works) {
+      if (w.site.busy) continue;
+      for (const [lx, ly, lz] of w.site.current?.smoke ?? []) {
+        if (this.rng.chance(0.3)) continue;
+        const [x, z] = plotToWorld(w.spot, lx, lz);
+        this.puff(x, w.y + ly, z);
+      }
+    }
     for (const v of this.views) {
       if ((city.plot(v.def.id)?.level ?? 0) < 1 || v.site.busy) continue;
       const sources = v.site.current?.smoke;

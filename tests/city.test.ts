@@ -1,32 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CAMP_HOUSING, City, EAT, MIN_POPULATION, STEP, crewsFor, type CityEvent } from '../src/core/city';
+import { CAMP_HOUSING, City, EAT, MIN_POPULATION, crewsFor } from '../src/core/city';
 import { dayAt, hourAt } from '../src/core/clock';
 import { GOALS, currentGoal } from '../src/core/goals';
 import { decodeShare, encodeShare, parseSave, serialize } from '../src/core/save';
 import { levelDef } from '../src/data/buildings';
 import { RIVER_VALLEY as MAP } from '../src/data/maps/riverValley';
-
-function run(city: City, seconds: number): CityEvent[] {
-  const events: CityEvent[] = [];
-  const steps = Math.round(seconds / STEP);
-  for (let i = 0; i < steps; i++) {
-    city.step(STEP);
-    events.push(...city.drain());
-  }
-  return events;
-}
-
-/** A city with deep pockets, for tests that are not about affording things. */
-function rich(): City {
-  const city = new City(MAP);
-  city.state.resources = { food: 200, timber: 200, brick: 200, favour: 50 };
-  return city;
-}
-
-function refill(city: City): void {
-  const caps = city.economy.caps;
-  city.state.resources = { ...caps };
-}
+import { refill, rich, run } from './helpers';
 
 describe('founding', () => {
   it('starts with settlers, stores and empty plots', () => {
@@ -250,11 +229,16 @@ describe('determinism and saves', () => {
   const play = (): City => {
     const city = new City(MAP);
     city.build('grove-1', 'woodcutter');
+    city.research('weaving');
+    city.research('council');
     run(city, 30);
     city.build('field-1', 'farm');
     city.build('lot-a1', 'house');
     run(city, 200);
     city.upgrade('lot-a1');
+    city.state.insight = 0; // so the next discovery is still in hand when the city is saved
+    city.research('herding');
+    city.research('donkeys');
     run(city, 5);
     return city;
   };
@@ -266,6 +250,9 @@ describe('determinism and saves', () => {
   it('a save loads back to the same city, mid-construction included', () => {
     const city = play();
     expect(city.plot('lot-a1')!.job).not.toBeNull();
+    expect(city.state.research).not.toBeNull();
+    expect(city.state.queue).toEqual(['donkeys']);
+    expect(city.knows('weaving') && city.knows('council')).toBe(true);
     const text = serialize(city.state, '2026-12-20T12:00:00Z');
     const loaded = parseSave(text, MAP);
     expect(loaded.ok).toBe(true);

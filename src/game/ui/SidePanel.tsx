@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { BUILDINGS, buildingsFor, levelDef, maxLevel, type BuildingId } from '../../data/buildings';
 import { epochDef } from '../../data/epochs';
+import type { Result } from '../../core/city';
 import { RESOURCE_INFO, type ResourceId } from '../../data/resources';
+import { TECHS } from '../../data/techs';
 import { GROUND, effects, whole } from '../describe';
 import type { Game } from '../game';
 import { ICON } from './icons';
@@ -32,7 +34,11 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
   }
 
   if (!ps.building) {
-    const options = buildingsFor(def.kind);
+    // A legendary building is offered here only once fortune has given the right to raise it, and only once.
+    const rights = city.state.fortune.legends;
+    const options = buildingsFor(def.kind)
+      .filter((id) => !BUILDINGS[id].legend || (rights.some((r) => r === id) && city.count(id) === 0 && !city.map.plots.some((p) => city.plot(p.id)?.building === id)))
+      .sort((a, b) => Number(!!BUILDINGS[b].legend) - Number(!!BUILDINGS[a].legend));
     return (
       <aside className="panel side">
         {close}
@@ -44,7 +50,8 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
           if (!first) return null;
           const can = city.canBuild(plotId, id);
           return (
-            <section key={id} className="card">
+            <section key={id} className={`card${b.legend ? ' legend' : ''}`}>
+              {b.legend && <small className="eyebrow">Legend · there can be only one, and it stands for good</small>}
               <h3>{first.name}</h3>
               <p>{b.blurb}</p>
               <ul className="effects">
@@ -52,11 +59,11 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
                   <li key={e}>{e}</li>
                 ))}
               </ul>
-              <Cost cost={first.cost} city={city} seconds={first.seconds} />
+              <Cost cost={city.cost(id, 1)} city={city} seconds={first.seconds / city.economy.buildSpeed} />
               <button className="primary" disabled={!can.ok} onClick={() => game.build(plotId, id)}>
                 Build
               </button>
-              {!can.ok && <p className="reason">{can.reason}</p>}
+              <Reason game={game} can={can} />
             </section>
           );
         })}
@@ -73,6 +80,7 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
   const jobDef = ps.job ? levelDef(id, ps.job.level) : undefined;
   const can = city.canUpgrade(plotId);
   const canDemolish = city.canDemolish(plotId);
+  const boost = cur?.output ? city.mods.output[id] : 0;
 
   return (
     <aside className="panel side">
@@ -103,6 +111,7 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
             .map((e) => (
               <li key={e}>{e}</li>
             ))}
+          {boost > 0 && <li>Discoveries add {Math.round(boost * 100)}% to what it produces</li>}
           {staff && (
             <li className={staff.assigned < staff.needed ? 'warn' : ''}>
               {staff.assigned} of {staff.needed} workers at their posts
@@ -124,17 +133,33 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
               <li key={e}>{e}</li>
             ))}
           </ul>
-          <Cost cost={next.cost} city={city} seconds={next.seconds} />
+          <Cost cost={city.cost(id, ps.level + 1)} city={city} seconds={next.seconds / city.economy.buildSpeed} />
           <button className="primary" disabled={!can.ok} onClick={() => game.upgrade(plotId)}>
             {next.rebuild ? 'Rebuild' : 'Upgrade'}
           </button>
-          {!can.ok && <p className="reason">{can.reason}</p>}
+          <Reason game={game} can={can} />
         </section>
       )}
       {!ps.job && !next && <p className="note">This is as far as it goes for now. Later epochs will take it further.</p>}
 
       {canDemolish.ok && <Demolish key={plotId} onConfirm={() => game.demolish(plotId)} />}
     </aside>
+  );
+}
+
+/** Why something cannot be done, with a way to the discovery it is waiting for. */
+function Reason({ game, can }: { game: Game; can: Result }): ReactNode {
+  if (can.ok) return null;
+  const tech = can.tech;
+  return (
+    <p className="reason">
+      {can.reason}{' '}
+      {tech && (
+        <button className="link" onClick={() => game.openTech(tech)}>
+          {game.city.planned(tech) ? `${TECHS[tech].name} is being worked on` : `Show ${TECHS[tech].name}`}
+        </button>
+      )}
+    </p>
   );
 }
 

@@ -55,7 +55,7 @@ describe('building models', () => {
       maxY = Math.max(maxY, pos[i] as number);
     }
     expect(minY).toBeGreaterThan(-2.6);
-    expect(maxY).toBeLessThan(id === 'ziggurat' ? 16 : id === 'wall' ? 11 : 9);
+    expect(maxY).toBeLessThan(id === 'ziggurat' || id === 'tower' ? 16 : id === 'wall' || id === 'garden' ? 11 : 9);
     // A quarter of a million vertices would be a recipe gone wrong.
     expect(pos.length / 3).toBeLessThan(id === 'wall' ? 90000 : 40000);
   });
@@ -114,8 +114,8 @@ describe('buildings on the map', () => {
   it('keeps every building, props and all, off its neighbours and out of the road', () => {
     for (const { plot, id, level } of placements) {
       const pos = attr(buildModel(id, level, plot.seed, 0, siteOf(plot)).geometry, 'position');
-      // Jetties and boats are meant to reach out over the water.
-      const reach = plot.kind === 'river' ? 14 : 2.0;
+      // Jetties and boats are meant to reach out over the water, and the weir to cross it.
+      const reach = id === 'weir' ? 15 : plot.kind === 'river' ? 14 : 2.0;
       let worst = -Infinity;
       for (let i = 0; i < pos.length; i += 3) {
         if ((pos[i + 1] as number) > 2.6) continue; // palm crowns and banners may overhang

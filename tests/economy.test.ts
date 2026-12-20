@@ -1,16 +1,22 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { City, STEP } from '../src/core/city';
+import { City, STEP, type Result } from '../src/core/city';
+import { aspects, judge, outcomeAt } from '../src/core/fortune';
+import type { CardDef, OptionDef, Outcome } from '../src/data/cards';
+import { modsWeight } from '../src/game/describe';
 import { BUILDINGS, BUILDING_IDS, type BuildingId } from '../src/data/buildings';
 import { EPOCHS, LAST_PLAYABLE_EPOCH } from '../src/data/epochs';
 import { RIVER_VALLEY as MAP } from '../src/data/maps/riverValley';
 import { RESOURCES } from '../src/data/resources';
+import { TECH_LIST, techCost, type TechId } from '../src/data/techs';
 
 /**
  * A scripted player. It wants things in a fixed order and waits for whatever
- * comes first on the list, which is roughly how a focused person plays. The
- * point is pacing: how long the first epoch takes, and that twenty minutes
- * does not exhaust the second.
+ * comes first on the list, which is roughly how a focused person plays. It
+ * keeps three discoveries in hand or lined up from a plan of its own, and
+ * takes the first perk whenever a mastery opens. The point is pacing: how
+ * long the first epoch takes, and that twenty minutes does not exhaust the
+ * second.
  */
 type Want = { build: [string, BuildingId] } | { upgrade: [string, number] } | { epoch: number };
 
@@ -23,12 +29,29 @@ const SCRIPT: Want[] = [
   b('lot-p1', 'shrine'), u('lot-a1', 2), u('lot-a2', 2), u('field-1', 2), b('lot-a3', 'house'), u('clay-1', 2),
   u('lot-c1', 2), u('lot-c2', 2), u('grove-2', 2), u('lot-a3', 2), b('ziggurat', 'ziggurat'), b('field-2', 'farm'), u('river-1', 2),
   { epoch: 2 },
-  b('lot-c3', 'storehouse'), b('clay-2', 'brickyard'), u('clay-1', 3), u('grove-1', 3), u('lot-a1', 3), u('field-1', 3),
-  u('lot-a2', 3), u('clay-2', 2), u('lot-c3', 2), u('lot-c1', 3), u('grove-2', 3), b('lot-b1', 'house'), u('lot-c2', 3),
-  u('lot-a1', 4), u('clay-1', 4), u('lot-a3', 3), u('lot-p1', 2), u('lot-c3', 3), u('lot-a2', 4), b('wall', 'wall'), u('wall', 2),
-  u('ziggurat', 2), u('lot-c1', 4), u('lot-c2', 4), u('lot-a3', 4), b('lot-b2', 'house'), b('lot-b3', 'house'), b('lot-d1', 'market'),
-  u('lot-p1', 3), u('lot-c3', 4), u('ziggurat', 3),
+  b('lot-c3', 'storehouse'), b('clay-2', 'brickyard'), u('field-2', 2), u('clay-1', 3), u('lot-a1', 3), b('field-3', 'farm'), u('grove-1', 3),
+  u('field-1', 3), u('lot-a2', 3), u('clay-2', 2), u('lot-c3', 2), u('lot-c1', 3), u('field-3', 2), u('grove-2', 3), b('lot-b1', 'house'),
+  u('lot-c2', 3), b('river-2', 'fishery'), u('field-2', 3), u('lot-a1', 4), u('clay-1', 4), u('lot-a3', 3), u('lot-p1', 2), b('field-4', 'farm'),
+  u('lot-c3', 3), u('lot-a2', 4), b('wall', 'wall'), u('field-3', 3), u('wall', 2), u('ziggurat', 2), u('lot-c1', 4), u('field-4', 2),
+  u('lot-c2', 4), u('lot-a3', 4), b('lot-b2', 'house'), u('field-1', 4), b('lot-b3', 'house'), b('lot-d1', 'market'), u('lot-p1', 3),
+  u('lot-c3', 4), u('ziggurat', 3),
 ];
+/** How far down its list the player looks when a discovery it has not made stands in the way. */
+const LOOK = 5;
+
+/**
+ * What the scripted player learns, in order. The first nine are what its
+ * building list needs before the second epoch; the rest follow the order in
+ * which that list runs into a gate.
+ */
+const STUDY: TechId[] = [
+  'mudbrick', 'council', 'carpentry', 'weaving', 'shrines', 'sowing', 'shaduf', 'moulds', 'mound', 'epics',
+  'granaries', 'pottery', 'herding', 'wells', 'fired', 'tokens', 'copper', 'writing', 'plough', 'bronze', 'pits', 'courtyard',
+  'festivals', 'canals', 'wheel', 'cart', 'palisade', 'law', 'gangs', 'citywalls', 'stepped', 'barter', 'burial', 'priesthood',
+  'kingship', 'taxation', 'orchards', 'archives', 'citygod',
+];
+/** How many discoveries the player keeps in hand and lined up. */
+const AHEAD = 3;
 
 function satisfied(city: City, w: Want): boolean {
   if ('epoch' in w) return city.state.epoch >= w.epoch;
@@ -37,44 +60,157 @@ function satisfied(city: City, w: Want): boolean {
   return !!p && (p.level >= w.upgrade[1] || p.job?.level === w.upgrade[1]);
 }
 
-function attempt(city: City, w: Want): boolean {
-  if ('epoch' in w) return city.advanceEpoch().ok;
-  if ('build' in w) return city.build(w.build[0], w.build[1]).ok;
-  return city.upgrade(w.upgrade[0]).ok;
+function attempt(city: City, w: Want): Result {
+  if ('epoch' in w) return city.advanceEpoch();
+  if ('build' in w) return city.build(w.build[0], w.build[1]);
+  return city.upgrade(w.upgrade[0]);
+}
+
+/** How a scripted player treats the hand it is dealt each dawn. */
+type Hands = 'ignore' | 'play';
+
+/** Roughly what an outcome is worth, in shares of a full store. */
+function worth(option: OptionDef, out: Outcome): number {
+  let w = 0;
+  for (const r of RESOURCES) w += (out.gain?.[r] ?? 0) - (out.lose?.[r] ?? 0) - (option.price?.[r] ?? 0) * 0.8;
+  w += (out.people ?? 0) * 1.5 + (out.knowledge ?? 0) * 0.08 + (out.legend ? 3 : 0);
+  return w + modsWeight(out.mods) * (out.days ?? 1) * 0.6;
+}
+
+/** What the player gains by playing this option today, over leaving the card alone. */
+function value(city: City, card: CardDef, o: number): number {
+  const option = card.options[o] as OptionDef;
+  const now = worth(option, outcomeAt(option, judge(city, card, option)?.grade ?? 0));
+  if (!card.looms) return now;
+  // Passed over, a looming card does its first option to the city anyway.
+  const first = card.options[0] as OptionDef;
+  const later = worth(first, outcomeAt(first, judge(city, card, first)?.grade ?? 0));
+  const braved = Object.values(card.braved ?? {}).reduce((a: number, n) => a + (n ?? 0), 0);
+  return o === 0 ? braved + 0.01 : now - later;
+}
+
+/** Answer the hand, if one is waiting: the best thing on offer, or nothing. */
+function answer(city: City, minute: number, log: string[], grades: number[], seen: number[][]): void {
+  const hand = city.hand;
+  if (hand.length === 0) return;
+  // Everything on the table is counted, chosen or not: this is what the player is shown.
+  const third = Math.min(2, Math.floor(minute / 20));
+  for (const h of hand) for (const o of h.card.options) {
+    const v = judge(city, h.card, o);
+    if (v) (seen[third] as number[])[v.grade]++;
+  }
+  let best = 0, pick: [number, number] | null = null;
+  hand.forEach((h, i) => h.card.options.forEach((_, o) => {
+    if (!city.canPlay(i, o).ok) return;
+    const v = value(city, h.card, o);
+    if (v > best) [best, pick] = [v, [i, o]];
+  }));
+  const names = hand.map((h) => h.card.id).join(', ');
+  if (!pick) {
+    city.passHand();
+    log.push(`${minute.toFixed(1)} min  hand [${names}]  passed`);
+    return;
+  }
+  const card = (hand[pick[0]] as { card: CardDef }).card, option = card.options[pick[1]] as OptionDef;
+  const verdict = judge(city, card, option);
+  if (verdict) grades[verdict.grade] = (grades[verdict.grade] ?? 0) + 1;
+  city.playCard(pick[0], pick[1]);
+  log.push(`${minute.toFixed(1)} min  hand [${names}]  played ${card.id} / ${option.label}${verdict ? `  grade ${verdict.grade} (${verdict.score.toFixed(1)} against ${verdict.marks.map((m) => m.toFixed(1)).join(' and ')})` : ''}`);
 }
 
 interface Run {
+  /** How often a judged card the player chose came out at each grade. */
+  grades: number[];
+  /** The grades of every judged option the player was shown, in each twenty minutes of the hour. */
+  seen: number[][];
+  /** What struck the city unanswered, and how it went: card and grade. */
+  struck: string[];
   epochAt: number;
   doneAt: number;
+  /** Discoveries made by the time the second epoch began. */
+  knownAtEpoch: number;
+  knownAtHalfHour: number;
+  /** The longest the player went with nothing it could do, in minutes, and what was then first on its list. */
+  longestWait: number;
+  stuckOn: string;
+  starved: boolean;
   log: string[];
   city: City;
 }
 
-function play(minutes: number): Run {
-  const city = new City(MAP);
+function play(minutes: number, hands: Hands = 'ignore', seed = 1): Run {
+  const city = new City(MAP, City.found(MAP, seed));
   const log: string[] = [];
-  let next = 0, epochAt = Infinity, doneAt = Infinity;
+  const grades = [0, 0, 0], struck: string[] = [];
+  const seen = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  const todo = SCRIPT.slice();
+  let knownAtHalfHour = 0;
+  let study = 0, epochAt = Infinity, doneAt = Infinity, knownAtEpoch = 0, waited = 0, longestWait = 0, stuckOn = '', starved = false;
   const perSecond = Math.round(1 / STEP);
   for (let second = 0; second < minutes * 60; second++) {
     for (let i = 0; i < perSecond; i++) city.step(STEP);
-    city.drain();
-    while (next < SCRIPT.length && satisfied(city, SCRIPT[next] as Want)) next++;
-    if (next < SCRIPT.length && attempt(city, SCRIPT[next] as Want)) {
-      const w = SCRIPT[next] as Want;
+    for (const e of city.drain()) {
+      if (e.type === 'starving') starved = true;
+      if (e.type === 'card' && e.how === 'struck') {
+        struck.push(`${e.card}:${e.grade}`);
+        log.push(`${(second / 60).toFixed(1)} min  struck by ${e.card}  grade ${e.grade}`);
+      }
+      if (e.type === 'legend') log.push(`${(second / 60).toFixed(1)} min  may raise ${e.building}`);
+      if (e.type === 'researched') log.push(`${(second / 60).toFixed(1)} min  learned ${e.tech}${e.rank > 1 ? ` ${e.rank}` : ''}`);
+    }
+    if (hands === 'play') answer(city, second / 60, log, grades, seen);
+    for (const open of city.masteryOpen()) city.chooseMastery(open.tree, open.tier, 0);
+    while (study < STUDY.length && (city.state.research ? 1 : 0) + city.state.queue.length < AHEAD) {
+      const id = STUDY[study] as TechId;
+      if (city.knows(id) || city.planned(id)) study++;
+      else if (city.research(id).ok) study++;
+      else break;
+    }
+    // With its plan learned, it takes up whatever else there is, cheapest first.
+    if (study >= STUDY.length && !city.state.research && city.state.queue.length === 0) {
+      const open = TECH_LIST.filter((t) => city.canResearch(t.id).ok).sort((x, y) => techCost(x, city.techRank(x.id) + 1).knowledge - techCost(y, city.techRank(y.id) + 1).knowledge);
+      if (open[0]) city.research(open[0].id);
+    }
+    if (second === 30 * 60) knownAtHalfHour = city.discoveries().count;
+    if (second % 300 === 0) log.push(`${(second / 60).toFixed(1)} min  epoch ${city.state.epoch}  aspects ${Object.entries(aspects(city)).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ')}  caps ${city.economy.caps.food}/${city.economy.caps.favour}  know ${city.economy.knowledge.toFixed(0)}`);
+    for (let i = todo.length - 1; i >= 0; i--) if (satisfied(city, todo[i] as Want)) todo.splice(i, 1);
+    if (todo.length === 0) {
+      if (doneAt === Infinity) doneAt = second / 60;
+      continue;
+    }
+    // The player saves up for the next thing on its list, but does not sit
+    // waiting for a discovery: it looks past what it has not yet learned to build.
+    let did = -1;
+    for (let i = 0; i < Math.min(LOOK, todo.length); i++) {
+      const result = attempt(city, todo[i] as Want);
+      if (result.ok) did = i;
+      if (result.ok || !result.tech) break;
+    }
+    if (did >= 0) {
+      const w = todo[did] as Want;
       log.push(`${(second / 60).toFixed(1)} min  pop ${Math.floor(city.state.population)}  ${JSON.stringify(w)}`);
-      if ('epoch' in w) epochAt = second / 60;
-      next++;
-      if (next === SCRIPT.length) doneAt = second / 60;
+      if ('epoch' in w) {
+        epochAt = second / 60;
+        knownAtEpoch = city.discoveries().count;
+      }
+      todo.splice(did, 1);
+      waited = 0;
+    } else {
+      waited++;
+      if (waited / 60 > longestWait) {
+        longestWait = waited / 60;
+        stuckOn = JSON.stringify(todo[0]);
+      }
     }
   }
-  return { epochAt, doneAt, log, city };
+  return { grades, seen, struck, epochAt, doneAt, knownAtEpoch, knownAtHalfHour, longestWait, stuckOn, starved, log, city };
 }
 
 describe('pacing', () => {
-  const run = play(40);
+  const run = play(60);
   if (process.env.EPOCH_REPORT) {
     const r = run.city.state.resources, eco = run.city.economy;
-    writeFileSync(process.env.EPOCH_REPORT, [...run.log, '', `epoch II at ${run.epochAt} min; script done at ${run.doneAt} min`, `stores ${JSON.stringify(r)}`, `net ${JSON.stringify(eco.net)}`, `pop ${run.city.state.population} / ${eco.housing}, employed ${eco.employed} of ${eco.wanted} jobs`].join('\n'));
+    writeFileSync(process.env.EPOCH_REPORT, [...run.log, '', `epoch II at ${run.epochAt} min with ${run.knownAtEpoch} discoveries; script done at ${run.doneAt} min`, `longest wait ${run.longestWait.toFixed(1)} min on ${run.stuckOn}`, `stores ${JSON.stringify(r)}`, `net ${JSON.stringify(eco.net)}`, `knowledge ${eco.knowledge.toFixed(1)} a minute, ${run.knownAtHalfHour} discoveries at half an hour, ${run.city.discoveries().count} at the end`, `pop ${run.city.state.population} / ${eco.housing}, employed ${eco.employed} of ${eco.wanted} jobs`].join('\n'));
   }
 
   it('a focused player reaches the second epoch in six to twelve minutes', () => {
@@ -82,20 +218,89 @@ describe('pacing', () => {
     expect(run.epochAt).toBeLessThan(12);
   });
 
+  it('the first epoch leaves most of its discoveries unmade: there is a choice of what to learn', () => {
+    const tierOne = TECH_LIST.filter((t) => t.tier === 1).length;
+    expect(run.knownAtEpoch).toBeGreaterThanOrEqual(8);
+    expect(run.knownAtEpoch).toBeLessThan(tierOne * 0.6);
+  });
+
   it('twenty minutes does not exhaust what there is to build', () => {
     expect(run.doneAt).toBeGreaterThan(20);
   });
 
+  it('but an hour is enough to build all of it', () => {
+    expect(run.doneAt).toBeLessThan(60);
+  });
+
+  it('the player is never left with nothing to do for more than six minutes', () => {
+    expect(run.longestWait, run.stuckOn).toBeLessThan(6);
+  });
+
   it('the scripted city never starves', () => {
-    const city = new City(MAP);
-    let starved = false, next = 0;
-    for (let second = 0; second < 20 * 60; second++) {
-      for (let i = 0; i < 10; i++) city.step(STEP);
-      if (city.drain().some((e) => e.type === 'starving')) starved = true;
-      while (next < SCRIPT.length && satisfied(city, SCRIPT[next] as Want)) next++;
-      if (next < SCRIPT.length && attempt(city, SCRIPT[next] as Want)) next++;
+    expect(run.starved).toBe(false);
+  });
+
+  it('half an hour leaves a good half of the discoveries unmade, and an hour learns most of them', () => {
+    expect(run.knownAtHalfHour).toBeLessThan(TECH_LIST.length * 0.6);
+    expect(run.city.discoveries().count).toBeGreaterThan(TECH_LIST.length * 0.8);
+  });
+
+  it('learning speeds up as the city grows', () => {
+    expect(run.city.economy.knowledge).toBeGreaterThan(2.5 * new City(MAP).economy.knowledge);
+  });
+});
+
+describe('fortune in play', () => {
+  const SEEDS = [1, 2, 3, 4, 5, 6];
+  const runs = SEEDS.map((seed) => play(60, 'play', seed));
+  if (process.env.EPOCH_REPORT) {
+    writeFileSync(`${process.env.EPOCH_REPORT}.fortune`, runs.map((r, i) => [`==== seed ${SEEDS[i]}: epoch II at ${r.epochAt}, done at ${r.doneAt}, starved ${r.starved}, grades ${r.grades.join('/')}, shown ${r.seen.map((g) => g.join('/')).join('  ')}, legends ${r.city.state.fortune.legends.join(' ')}`, ...r.log.filter((l) => l.includes('hand [') || l.includes('struck') || l.includes('may raise') || l.includes('epoch'))].join('\n')).join('\n\n'));
+  }
+
+  it('leaves every city standing, and no slower than one that is dealt nothing', () => {
+    for (const r of runs) {
+      expect(r.starved).toBe(false);
+      expect(r.epochAt).toBeGreaterThan(6);
+      expect(r.epochAt).toBeLessThan(12);
+      expect(r.doneAt).toBeGreaterThan(20);
+      expect(r.doneAt).toBeLessThan(60);
     }
-    expect(starved).toBe(false);
+  });
+
+  it('tells a different story for every seed', () => {
+    const told = runs.map((r) => r.city.state.fortune.chronicle.map((e) => e.card).join(' '));
+    expect(new Set(told).size).toBe(SEEDS.length);
+    for (const r of runs) expect(new Set(r.city.state.fortune.chronicle.map((e) => e.card)).size).toBeGreaterThan(14);
+    // And no two cities see the same cards in the same order, even on their first few mornings.
+    expect(new Set(runs.map((r) => r.city.state.fortune.chronicle.slice(0, 3).map((e) => e.card).join(' '))).size).toBeGreaterThan(SEEDS.length / 2);
+  });
+
+  it('shows the player a mix of poor, fair and good outcomes at every stage of the hour', () => {
+    for (let third = 0; third < 3; third++) {
+      const shown = [0, 1, 2].map((g) => runs.reduce((sum, r) => sum + ((r.seen[third] as number[])[g] as number), 0));
+      const all = (shown[0] as number) + (shown[1] as number) + (shown[2] as number);
+      shown.forEach((n, g) => expect(n / all, `grade ${g} in minutes ${third * 20} to ${third * 20 + 20}: ${shown.join('/')}`).toBeGreaterThan(0.15));
+      shown.forEach((n, g) => expect(n / all, `grade ${g} in minutes ${third * 20} to ${third * 20 + 20}: ${shown.join('/')}`).toBeLessThan(0.55));
+    }
+  });
+
+  it('lets trouble that is passed over fall on the city, and lets a ready city shrug it off', () => {
+    const struck = runs.flatMap((r) => r.struck).map((s) => Number(s.split(':')[1]));
+    expect(struck.length).toBeGreaterThan(SEEDS.length);
+    expect(struck.filter((g) => g === 2).length).toBeGreaterThan(0);
+    expect(struck.filter((g) => g < 2).length).toBeGreaterThan(0);
+  });
+
+  it('offers every city a legend within the hour', () => {
+    for (const r of runs) expect(r.city.state.fortune.legends.length).toBeGreaterThan(0);
+  });
+
+  it('a city that never answers is dealt the same troubles and still gets through', () => {
+    const idle = play(60, 'ignore', 3);
+    expect(idle.starved).toBe(false);
+    expect(idle.epochAt).toBeLessThan(13);
+    expect(idle.struck.length).toBeGreaterThan(2);
+    expect(idle.doneAt).toBeLessThan(60);
   });
 });
 
