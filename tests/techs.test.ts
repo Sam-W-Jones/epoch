@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_INSIGHT, BASE_KNOWLEDGE, City, KNOWLEDGE_PER_HEAD, QUEUE_MAX, START_INSIGHT, crewsFor } from '../src/core/city';
+import { ROUND_MINUTES } from '../src/core/round';
 import { parseSave, serialize } from '../src/core/save';
 import { totalMods } from '../src/core/tech';
 import { LAST_PLAYABLE_EPOCH } from '../src/data/epochs';
 import type { BuildingDef, BuildingId } from '../src/data/buildings';
 import { HERITAGE_LIST } from '../src/data/heritages';
 import { TREES, masteryKey, techCost, type TechId } from '../src/data/techs';
-import { ALL_TECHS, H, MAP, TECHS, gateOf, know, levelDef, refill, run } from './helpers';
+import { ALL_TECHS, H, MAP, TECHS, calm, edit, gateOf, know, refill } from './helpers';
 
 describe.each(HERITAGE_LIST.map((h) => ({ name: h.name, h })))('the trees of the $name, as written', ({ h }) => {
   const H = h, MAP = h.map, BUILDINGS = h.buildings as Record<BuildingId, BuildingDef>, BUILDING_IDS = h.buildingIds;
@@ -128,8 +129,8 @@ describe.each(HERITAGE_LIST.map((h) => ({ name: h.name, h })))('the trees of the
     const city = new City(H);
     city.state.epoch = 2;
     const monument = MAP.plots.find((p) => p.kind === 'monument')!, lot = MAP.plots.find((p) => p.kind === 'lot')!;
-    city.state.plots[monument.id] = { building: 'ziggurat', level: 1, job: null };
-    city.state.plots[lot.id] = { building: 'shrine', level: 1, job: null };
+    city.state.plots[monument.id] = { building: 'ziggurat', level: 1 };
+    city.state.plots[lot.id] = { building: 'shrine', level: 1 };
     city.load(city.state);
     const caps = city.economy.caps;
     for (const t of TECH_LIST) {
@@ -139,6 +140,14 @@ describe.each(HERITAGE_LIST.map((h) => ({ name: h.name, h })))('the trees of the
   });
 });
 
+/** The dawns of a city whose fortune is kept out of the way: what each dawn does to the stores, the people and the knowledge, and nothing else. */
+function dawns(city: City, n: number): void {
+  for (let i = 0; i < n; i++) {
+    edit(city, calm);
+    city.dawn();
+  }
+}
+
 describe('research', () => {
   it('starts with enough insight to make a first discovery at once', () => {
     const city = new City(H);
@@ -146,29 +155,49 @@ describe('research', () => {
     expect(city.economy.knowledge).toBeCloseTo(BASE_KNOWLEDGE + KNOWLEDGE_PER_HEAD * MAP.start.population, 5);
     expect(city.research('mudbrick').ok).toBe(true);
     expect(city.state.resources.timber).toBe(MAP.start.resources.timber - 20);
-    expect(city.state.research).toEqual({ tech: 'mudbrick', done: 14 });
     expect(city.state.insight).toBe(START_INSIGHT - 14);
-    const events = run(city, 0.2);
-    expect(events).toContainEqual({ type: 'researched', tech: 'mudbrick', rank: 1 });
+    // Bought outright: it is known on the spot, with nothing in hand and nothing to wait for.
+    expect(city.drain()).toContainEqual({ type: 'researched', tech: 'mudbrick', rank: 1 });
     expect(city.knows('mudbrick')).toBe(true);
-    expect(city.state.research).toBeNull();
   });
 
-  it('takes as long as the knowledge takes to come in', () => {
+  // Replaces 'takes as long as the knowledge takes to come in': a discovery no longer takes time to make
+  // (brief 3), so what is left of that idea is that knowledge comes in at a dawn, and the discoveries wanted
+  // are bought in order with whatever has come in, a few at each dawn.
+  it('gathers knowledge at each dawn, and buys what is wanted with what has come in', () => {
     const city = new City(H);
-    city.state.insight = 0;
-    city.research('wells');
-    const perMinute = city.economy.knowledge;
-    const seconds = (TECHS.wells.knowledge / perMinute) * 60;
-    run(city, seconds - 2);
-    expect(city.knows('wells')).toBe(false);
-    run(city, 4);
-    expect(city.knows('wells')).toBe(true);
+    edit(city, (s) => { s.insight = 0; });
+    const order = ['wells', 'weaving', 'pottery', 'carpentry', 'herding'] as const;
+    const sum = (ids: readonly TechId[]) => ids.reduce((n, id) => n + TECHS[id].knowledge, 0);
+    const perRound = city.economy.knowledge * ROUND_MINUTES;
+    expect(sum(order)).toBeGreaterThan(2 * perRound); // more than a dawn or two brings
+    for (const id of order) expect(city.want(id).ok, id).toBe(true);
+    refill(city);
+    dawns(city, 1);
+    // The first few, as many as the dawn's knowledge pays for, and the next one has to wait.
+    const learned = city.state.round.dawn!.learned, k = learned.length;
+    expect(k).toBeGreaterThan(0);
+    expect(k).toBeLessThan(order.length);
+    expect(learned).toEqual(order.slice(0, k));
+    expect(sum(order.slice(0, k))).toBeLessThanOrEqual(perRound + 1e-9);
+    expect(sum(order.slice(0, k + 1))).toBeGreaterThan(perRound);
+    expect(city.state.insight).toBeCloseTo(perRound - sum(order.slice(0, k)), 5);
+    expect(city.state.queue).toEqual(order.slice(k));
+    // And the rest at the dawns after.
+    for (let i = 0; i < 6 && city.state.queue.length > 0; i++) {
+      refill(city);
+      dawns(city, 1);
+    }
+    expect(city.state.queue).toEqual([]);
+    for (const id of order) expect(city.knows(id), id).toBe(true);
   });
 
   it('keeps unspent knowledge as insight, up to a limit', () => {
     const city = new City(H);
-    run(city, 600);
+    const before = city.state.insight, perRound = city.economy.knowledge * ROUND_MINUTES;
+    dawns(city, 1);
+    expect(city.state.insight).toBeCloseTo(before + perRound, 5);
+    for (let i = 0; i < 40; i++) dawns(city, 1);
     expect(city.state.insight).toBeCloseTo(BASE_INSIGHT, 5);
     know(city, 'epics');
     expect(city.economy.insightCap).toBe(BASE_INSIGHT + 30);
@@ -183,70 +212,92 @@ describe('research', () => {
     city.state.resources.timber = 0;
     const poor = city.canResearch('mudbrick');
     expect(poor.ok ? '' : poor.reason).toMatch(/timber/i);
+    city.state.resources.timber = 100;
+    city.state.insight = 3;
+    const unlearned = city.canResearch('mudbrick');
+    expect(unlearned.ok ? '' : unlearned.reason).toMatch(/knowledge/i);
+    expect(city.research('mudbrick').ok).toBe(false);
     know(city, 'mudbrick');
     expect(city.canResearch('mudbrick').ok).toBe(false);
   });
 
-  it('lines discoveries up and takes them in order, paying as each begins', () => {
+  // Replaces 'lines discoveries up and takes them in order, paying as each begins': the list is now the
+  // discoveries the city *wants*, bought in order at each dawn that it can pay for them.
+  it('lines discoveries up as wanted, and buys them in order at a dawn', () => {
     const city = new City(H);
-    city.state.insight = 0;
-    expect(city.research('sowing').ok).toBe(true);
-    expect(city.research('shaduf').ok).toBe(true); // waits on sowing, which is in hand
-    expect(city.research('granaries').ok).toBe(true);
-    expect(city.state.queue).toEqual(['shaduf', 'granaries']);
-    expect(city.research('shaduf').ok).toBe(false); // already lined up
-    const timber = city.state.resources.timber;
-    expect(timber).toBe(MAP.start.resources.timber); // sowing costs food; nothing paid yet for the rest
-    run(city, 200);
+    edit(city, (s) => { s.insight = 0; });
+    expect(city.want('sowing').ok).toBe(true);
+    expect(city.want('shaduf').ok).toBe(true); // waits on sowing, which is wanted before it
+    expect(city.want('granaries').ok).toBe(true);
+    expect(city.state.queue).toEqual(['sowing', 'shaduf', 'granaries']);
+    expect(city.want('shaduf').ok).toBe(false); // already wanted
+    expect(city.want('levy').ok).toBe(true); // nothing needed first
+    expect(city.unwant('levy').ok).toBe(true);
+    // Wanting pays nothing: the goods and the knowledge go at the dawn, as each is bought.
+    expect(city.state.resources).toEqual(MAP.start.resources);
+    edit(city, (s) => { s.insight = BASE_INSIGHT; });
+    dawns(city, 1);
     expect(city.knows('sowing') && city.knows('shaduf') && city.knows('granaries')).toBe(true);
     expect(city.state.queue).toEqual([]);
+    expect(city.state.round.dawn?.learned).toEqual(['sowing', 'shaduf', 'granaries']);
 
-    for (const id of ['herding', 'weirs', 'pottery', 'carpentry', 'weaving', 'wells'] as const) expect(city.research(id).ok, id).toBe(true);
+    for (const id of ['herding', 'weirs', 'pottery', 'carpentry', 'weaving'] as const) expect(city.want(id).ok, id).toBe(true);
     expect(city.state.queue.length).toBe(QUEUE_MAX);
-    expect(city.research('levy').ok).toBe(false);
+    expect(city.want('wells').ok).toBe(false);
   });
 
-  it('waits for the goods the next discovery costs', () => {
+  // Replaces 'waits for the goods the next discovery costs': a wanted discovery keeps its place until
+  // the city can pay, and holds back what is behind it.
+  it('keeps a wanted discovery in its place until the city can pay for it', () => {
     const city = new City(H);
-    city.research('council');
-    city.research('palisade');
-    city.state.resources.timber = 0;
-    const perMinute = city.economy.gross.timber;
-    run(city, 30);
+    edit(city, (s) => { s.insight = BASE_INSIGHT; });
+    city.want('council');
+    city.want('palisade');
+    edit(city, (s) => { s.resources.timber = 0; });
+    const perRound = city.economy.gross.timber * ROUND_MINUTES;
+    expect(perRound).toBeLessThan(40); // palisade costs 40 timber, which one dawn does not bring
+    dawns(city, 1);
     expect(city.knows('council')).toBe(true);
-    expect(city.state.research).toBeNull();
-    expect(city.researchWaiting).toBe('timber');
-    run(city, (40 / perMinute) * 60);
-    expect(city.state.research?.tech ?? (city.knows('palisade') ? 'done' : '')).toBeTruthy();
-    expect(city.researchWaiting).toBeNull();
+    expect(city.knows('palisade')).toBe(false);
+    expect(city.state.queue).toEqual(['palisade']);
+    expect(city.canResearch('palisade').ok).toBe(false);
+    edit(city, (s) => { s.resources.timber = 40; });
+    dawns(city, 1);
+    expect(city.knows('palisade')).toBe(true);
+    expect(city.state.queue).toEqual([]);
   });
 
-  it('gives everything back when a discovery is dropped, and drops what waited on it', () => {
+  // Replaces 'gives everything back when a discovery is dropped': nothing is paid for a discovery that
+  // is only wanted, so there is nothing to give back, but dropping one still drops what waited on it.
+  it('drops what waited on a discovery it no longer wants, and has paid nothing for any of it', () => {
     const city = new City(H);
-    city.state.insight = 0;
-    city.research('sowing');
-    city.research('shaduf');
-    city.research('herding');
-    run(city, 10);
-    const done = city.state.research!.done;
-    expect(done).toBeGreaterThan(0);
-    expect(city.cancelResearch('sowing').ok).toBe(true);
-    // Shaduf had nothing to wait for; herding takes its place and pays its own way.
-    expect(city.state.research?.tech).toBe('herding');
-    expect(city.state.queue).toEqual([]);
-    expect(city.state.research!.done).toBeCloseTo(done, 5);
-    expect(city.cancelResearch('sowing').ok).toBe(false);
+    edit(city, (s) => { s.insight = 0; });
+    const stores = { ...city.state.resources };
+    city.want('sowing');
+    city.want('shaduf');
+    city.want('herding');
+    expect(city.unwant('sowing').ok).toBe(true);
+    // Shaduf needed sowing and goes with it; herding needed nothing and stays.
+    expect(city.state.queue).toEqual(['herding']);
+    expect(city.state.resources).toEqual(stores);
+    expect(city.state.insight).toBe(0);
+    expect(city.unwant('sowing').ok).toBe(false);
   });
 
   it('learns ranked discoveries one rank at a time, each dearer', () => {
     const city = new City(H);
     know(city);
+    const costs: number[] = [];
     for (let rank = 1; rank <= 3; rank++) {
       refill(city);
+      edit(city, (s) => { s.insight = city.economy.insightCap; });
+      const before = city.state.insight;
       expect(city.research('sowing').ok).toBe(true);
-      run(city, 120);
       expect(city.techRank('sowing')).toBe(rank);
+      costs.push(before - city.state.insight);
     }
+    expect(costs[1]).toBeGreaterThan(costs[0]);
+    expect(costs[2]).toBeGreaterThan(costs[1]);
     expect(city.canResearch('sowing').ok).toBe(false);
     expect(city.mods.output.farm).toBeCloseTo(0.24, 5);
   });
@@ -258,8 +309,7 @@ describe('what discoveries do', () => {
     city.state.resources = { food: 200, timber: 200, brick: 200, favour: 50 };
     const blocked = city.canBuild('clay-1', 'brickyard');
     expect(blocked).toMatchObject({ ok: false, tech: 'mudbrick' });
-    expect(city.build('lot-a1', 'house').ok).toBe(true);
-    run(city, 12);
+    expect(city.build('lot-a1', 'house').ok).toBe(true); // it stands at once
     expect(city.canUpgrade('lot-a1')).toMatchObject({ ok: false, tech: 'weaving' });
     know(city, 'mudbrick', 'weaving');
     expect(city.canBuild('clay-1', 'brickyard').ok).toBe(true);
@@ -269,7 +319,7 @@ describe('what discoveries do', () => {
   it('adds to what buildings make, never compounding', () => {
     const city = new City(H);
     city.state.population = 30;
-    city.state.plots['field-1'] = { building: 'farm', level: 1, job: null };
+    city.state.plots['field-1'] = { building: 'farm', level: 1 };
     city.load(city.state);
     const base = city.economy.gross.food;
     know(city, 'sowing'); // three ranks of 8%
@@ -285,7 +335,7 @@ describe('what discoveries do', () => {
     const city = new City(H);
     know(city, 'tokens');
     city.state.population = 0;
-    city.state.plots['lot-a1'] = { building: 'storehouse', level: 1, job: null };
+    city.state.plots['lot-a1'] = { building: 'storehouse', level: 1 };
     city.load(city.state);
     const idle = city.economy.knowledge;
     city.state.population = 10;
@@ -303,11 +353,19 @@ describe('what discoveries do', () => {
     city.state.resources.timber = 120;
     expect(city.build('wall', 'wall').ok).toBe(true);
     expect(city.state.resources.timber).toBe(0);
-    const seconds = levelDef('wall', 1)!.seconds / 1.1;
-    run(city, seconds - 1);
-    expect(city.highest('wall')).toBe(0);
-    run(city, 2);
+    // A building stands the moment it is ordered and takes a crew-day (brief 3). What the crews' speed
+    // and number change now is how many crew-days a dawn brings: four crews at 1.1 bring 4.4, and the
+    // 0.4 is carried to the next dawn.
     expect(city.highest('wall')).toBe(1);
+    expect(city.state.round.built).toBe(1);
+    expect(city.economy.crewsLeft).toBe(3);
+    const days: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      dawns(city, 1);
+      days.push(city.economy.crewsLeft);
+    }
+    expect(days.every((d) => d === 4 || d === 5)).toBe(true);
+    expect(days.reduce((a, b) => a + b, 0)).toBe(22); // 5 dawns of 4.4 crew-days, the fractions carried
   });
 
   it('never discounts below half', () => {
@@ -323,7 +381,7 @@ describe('what discoveries do', () => {
   it('counts discoveries toward the next epoch', () => {
     const city = new City(H);
     city.state.population = 40;
-    city.state.plots['ziggurat'] = { building: 'ziggurat', level: 1, job: null };
+    city.state.plots['ziggurat'] = { building: 'ziggurat', level: 1 };
     know(city, 'mudbrick', 'shrines', 'mound');
     refill(city);
     expect(city.discoveries()).toEqual({ count: 3, trees: 2 });
@@ -354,12 +412,12 @@ describe('mastery', () => {
 });
 
 describe('saves and discoveries', () => {
-  it('keeps discoveries, mastery and the queue, and drops what it does not know', () => {
+  it('keeps discoveries, mastery and the discoveries wanted, and drops what it does not know', () => {
     const city = new City(H);
     know(city, ...ALL_TECHS.filter((id) => TECHS[id].tier === 1 && TECHS[id].tree === 'faith'));
     city.chooseMastery('faith', 1, 0);
-    city.research('sowing');
-    city.research('shaduf');
+    city.want('sowing');
+    city.want('shaduf');
     const raw = JSON.parse(serialize(city.state, ''));
     raw.city.techs.spaceflight = 3;
     raw.city.techs.offerings = 99;
@@ -371,8 +429,7 @@ describe('saves and discoveries', () => {
     expect(loaded.state.techs).toEqual(city.state.techs);
     expect(loaded.state.techs.offerings).toBe(3);
     expect(loaded.state.mastery).toEqual({ 'faith:1': 0 });
-    expect(loaded.state.research).toEqual(city.state.research);
-    expect(loaded.state.queue).toEqual(['shaduf']); // 'fired' belongs to an epoch not yet reached
+    expect(loaded.state.queue).toEqual(['sowing', 'shaduf']); // 'nonsense' is nothing, 'shaduf' twice is once, and 'fired' belongs to an epoch not yet reached
   });
 
   it('gives a city saved before discoveries existed whatever its buildings needed', () => {
@@ -385,7 +442,7 @@ describe('saves and discoveries', () => {
           'lot-a1': { building: 'house', level: 3, job: null },
           'clay-1': { building: 'brickyard', level: 2, job: null },
           'lot-p1': { building: 'shrine', level: 1, job: { level: 2, done: 3, total: 12, seq: 8, active: true } },
-          ziggurat: { building: 'ziggurat', level: 1, job: null },
+          ziggurat: { building: 'ziggurat', level: 1 },
         },
       },
     };

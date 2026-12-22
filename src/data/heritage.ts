@@ -3,8 +3,10 @@ import type { BuildingDef, BuildingId, LegendId, LevelDef, PlotKind } from './bu
 import type { CardDef } from './cards/types';
 import { epochDef } from './epochs';
 import type { MapDef } from './map';
+import type { MatterDef, Things } from './matters';
 import { RESOURCE_INFO, type ResourceId } from './resources';
 import type { Perk, TechDef, TechId, TreeId } from './techs';
+import type { BandDef, RegionDef, RivalDef } from './rivals';
 import type { FoeDef, UnitDef, UnitId } from './units';
 import type { WorkId, WorkInfo } from './works';
 
@@ -53,6 +55,12 @@ export interface HeritagePack {
   units: readonly UnitDef[];
   /** The hosts it may have to face, weakest first. */
   foes: readonly FoeDef[];
+  /** The country round its home: the rival cities and the bands in it. Each is also one of the foes. */
+  region: RegionDef;
+  /** What it quarrels with its neighbours over. */
+  matters: readonly MatterDef[];
+  /** What each neighbour sets against the city in each aspect, by foe id. */
+  things: Readonly<Record<string, Things>>;
   /** How the city looks in each epoch it can reach, by epoch. */
   looks: Readonly<Record<number, string>>;
 }
@@ -89,6 +97,18 @@ export class Heritage {
   readonly unitList: readonly UnitDef[];
   readonly foes: Readonly<Record<string, FoeDef | undefined>>;
   readonly foeList: readonly FoeDef[];
+  readonly region: RegionDef;
+  /** The rival cities, by id (which is also the id of the host each sends) and in the order they are met. */
+  readonly rivals: Readonly<Record<string, RivalDef | undefined>>;
+  readonly rivalList: readonly RivalDef[];
+  /** The neighbours with no city, by id (which is also the id of the host each sends) and in the order they are met. */
+  readonly bands: Readonly<Record<string, BandDef | undefined>>;
+  readonly bandList: readonly BandDef[];
+  /** What a contest can be about, by id, and in the pack's order. */
+  readonly matters: Readonly<Record<string, MatterDef | undefined>>;
+  readonly matterList: readonly MatterDef[];
+  /** What each neighbour sets against the city, by foe id. Every foe has its things. */
+  readonly things: Readonly<Record<string, Things>>;
   private readonly looks: Readonly<Record<number, string>>;
   private readonly gates = new Map<string, TechId>();
 
@@ -119,6 +139,21 @@ export class Heritage {
     this.unitList = pack.units;
     this.foes = Object.fromEntries(pack.foes.map((f) => [f.id, f]));
     this.foeList = pack.foes;
+    this.region = pack.region;
+    this.rivalList = pack.region.rivals;
+    this.rivals = Object.fromEntries(pack.region.rivals.map((r) => [r.id, r]));
+    for (const r of pack.region.rivals) if (!this.foes[r.id]) throw new Error(`Rival ${r.id} of ${pack.id} has no host.`);
+    this.bandList = pack.region.bands;
+    this.bands = Object.fromEntries(pack.region.bands.map((b) => [b.id, b]));
+    for (const b of pack.region.bands) if (!this.foes[b.id]) throw new Error(`Band ${b.id} of ${pack.id} has no host.`);
+    this.matterList = pack.matters;
+    this.matters = Object.fromEntries(pack.matters.map((m) => [m.id, m]));
+    this.things = pack.things;
+    // Every foe is a neighbour, a city or a band, and has something to set against the city.
+    for (const f of pack.foes) {
+      if (!this.rivals[f.id] && !this.bands[f.id]) throw new Error(`Foe ${f.id} of ${pack.id} is neither a rival city nor a band.`);
+      if (!Object.hasOwn(pack.things, f.id)) throw new Error(`Foe ${f.id} of ${pack.id} has no things.`);
+    }
     this.looks = pack.looks;
     for (const t of pack.techs) for (const [building, level] of t.unlocks ?? []) this.gates.set(`${building}:${level}`, t.id);
   }

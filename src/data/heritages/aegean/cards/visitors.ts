@@ -144,7 +144,7 @@ export const VISITORS: readonly CardDef[] = [
     when: { techs: ['copper'] },
     options: [{
       label: 'Let him set up',
-      judge: { aspects: ['craft'], techs: ['copper', 'bronze', 'tools'], marks: [3, 8] },
+      judge: { aspects: ['craft'], techs: ['copper', 'bronze', 'tools'], marks: [3, 7] },
       outcomes: [
         { text: 'He cast a few chisels and left. Nobody learned how, and the furnace was left to the weather.', knowledge: 0.8 },
         { text: 'He cast three days running, and the town’s smiths stood close and watched his hands.', knowledge: 1.6 },
@@ -192,7 +192,7 @@ export const VISITORS: readonly CardDef[] = [
     when: { techs: ['weaving'] },
     options: [{
       label: 'Let them work the rocks',
-      judge: { aspects: ['craft'], techs: ['weaving', 'purple'], marks: [3, 8] },
+      judge: { aspects: ['craft'], techs: ['weaving', 'purple'], marks: [3, 7] },
       outcomes: [
         { text: 'The dye was dull and the cloth came out in blotches. The dyers blamed the water.', gain: { favour: 0.1 } },
         { text: 'The weavers learned the trick of the vat, and the first bolt came out the colour of wine.', gain: { favour: 0.2 }, knowledge: 1.5 },

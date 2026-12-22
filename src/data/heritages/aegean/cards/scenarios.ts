@@ -95,7 +95,7 @@ export const SCENARIOS: readonly CardDef[] = [
     when: { flags: ['bull-hunt'] },
     options: [{
       label: 'Close the net',
-      judge: { aspects: ['might'], techs: ['levy', 'slings'], marks: [2, 6] },
+      judge: { aspects: ['might'], techs: ['levy', 'slings'], marks: [2, 4] },
       outcomes: [
         { text: 'It went through the net like a thunderbolt. A boy was trampled, and the others came home with nothing.', people: -0.03, clears: ['bull-hunt'] },
         { text: 'It was roped in the end, with three men on every rope. They led it home through the gate and nobody was killed.', gain: { food: 0.05 }, clears: ['bull-hunt'], sets: ['bull-taken'] },

@@ -1,8 +1,8 @@
 import { heritageOf } from '../../data/heritages';
-import { unitStats, type Stance, type UnitStats } from '../../data/units';
+import { unitStats, unitWorth, type Stance, type UnitStats } from '../../data/units';
 import { Rng } from '../rng';
 import { bodies, deep, frontage } from './formation';
-import { FIELD, FRAME, S, type BattleEvent, type BattleLog, type BattleResult, type BattleSetup, type HitSide, type Phase, type SideResult, type SquadInfo, type SquadResult, type SquadState, type Verdict } from './types';
+import { FIELD, FRAME, S, type BattleEvent, type BattleLog, type BattleResult, type BattleSetup, type Ending, type Fate, type HitSide, type Phase, type SideResult, type SquadInfo, type SquadResult, type SquadState, type Verdict } from './types';
 
 /**
  * The battle simulation.
@@ -11,6 +11,13 @@ import { FIELD, FRAME, S, type BattleEvent, type BattleLog, type BattleResult, t
  * men, morale, order and fatigue, and one thing it is doing. Battles are
  * decided by morale: a company that has had enough runs, and takes the heart
  * out of its neighbours as it goes.
+ *
+ * Not everyone on the field has come to kill. Singers take nerve at a
+ * distance, and a company that loses its nerve to them kneels where a beaten
+ * one would run. Envoys stop a company and talk, and a company talked out of
+ * the fight goes home. With envoys on the field a host that has lost half its
+ * strength takes terms. The simulation is the same one: these are other ways
+ * of moving the number that already decides battles.
  *
  * Fixed steps, one seeded generator, no clock and no globals: the same setup
  * gives the same battle.
@@ -39,6 +46,21 @@ const MELEE = 0.02;
 const MISSILE = 0.11;
 /** Morale lost for losing a man, as a multiple of his share of the company. */
 const LOSS = 155;
+/** How close envoys come before they are heard. */
+const PARLEY_AT = 6.5;
+/** A parley is over once a company this close to the one held has been fighting this long. */
+const BESIDE = 16, PRESSED = 1.5;
+/** A company that breaks having lost this share of its nerve to song and talk does not run: it kneels, or goes home. */
+const SWAYED = 0.45;
+/** The most of a company's nerve that talk alone can take. */
+const TALK_MOST = 0.5;
+/** How far singers put heart into their own side. */
+const CALM_REACH = 18;
+/** A host is offered terms when this share of it is out of the fight: sooner, the better the envoys are heard. */
+const TERMS_AT = 0.5;
+const termsAt = (word: number): number => Math.max(0.3, Math.min(0.7, TERMS_AT - 0.25 * (word - 1)));
+/** A battle in which nothing has happened for this long is over. */
+const STILL = 30;
 /** How fast missiles fly, in metres a second. */
 export const MISSILE_SPEED = { arrow: 21, javelin: 15, stone: 26 } as const;
 
@@ -102,13 +124,50 @@ interface Sq {
   depth: number;
   /** In reach of an enemy this step. */
   touching: boolean;
+  /** Nerve it has lost to singing and to striking down the sacred, and to talk. */
+  awed: number;
+  talked: number;
+  /** Seconds since it was last sung at or talked to. */
+  quietAwe: number;
+  /** The envoys holding it in talk, or -1. */
+  heldBy: number;
+  /** It has been talked to once, and will not stop to listen again. */
+  heard: boolean;
+  /** The envoys who did the talking, or -1. */
+  heardBy: number;
+  /** The company these envoys are holding, and for how much longer. */
+  holding: number;
+  parleyLeft: number;
+  /** Seconds before envoys will go out again. */
+  cool: number;
+  /** Men of companies it has sung or talked out of the fight. */
+  turned: number;
+  /** How it left the fight, once it has. */
+  fate: Fate | null;
+  /** What each of its men is worth to its host: a guardsman more than a slinger. */
+  worth: number;
 }
 
 const alive = (q: Sq): boolean => q.state !== S.off && q.state !== S.dead;
-const active = (q: Sq): boolean => q.state !== S.off && q.state !== S.dead && q.state !== S.rout;
+/** Still in the fight: not run, knelt or gone home. */
+const active = (q: Sq): boolean => alive(q) && q.state !== S.rout && q.state !== S.kneel && q.state !== S.depart;
+/** In the fight and free to act: not standing in talk. */
+const free = (q: Sq): boolean => active(q) && q.state !== S.parley;
+/** Fair game for a blow: nobody strikes the kneeling, a company in talk, or one going home. */
+const strikable = (q: Sq): boolean => alive(q) && q.state !== S.kneel && q.state !== S.parley && q.state !== S.depart;
 const isCart = (q: Sq): boolean => q.s.crew > 1;
 /** Troops that are there to shoot and not to stand. */
 const isLight = (q: Sq): boolean => q.s.range > 0;
+const isVoice = (q: Sq): boolean => q.s.awe > 0;
+const isEnvoy = (q: Sq): boolean => q.s.parley > 0;
+/** Companies that have not come to fight. */
+const peaceful = (q: Sq): boolean => isVoice(q) || isEnvoy(q);
+/**
+ * How much better one side's singers (or envoys) are heard than the other's,
+ * from what stands behind each: its faith against theirs, or its order.
+ * 1 is as equals; a city far ahead is heard more than twice as well.
+ */
+export const lean = (mine: number, theirs: number): number => Math.max(0.35, Math.min(2.4, 1 + 0.09 * ((mine || 0) - (theirs || 0))));
 
 /** How far a company reaches from its middle in a direction. */
 function reach(q: Sq, dx: number, dz: number): number {
@@ -142,12 +201,16 @@ export function simulate(setup: BattleSetup): BattleLog {
     blows.push({ to: e.i, from: by.i, amount });
   };
   let t = 0;
+  const [a0, a1] = setup.sides;
+  /** How well each side's singers are heard, and its envoys. */
+  const voice = [lean(a0.faith, a1.faith), lean(a1.faith, a0.faith)];
+  const word = [lean(a0.order, a1.order), lean(a1.order, a0.order)];
 
   // ------------------------------------------------------------ deployment
   for (const side of [0, 1] as const) {
     const army = setup.sides[side];
     const heritage = heritageOf(army.heritage);
-    const knows = (tech: string): boolean => army.arms.includes(tech);
+    const ours = (tech: string): boolean => army.arms.includes(tech);
     const dir = side === 0 ? 1 : -1;
     // Some days an army is better than itself, and some days worse.
     const day = rng.range(0.9, 1.1);
@@ -166,11 +229,15 @@ export function simulate(setup: BattleSetup): BattleLog {
     const bySector: Record<string, number[]> = { skirmish: [], left: [], centre: [], right: [], reserve: [] };
     for (const su of army.squads) {
       if (su.men <= 0) continue;
-      const def = heritage.units[su.unit];
+      // A company lent by another city is of its own people and carries its own arms.
+      const theirs = su.heritage ? heritageOf(su.heritage) : heritage;
+      const arms = su.arms ?? army.arms;
+      const knows = su.arms ? (tech: string): boolean => arms.includes(tech) : ours;
+      const def = theirs.units[su.unit];
       const s = unitStats(def, knows, su.rank);
       const info: SquadInfo = {
-        side, unit: su.unit, heritage: army.heritage, name: su.name ?? def.name, rank: su.rank, sector: su.sector, company: su.company,
-        men: su.men, full: s.men, morale: s.morale, files: s.files, gap: s.gap, depth: s.depth, crew: s.crew, missile: def.missile, arms: army.arms,
+        side, unit: su.unit, heritage: theirs.id, name: su.name ?? def.name, rank: su.rank, sector: su.sector, company: su.company, ally: su.ally,
+        men: su.men, full: s.men, morale: s.morale, files: s.files, gap: s.gap, depth: s.depth, crew: s.crew, missile: def.missile, arms,
       };
       const wing = su.sector === 'left' || su.sector === 'right' || su.sector === 'centre' ? su.sector : null;
       const stance: Stance = wing ? army.stances[wing] : 'advance';
@@ -178,8 +245,11 @@ export function simulate(setup: BattleSetup): BattleLog {
         i: squads.length, side, dir, info, s, stance: stance === 'flank' && wing === 'centre' ? 'advance' : stance,
         x: 0, z: 0, hx: dir, hz: 0, men: su.men, morale: s.morale, order: 1, fatigue: 0, state: S.stand, was: S.stand, target: -1,
         ammo: s.ammo, reload: rng.range(0.5, 2), wounds: 0, kills: 0, ran: 0, blow: 0, steady: 0, braced: false,
-        waiting: (su.sector === 'reserve' && s.range === 0) || (stance === 'hold' && wing !== null), quietFire: 99, quiet: 0, rallied: false, shaken: [], way: [],
+        // Singers and envoys are never held back: they go where they can be heard, and no nearer.
+        waiting: s.awe <= 0 && s.parley <= 0 && ((su.sector === 'reserve' && s.range === 0) || (stance === 'hold' && wing !== null)), quietFire: 99, quiet: 0, rallied: false, shaken: [], way: [],
         wx: 0, wz: 0, wheelFor: 0, fought: 0, mettle: day * rng.range(0.87, 1.13), surge: 1, surgeIn: 0, thinkIn: rng.range(0, 0.4), width: frontage(info, su.men), depth: deep(info, su.men), touching: false,
+        awed: 0, talked: 0, quietAwe: 99, heldBy: -1, heard: false, heardBy: -1, holding: -1, parleyLeft: 0, cool: 0, turned: 0, fate: null,
+        worth: unitWorth(def, knows, su.rank, 1),
       };
       squads.push(q);
       bySector[su.sector].push(q.i);
@@ -193,7 +263,7 @@ export function simulate(setup: BattleSetup): BattleLog {
 
   // Those told to go round are given the way round.
   for (const q of squads) {
-    if (q.stance !== 'flank') continue;
+    if (q.stance !== 'flank' || peaceful(q)) continue;
     const theirs = foes(q);
     if (!theirs.length) continue;
     const far = Math.max(...theirs.map((e) => Math.abs(e.z) + e.width / 2));
@@ -223,18 +293,77 @@ export function simulate(setup: BattleSetup): BattleLog {
       e.men -= 1;
       if (by) by.kills += 1;
       e.morale -= (LOSS / e.info.men) * weight * rng.range(0.6, 1.4);
+      // Striking down a singer or a herald is a thing a man has to live with, less so from a bowshot away.
+      if (by && e.s.sacred > 0 && active(by)) {
+        const cost = e.s.sacred * (isVoice(e) ? voice[e.side] : word[e.side]) * (weight > 1 ? 0.6 : 1);
+        by.morale -= cost;
+        by.awed += cost;
+        by.quietAwe = 0;
+      }
     }
     resize(e);
+  };
+
+  /** End whatever talk a company is part of. */
+  const release = (q: Sq): void => {
+    const envoys = q.heldBy >= 0 ? squads[q.heldBy] : q.holding >= 0 ? q : null;
+    if (!envoys || envoys.holding < 0) return;
+    const held = squads[envoys.holding];
+    events.push({ t, type: 'parted', from: envoys.i, to: held.i });
+    envoys.holding = -1;
+    envoys.cool = 12;
+    held.heldBy = -1;
+    for (const o of [envoys, held]) {
+      if (o.state !== S.parley) continue;
+      o.state = S.stand;
+      o.thinkIn = 0;
+    }
+  };
+
+  /** Whoever sang or talked a company out of the fight has its men to their name. */
+  const credit = (q: Sq): void => {
+    // The singers who are at it now, and the heralds who spoke to it, however long ago.
+    const whose = squads.filter((o) => o.side !== q.side && peaceful(o) && active(o) && (isVoice(o) ? o.target === q.i : q.heardBy === o.i));
+    // Shared out, so that a host is not said to have turned more men than came.
+    whose.forEach((o, k) => (o.turned += Math.floor(q.men / whose.length) + (k < q.men % whose.length ? 1 : 0)));
   };
 
   /** What the sight of others breaking does to each company, summed over a step. */
   const heart: number[] = [];
   const rout = (q: Sq): void => {
     if (!active(q)) return;
-    q.state = q.men <= 0 ? S.dead : S.rout;
+    // A company whose nerve went to singing or to talk does not run. It kneels, or it goes home.
+    const swayed = q.men > 0 && q.morale <= 0 && q.awed + q.talked >= SWAYED * q.info.morale;
+    if (swayed) credit(q);
+    release(q);
     q.target = -1;
     q.quiet = 0;
     q.way = [];
+    if (swayed && q.talked > q.awed) {
+      q.state = S.depart;
+      q.fate = 'withdrew';
+      events.push({ t, type: 'depart', squad: q.i });
+      for (const o of squads) if (o !== q && o.side === q.side && active(o) && Math.hypot(o.x - q.x, o.z - q.z) <= 20) heart[o.i] -= 4;
+      return;
+    }
+    if (swayed) {
+      q.state = S.kneel;
+      q.fate = 'knelt';
+      events.push({ t, type: 'kneel', squad: q.i });
+      phase('kneel');
+      for (const o of squads) {
+        if (o === q || !active(o) || Math.hypot(o.x - q.x, o.z - q.z) > 20) continue;
+        if (o.side !== q.side) heart[o.i] += 5;
+        else {
+          // What the next company sees is not fear, but it is catching.
+          heart[o.i] -= 6 * Math.max(0.4, 1 - 0.13 * o.info.rank);
+          o.awed += 5;
+        }
+      }
+      return;
+    }
+    q.state = q.men <= 0 ? S.dead : S.rout;
+    q.fate = q.men <= 0 ? 'destroyed' : 'routed';
     events.push({ t, type: 'rout', squad: q.i });
     phase('break');
     for (const o of squads) {
@@ -258,7 +387,9 @@ export function simulate(setup: BattleSetup): BattleLog {
     const dx = gx - q.x, dz = gz - q.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.05) return 0;
-    const pace = speed * (1 - 0.25 * q.fatigue);
+    // Men who are being sung at come on slower the less heart they have left.
+    const waver = q.quietAwe < 2 ? 0.5 + 0.5 * Math.max(0, q.morale) / q.info.morale : 1;
+    const pace = speed * (1 - 0.25 * q.fatigue) * waver;
     const step = Math.min(d, pace * dt, Math.max(0, limit));
     if (isCart(q)) {
       turn(q, dx, dz, 1.9, dt);
@@ -279,7 +410,7 @@ export function simulate(setup: BattleSetup): BattleLog {
   const open = (e: Sq, from: Sq): number => {
     let left = true, right = true;
     for (const o of squads) {
-      if (o === e || o.side !== e.side || !active(o) || isLight(o)) continue;
+      if (o === e || o.side !== e.side || !active(o) || isLight(o) || peaceful(o)) continue;
       const dx = o.x - e.x, dz = o.z - e.z;
       const along = dx * e.hx + dz * e.hz, across = -dx * e.hz + dz * e.hx;
       if (Math.abs(along) > 6 || Math.abs(across) > (e.width + o.width) / 2 + 5) continue;
@@ -306,9 +437,12 @@ export function simulate(setup: BattleSetup): BattleLog {
     let best = -1, bestScore = Infinity;
     const going = q.way.length > 0;
     for (const e of squads) {
-      if (e.side === q.side || !active(e)) continue;
+      if (e.side === q.side || !free(e)) continue;
       let score = Math.hypot(e.x - q.x, e.z - q.z) + 0.6 * Math.abs(e.z - q.z) + rng.next() * 0.01;
-      if (isCart(q)) {
+      // Nobody hunts heralds while there is anyone else to fight.
+      if (isEnvoy(e)) score += 35;
+      if (isCart(q) && peaceful(e)) score -= 6;
+      else if (isCart(q)) {
         // Light troops are what carts are for, unless they have got in under their own spears.
         if (isLight(e)) score += squads.some((o) => o.side === e.side && o !== e && active(o) && o.s.brace >= 0.4 && between(e, o) < 8) ? 30 : -16;
         // Carts want an open flank, and want nothing to do with the front of a wall of spears.
@@ -336,11 +470,44 @@ export function simulate(setup: BattleSetup): BattleLog {
     return best;
   };
 
+  /** The company singers would most like to be heard by: the nearest, the nearest to breaking, and not one already being sung at. */
+  const hearer = (q: Sq): number => {
+    let best = -1, bestScore = Infinity;
+    for (const e of squads) {
+      // A company in talk hears nothing else.
+      if (e.side === q.side || !free(e)) continue;
+      let score = Math.hypot(e.x - q.x, e.z - q.z) + (peaceful(e) ? 30 : 0) - 12 * (1 - Math.max(0, e.morale) / e.info.morale) + rng.next() * 0.01;
+      for (const o of squads) if (o !== q && o.side === q.side && isVoice(o) && active(o) && o.target === e.i) score += 10;
+      if (score < bestScore) {
+        bestScore = score;
+        best = e.i;
+      }
+    }
+    return best;
+  };
+
+  /** The company envoys would most like to stop: the one that matters most, if it can be stopped at all. */
+  const listener = (q: Sq): number => {
+    if (q.ammo <= 0) return -1;
+    let best = -1, bestScore = Infinity;
+    for (const e of squads) {
+      // Nobody stops to talk in the middle of a fight, nobody can stop a cart, and nobody listens twice.
+      if (e.side === q.side || !free(e) || peaceful(e) || e.heard || e.state === S.melee || isCart(e)) continue;
+      let score = Math.hypot(e.x - q.x, e.z - q.z) - (e.men * (e.s.attack + e.s.defence)) / 16 + (isLight(e) ? 15 : 0) + rng.next() * 0.01;
+      for (const o of squads) if (o !== q && o.side === q.side && isEnvoy(o) && active(o) && o.target === e.i) score += 40;
+      if (score < bestScore) {
+        bestScore = score;
+        best = e.i;
+      }
+    }
+    return best;
+  };
+
   /** Someone to shoot at, in range. */
   const mark = (q: Sq): number => {
     let best = -1, bestScore = Infinity;
     for (const e of squads) {
-      if (e.side === q.side || !active(e)) continue;
+      if (e.side === q.side || !free(e)) continue;
       const d = Math.hypot(e.x - q.x, e.z - q.z);
       if (d > q.s.range) continue;
       const score = d * 0.4 + e.s.armour * 9 + (e.state === S.melee ? 14 : 0) + (e.s.loose ? 8 : 0);
@@ -357,7 +524,7 @@ export function simulate(setup: BattleSetup): BattleLog {
     if (q.s.evade <= 0) return null;
     let worst: Sq | null = null, near = q.s.evade;
     for (const e of squads) {
-      if (e.side === q.side || !active(e) || e.s.loose || e.info.unit === 'archer') continue;
+      if (e.side === q.side || !free(e) || e.s.loose || e.info.unit === 'archer' || peaceful(e)) continue;
       const gap = between(q, e);
       if (gap < near) {
         near = gap;
@@ -390,7 +557,11 @@ export function simulate(setup: BattleSetup): BattleLog {
   const forward = squads, backward = [...squads.filter((q) => q.side === 1), ...squads.filter((q) => q.side === 0)];
   const moved = new Float64Array(squads.length * 4);
   let winner: 0 | 1 | -1 = -1;
-  let endAt = Infinity, decided = false;
+  let endAt = Infinity, decided = false, byTerms = false;
+  /** The last moment at which anyone was doing anything. */
+  let acted = 0;
+  /** What each host was worth when the lines were drawn: a host is counted by what its companies can do, not by heads. */
+  const started = [0, 1].map((side) => squads.reduce((n, q) => n + (q.side === side ? q.info.men * q.worth : 0), 0));
   phase('deploy');
   record();
 
@@ -404,7 +575,8 @@ export function simulate(setup: BattleSetup): BattleLog {
       if (p.at > t) continue;
       pending.splice(k, 1);
       const e = squads[p.to];
-      if (!alive(e)) continue;
+      // What was already in the air when a company knelt or stopped to talk falls short of it.
+      if (!strikable(e)) continue;
       e.quietFire = 0;
       hurt(e, p.amount, squads[p.from], 1.15);
     }
@@ -415,6 +587,8 @@ export function simulate(setup: BattleSetup): BattleLog {
       q.blow = Math.max(0, q.blow - dt);
       q.steady = Math.max(0, q.steady - dt);
       q.quietFire += dt;
+      q.quietAwe += dt;
+      q.cool = Math.max(0, q.cool - dt);
       q.reload -= dt;
       q.surgeIn -= dt;
       if (q.surgeIn <= 0) {
@@ -438,14 +612,16 @@ export function simulate(setup: BattleSetup): BattleLog {
         }
       }
 
-      if (q.thinkIn > 0 && q.target >= 0 && active(squads[q.target])) continue;
+      // A company in talk thinks of nothing else.
+      if (q.state === S.parley) continue;
+      if (q.thinkIn > 0 && q.target >= 0 && free(squads[q.target])) continue;
       q.thinkIn = 0.4;
-      q.target = choose(q);
+      q.target = isVoice(q) ? hearer(q) : isEnvoy(q) ? listener(q) : choose(q);
     }
 
     // Movement.
-    const hasHeavy = [0, 1].map((side) => squads.some((q) => q.side === side && active(q) && !isLight(q)));
-    const pace = [0, 1].map((side) => Math.min(...squads.filter((q) => q.side === side && active(q) && !isCart(q) && !isLight(q) && q.info.sector !== 'reserve').map((q) => q.s.speed), 9));
+    const hasHeavy = [0, 1].map((side) => squads.some((q) => q.side === side && active(q) && !isLight(q) && !peaceful(q)));
+    const pace = [0, 1].map((side) => Math.min(...squads.filter((q) => q.side === side && active(q) && !isCart(q) && !isLight(q) && !peaceful(q) && q.info.sector !== 'reserve').map((q) => q.s.speed), 9));
     // Everyone moves at once: each company steps from where the others stood
     // when the step began, and only then does anyone arrive.
     const move = (q: Sq): void => {
@@ -468,6 +644,7 @@ export function simulate(setup: BattleSetup): BattleLog {
           events.push({ t, type: 'left', squad: q.i });
         } else if (!decided && !q.rallied && q.quiet > 3 && (q.info.rank >= 2 || q.info.unit === 'guard') && q.men >= q.info.men * 0.35) {
           q.rallied = true;
+          q.fate = null;
           q.state = S.stand;
           q.morale = q.info.morale * 0.4;
           q.hx = q.dir;
@@ -477,9 +654,27 @@ export function simulate(setup: BattleSetup): BattleLog {
         }
         return;
       }
+      if (q.state === S.kneel) return;
+      if (q.state === S.depart) {
+        // Going home: at a walk, in order, and nobody follows.
+        q.hx = -q.dir;
+        q.hz = 0;
+        q.x += q.hx * q.s.speed * dt;
+        if (Math.abs(q.x) > FIELD.halfX - 1) {
+          q.state = S.off;
+          events.push({ t, type: 'left', squad: q.i });
+        }
+        return;
+      }
+      if (q.state === S.parley) {
+        const other = q.heldBy >= 0 ? squads[q.heldBy] : q.holding >= 0 ? squads[q.holding] : null;
+        if (other) turn(q, other.x - q.x, other.z - q.z, 2, dt);
+        q.order = Math.min(1, q.order + 0.1 * dt);
+        return;
+      }
       if (decided) {
         // The field is won: the winners stop where they are, save for those who can catch a running man.
-        const prey = isCart(q) || q.s.loose ? squads.filter((e) => e.side !== q.side && e.state === S.rout).sort((a, b) => Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(b.x - q.x, b.z - q.z))[0] : undefined;
+        const prey = !peaceful(q) && (isCart(q) || q.s.loose) ? squads.filter((e) => e.side !== q.side && e.state === S.rout).sort((a, b) => Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(b.x - q.x, b.z - q.z))[0] : undefined;
         if (prey && Math.hypot(prey.x - q.x, prey.z - q.z) < 30 && between(q, prey) > REACH * 0.5) {
           go(q, prey.x, prey.z, q.s.run, dt, between(q, prey));
           q.state = S.charge;
@@ -489,12 +684,46 @@ export function simulate(setup: BattleSetup): BattleLog {
         return;
       }
 
+      if (isEnvoy(q) && t > OPENING) {
+        const e = q.cool <= 0 && q.target >= 0 ? squads[q.target] : null;
+        if (!e) {
+          // Nothing more to say: back behind their own line, and quickly.
+          const home = -q.dir * (LINE_X + 6);
+          if ((q.x - home) * q.dir > 1) {
+            go(q, home, q.z, q.s.run, dt);
+            q.state = S.march;
+          } else {
+            turn(q, q.dir, 0, 3, dt);
+            q.state = S.stand;
+          }
+          return;
+        }
+        const near = between(q, e);
+        go(q, e.x, e.z, q.s.speed, dt, near - PARLEY_AT * 0.8);
+        q.state = near > PARLEY_AT ? S.march : S.stand;
+        return;
+      }
+
       const target = q.target >= 0 && t > OPENING ? squads[q.target] : null;
       if (!target) {
         q.state = S.stand;
         return;
       }
       const gap = between(q, target);
+
+      // Singers: to where they can be heard, and no nearer. They stand for whatever comes.
+      if (isVoice(q)) {
+        const d = Math.hypot(target.x - q.x, target.z - q.z);
+        if (d <= q.s.sway) {
+          turn(q, target.x - q.x, target.z - q.z, 2, dt);
+          q.state = S.chant;
+          q.order = Math.min(1, q.order + 0.1 * dt);
+        } else {
+          go(q, target.x, target.z, q.s.speed, dt, d - q.s.sway * 0.85);
+          q.state = S.march;
+        }
+        return;
+      }
 
       // A cart that has struck pulls clear and comes round again.
       if (q.state === S.wheel) {
@@ -676,8 +905,8 @@ export function simulate(setup: BattleSetup): BattleLog {
       q.z = moved[q.i * 4 + 1];
       q.hx = moved[q.i * 4 + 2];
       q.hz = moved[q.i * 4 + 3];
-      // Nobody but the beaten leaves the field.
-      if (q.state !== S.rout) {
+      // Nobody but the beaten, and those going home, leaves the field.
+      if (q.state !== S.rout && q.state !== S.depart) {
         q.x = Math.max(-FIELD.halfX + 3, Math.min(FIELD.halfX - 3, q.x));
         q.z = Math.max(-FIELD.halfZ + 2, Math.min(FIELD.halfZ - 2, q.z));
       }
@@ -695,23 +924,87 @@ export function simulate(setup: BattleSetup): BattleLog {
         const min = (p.width + o.width) * 0.42;
         if (d >= min) continue;
         const push = Math.min(1.6 * dt, (min - d) / 2);
-        // Sideways for preference, so that lines stay lines.
+        // Sideways for preference, so that lines stay lines. Men who are fighting, or stood in talk, are not to be shifted.
         const sz = dz === 0 ? (a % 2 ? 1 : -1) : Math.sign(dz);
-        if (p.state !== S.melee) p.z -= sz * push;
-        if (o.state !== S.melee) o.z += sz * push;
+        if (p.state !== S.melee && p.state !== S.parley) p.z -= sz * push;
+        if (o.state !== S.melee && o.state !== S.parley) o.z += sz * push;
+      }
+    }
+
+    // Voices: singing takes nerve from whoever it is aimed at and gives a little to friends in earshot; talk holds a company where it stands.
+    if (!decided && t > OPENING) {
+      for (const q of each) {
+        if (!active(q) || !peaceful(q)) continue;
+        const share = q.men / q.s.men;
+        if (isVoice(q)) {
+          const e = q.state === S.chant && q.target >= 0 ? squads[q.target] : null;
+          const d = e ? Math.hypot(e.x - q.x, e.z - q.z) : Infinity;
+          if (e && free(e) && d <= q.s.sway) {
+            // It is strongest in the last few paces, and weakest on men who have heard it all before or are fighting for their lives.
+            const near = 1 + 0.7 * (1 - d / q.s.sway);
+            const hard = (1 / (1 + 0.15 * e.info.rank)) * (e.info.unit === 'guard' ? 0.8 : 1) * (peaceful(e) ? 0.5 : 1) * (e.state === S.melee ? 0.5 : 1);
+            const amount = q.s.awe * share * near * voice[q.side] * hard * q.mettle * dt;
+            e.morale -= amount;
+            e.awed += amount;
+            e.quietAwe = 0;
+            // Men told to hold will not stand and be sung at for long: they come on, and put a stop to it.
+            if (e.waiting && e.awed > 0.2 * e.info.morale) {
+              e.waiting = false;
+              e.thinkIn = 0;
+            }
+            phase('chant');
+          }
+          if (q.s.calm > 0) {
+            for (const o of squads) {
+              if (o === q || o.side !== q.side || !active(o) || Math.hypot(o.x - q.x, o.z - q.z) > CALM_REACH) continue;
+              o.morale = Math.min(o.info.morale, o.morale + q.s.calm * share * dt);
+            }
+          }
+          continue;
+        }
+        if (q.holding >= 0) {
+          const e = squads[q.holding];
+          q.parleyLeft -= dt;
+          // Nobody is talked out of a fight he thinks he is winning: talk takes half a company's nerve and no more.
+          const amount = Math.min(q.s.talk * share * word[q.side] * q.mettle * dt, Math.max(0, TALK_MOST * e.info.morale - e.talked));
+          e.morale -= amount;
+          e.talked += amount;
+          e.quietAwe = 0;
+          // Nobody stands talking while the men beside him are fighting for their lives.
+          const pressed = squads.some((o) => o !== e && o.side === e.side && o.state === S.melee && o.fought > PRESSED && Math.hypot(o.x - e.x, o.z - e.z) < BESIDE);
+          if (q.parleyLeft <= 0 || !active(e) || pressed) release(q);
+          continue;
+        }
+        if (q.cool > 0 || q.ammo <= 0 || q.target < 0) continue;
+        const e = squads[q.target];
+        if (!free(e) || e.heard || e.state === S.melee || isCart(e) || between(q, e) > PARLEY_AT) continue;
+        q.holding = e.i;
+        e.heldBy = q.i;
+        e.heard = true;
+        e.heardBy = q.i;
+        q.parleyLeft = q.s.parley * Math.sqrt(word[q.side]);
+        q.ammo -= 1;
+        q.state = S.parley;
+        e.state = S.parley;
+        e.target = -1;
+        e.way = [];
+        e.braced = false;
+        events.push({ t, type: 'parley', from: q.i, to: e.i });
+        phase('parley');
       }
     }
 
     // Blows.
     for (const q of squads) q.was = q.state;
     for (const q of each) {
-      if (!active(q) || q.state === S.wheel) continue;
+      // Singers and envoys strike nobody, and neither does a company in talk.
+      if (!free(q) || q.state === S.wheel || peaceful(q)) continue;
       // Whom it is fighting: the one it was going for if it has reached him, or whoever is on it.
-      let e = q.target >= 0 && alive(squads[q.target]) && between(q, squads[q.target]) <= REACH ? squads[q.target] : null;
+      let e = q.target >= 0 && strikable(squads[q.target]) && between(q, squads[q.target]) <= REACH ? squads[q.target] : null;
       if (!e) {
         let near = REACH;
         for (const o of squads) {
-          if (o.side === q.side || !alive(o)) continue;
+          if (o.side === q.side || !strikable(o)) continue;
           const g = between(q, o);
           if (g <= near && (active(o) || !e)) {
             near = g;
@@ -796,10 +1089,10 @@ export function simulate(setup: BattleSetup): BattleLog {
     const hasLine = [0, 1].map((side) => squads.some((q) => q.side === side && active(q) && !isLight(q)));
     for (const q of squads) {
       if (!active(q)) continue;
-      if (!q.touching && q.quietFire > 3) q.morale = Math.min(q.info.morale, q.morale + 1.5 * dt);
+      if (!q.touching && q.quietFire > 3 && q.quietAwe > 3) q.morale = Math.min(q.info.morale, q.morale + 1.5 * dt);
       if (!q.touching && q.state !== S.charge && q.state !== S.evade) q.fatigue = Math.max(0, q.fatigue - 0.008 * dt);
-      // With the line gone, those who only came to throw things do not stay.
-      if (!hasLine[q.side] && hasLine[1 - q.side] && isLight(q)) q.morale -= 4 * dt;
+      // With the line gone, those who only came to throw things do not stay, if there is anything left to be afraid of.
+      if (!hasLine[q.side] && hasHeavy[1 - q.side] && isLight(q)) q.morale -= 4 * dt;
       if (q.morale <= 0 || q.men <= Math.ceil(q.info.men * 0.2)) broken.push(q);
     }
     for (const q of squads) heart[q.i] = 0;
@@ -813,11 +1106,43 @@ export function simulate(setup: BattleSetup): BattleLog {
         decided = true;
         winner = left[0] ? 0 : left[1] ? 1 : -1;
         endAt = t + TAIL;
-        phase('pursuit');
+        for (const q of squads) release(q);
+        // If nobody of theirs is running, there is nothing to pursue.
+        if (squads.some((q) => q.side !== winner && q.state === S.rout)) phase('pursuit');
       }
     }
+    // With envoys on the field, a host that has lost half its strength is offered terms, and takes them. Slingers who have run are not half of anything.
+    if (!decided && t > OPENING) {
+      const out = [0, 1].map((side) => 1 - squads.reduce((n, q) => n + (q.side === side && active(q) ? q.men * q.worth : 0), 0) / Math.max(1e-6, started[side]));
+      for (const side of [0, 1] as const) {
+        const them = 1 - side;
+        if (out[them] < termsAt(word[side]) || out[side] >= TERMS_AT || out[them] < out[side] + 0.2) continue;
+        const envoys = squads.filter((q) => q.side === side && isEnvoy(q) && active(q));
+        if (!envoys.length) continue;
+        decided = true;
+        byTerms = true;
+        winner = side;
+        endAt = t + TAIL;
+        for (const q of squads) release(q);
+        events.push({ t, type: 'terms', side });
+        phase('terms');
+        for (const q of squads) {
+          if (q.side !== them || !active(q)) continue;
+          for (const o of envoys) o.turned += Math.round(q.men / envoys.length);
+          q.state = S.depart;
+          q.fate = 'withdrew';
+          q.target = -1;
+          q.way = [];
+          events.push({ t, type: 'depart', squad: q.i });
+        }
+        break;
+      }
+    }
+    if (pending.length || squads.some((q) => active(q) && q.state !== S.stand)) acted = t;
     if (stepNo % FRAME_STEPS === 0) record();
     if (t >= endAt) break;
+    // Two hosts standing and looking at each other have nothing left to decide.
+    if (!decided && t > 45 && t - acted > STILL) break;
   }
 
   events.push({ t, type: 'end', winner });
@@ -830,33 +1155,39 @@ export function simulate(setup: BattleSetup): BattleLog {
     frameTime: BATTLE_STEP * FRAME_STEPS,
     frames,
     events,
-    result: aftermath(squads, winner, t, rng),
+    result: aftermath(squads, winner, byTerms, t, rng),
   };
 }
 
-/** XP for having been there, for each casualty inflicted, and for winning. */
-const XP = { fought: 4, kill: 0.5, won: 4 } as const;
+/** XP for having been there, for each casualty inflicted, for each man sung or talked out of the fight, and for winning. */
+const XP = { fought: 4, kill: 0.5, turned: 0.3, won: 4 } as const;
 
-function aftermath(squads: Sq[], winner: 0 | 1 | -1, time: number, rng: Rng): BattleResult {
+function aftermath(squads: Sq[], winner: 0 | 1 | -1, byTerms: boolean, time: number, rng: Rng): BattleResult {
   const sides: [SideResult, SideResult] = [
-    { men: 0, standing: 0, dead: 0, wounded: 0, routed: 0 },
-    { men: 0, standing: 0, dead: 0, wounded: 0, routed: 0 },
+    { men: 0, standing: 0, dead: 0, wounded: 0, routed: 0, knelt: 0, withdrew: 0 },
+    { men: 0, standing: 0, dead: 0, wounded: 0, routed: 0, knelt: 0, withdrew: 0 },
   ];
+  /** Men of the beaten host, by how their companies left the fight. */
+  const went = { arms: 0, awe: 0, terms: 0 };
   const results: SquadResult[] = squads.map((q) => {
     const fallen = q.info.men - q.men;
     // Whoever holds the field gets its wounded back; the beaten leave theirs.
     const saved = winner === q.side ? 0.55 : winner === -1 ? 0.4 : 0.28;
     let wounded = 0;
     for (let k = 0; k < fallen; k++) if (rng.chance(saved)) wounded += 1;
-    const routed = q.state === S.rout || q.state === S.off || q.state === S.dead;
-    const xp = XP.fought + q.kills * XP.kill + (winner === q.side ? XP.won : 0);
+    const fate: Fate = q.men <= 0 ? 'destroyed' : (q.fate ?? 'stood');
+    const routed = fate === 'routed' || fate === 'destroyed';
+    const xp = XP.fought + q.kills * XP.kill + q.turned * XP.turned + (winner === q.side ? XP.won : 0);
     const s = sides[q.side];
     s.men += q.info.men;
     s.standing += q.men;
     s.dead += fallen - wounded;
     s.wounded += wounded;
     if (routed) s.routed += 1;
-    return { men: q.info.men, standing: q.men, dead: fallen - wounded, wounded, kills: q.kills, routed, xp };
+    if (fate === 'knelt') s.knelt += 1;
+    if (fate === 'withdrew') s.withdrew += 1;
+    if (winner >= 0 && q.side !== winner) went[fate === 'knelt' ? 'awe' : fate === 'withdrew' ? 'terms' : 'arms'] += q.info.men;
+    return { men: q.info.men, standing: q.men, dead: fallen - wounded, wounded, kills: q.kills, turned: q.turned, routed, fate, xp };
   });
   let verdict: Verdict = 'draw';
   if (winner >= 0) {
@@ -864,7 +1195,10 @@ function aftermath(squads: Sq[], winner: 0 | 1 | -1, time: number, rng: Rng): Ba
     const lost = w.men > 0 ? (w.dead + w.wounded) / w.men : 0;
     verdict = lost < 0.12 ? 'crushing' : lost < 0.28 ? 'clear' : lost < 0.45 ? 'hard' : 'pyrrhic';
   }
-  return { winner, verdict, time, squads: results, sides };
+  // What decided it is whatever took most of the beaten host out of the fight.
+  let ending: Ending = 'none';
+  if (winner >= 0) ending = byTerms || (went.terms > went.arms && went.terms > went.awe) ? 'terms' : went.awe > 0 && went.awe >= went.arms ? 'awe' : 'arms';
+  return { winner, verdict, ending, time, squads: results, sides };
 }
 
 /** The share of battles side 0 wins, over a number of different days. */

@@ -5,12 +5,17 @@ import {
   DirectionalLight,
   HalfFloatType,
   HemisphereLight,
+  type InstancedMesh,
+  type Light,
+  type Material,
   MathUtils,
   type Mesh,
   OrthographicCamera,
   PCFShadowMap,
   Scene,
+  type ShaderMaterial,
   SRGBColorSpace,
+  type Texture,
   Vector2,
   Vector3,
   WebGLRenderTarget,
@@ -92,6 +97,16 @@ export class Stage {
   /** Moves the picture for one frame without moving the camera: a jolt. In world units, across and up the screen. */
   readonly jolt = new Vector2();
   hour = 15.5;
+  /**
+   * How lit the windows and lamps are at this stage's hour, 0 by day to 1 at
+   * night. The kit's glow uniform is shared by every stage, a battlefield's as
+   * well as the city's, so each puts its own back before it draws.
+   */
+  private glowing = 0;
+
+  get glow(): number {
+    return this.glowing;
+  }
 
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
@@ -106,13 +121,36 @@ export class Stage {
   private size = new Vector2(1, 1);
   private pixelRatio = 1;
 
-  /** Let go of the canvas and everything drawn on it. */
+  /**
+   * Let go of the canvas and everything drawn on it: every geometry, every
+   * material (shadow materials too) and its textures, the lights' shadow maps,
+   * the sky, the post-processing passes and the renderer. A material the
+   * renderer has drawn keeps the renderer alive until it is disposed, and some
+   * are shared at module level (the kit's static material), so all of them
+   * go. A disposed material can still be drawn again by another renderer.
+   */
   dispose(): void {
     this.controls.dispose();
+    const freed = new Set<Material>();
+    const free = (m: Material | Material[] | null | undefined): void => {
+      for (const one of Array.isArray(m) ? m : m ? [m] : []) {
+        if (freed.has(one)) continue;
+        freed.add(one);
+        disposeMaterial(one);
+      }
+    };
     this.scene.traverse((o) => {
       const mesh = o as Mesh;
       mesh.geometry?.dispose();
+      free(mesh.material);
+      free(mesh.customDepthMaterial);
+      free(mesh.customDistanceMaterial);
+      if ((o as InstancedMesh).isInstancedMesh) (o as InstancedMesh).dispose();
+      if ((o as Light).isLight) (o as Light).dispose();
     });
+    this.scene.background = null;
+    this.skyTexture.dispose();
+    for (const pass of this.composer.passes) pass.dispose();
     this.composer.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
@@ -234,7 +272,8 @@ export class Stage {
     this.fill.intensity = 0.28 * num(a.ambient, b.ambient);
     this.fill.color.copy(this.hemi.color);
     this.renderer.toneMappingExposure = num(a.exposure, b.exposure);
-    kitGlobals.uGlow.value = num(a.glow, b.glow);
+    this.glowing = num(a.glow, b.glow);
+    kitGlobals.uGlow.value = this.glowing;
     this.ambientTint.copy(this.hemi.color).multiplyScalar(0.35 * this.hemi.intensity).add(_c1.copy(this.sun.color).multiplyScalar(0.12 * this.sun.intensity));
 
     // Sky gradient behind the diorama.
@@ -260,7 +299,7 @@ export class Stage {
     }
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 180);
 
-    const night = kitGlobals.uGlow.value;
+    const night = this.glowing;
     this.bloom.strength = 0.16 + 0.34 * night;
     (this.grade.uniforms.uNight as { value: number }).value = night;
   }
@@ -274,6 +313,7 @@ export class Stage {
 
   render(timeSeconds: number): void {
     kitGlobals.uTime.value = timeSeconds;
+    kitGlobals.uGlow.value = this.glowing;
     this.controls.update();
     (this.grade.uniforms.uTime as { value: number }).value = timeSeconds;
     if (this.jolt.x !== 0 || this.jolt.y !== 0) {
@@ -297,3 +337,11 @@ export class Stage {
 }
 
 const _c1 = new Color(), _c2 = new Color();
+
+/** Dispose a material and any texture it holds, as a property or in a uniform. */
+function disposeMaterial(material: Material): void {
+  for (const value of Object.values(material)) if ((value as Texture | null)?.isTexture) (value as Texture).dispose();
+  const uniforms = (material as ShaderMaterial).uniforms;
+  if (uniforms) for (const u of Object.values(uniforms)) if ((u?.value as Texture | null)?.isTexture) (u.value as Texture).dispose();
+  material.dispose();
+}

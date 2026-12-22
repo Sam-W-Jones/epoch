@@ -45,7 +45,7 @@ All colours live in [`src/kit/palette.ts`](../src/kit/palette.ts). Never write a
 | Plant materials | reed `#d2b566`, thatch `#bfa25a`, timber `#7c5837`, palm `#5c8a3a`, barley `#b9b24c` | Early buildings, roofs, scaffolding, vegetation, crops |
 | Accents | lapis `#2c55a6`, gold `#dcab3e`, bronze `#b5803d`, madder `#a93b2e`, indigo `#35508f`, saffron `#dba33a`, wool `#e3d7bd` | Trim, shrines, banners, awnings, clothing |
 | Ground and water | sand `#c4a574`, earth `#b08f62`, path `#dcc594`, soil `#86663f`, grass `#8f9c50`, water (depth-tinted teal to blue) | Terrain |
-| The Aegean kit | fieldstone, ashlar and whitewash; terracotta tile; column red; sea blue; olive, pine and cypress greens; pale bay rock, cliff and dust | Everything on the bay (section 8) |
+| The Middle Sea kit | fieldstone, ashlar and whitewash; terracotta tile; column red; sea blue; olive, pine and cypress greens; pale bay rock, cliff and dust | Everything on the bay (section 8) |
 
 Rules:
 
@@ -125,7 +125,7 @@ Buildings are **recipes**: functions that take a level and a seed and return geo
 
 **The two kits.** A heritage differs in kind, never only in tint: another material, another roof, another skyline. With the interface hidden you should be able to name the people from the roofs.
 
-| | Land of Two Rivers | Aegean |
+| | Land of Two Rivers | The Middle Sea |
 |---|---|---|
 | Epoch I | Reed and timber: bundled reed walls, arched reed roofs, wattle fences | Fieldstone and thatch: rubble walls in proud courses, steep thatch with crossed ridge poles, drystone yard walls |
 | Epoch II | Mudbrick: flat roofs with parapets, beam ends, ladders to the roof, striped awnings | Squared stone and whitewash: an ashlar base course, low gables of terracotta tile, a porch on posts |
@@ -180,6 +180,17 @@ Soldiers are the same puppet with gear hung on it ([`src/kit/warband.ts`](../src
 - **Light.** Battles are fought at mid-morning or late afternoon, when shadows are long enough to pick out the ranks.
 - **Direction is sparing:** dust under moving feet, a jolt of the camera at an impact, and slow motion once, when a line breaks.
 
+### Singers and heralds
+
+The companies that do not fight (section 11.6 of the plan) are the same puppet in the same host, so they follow every rule above. What sets them apart:
+
+- **They read as unarmed at field zoom.** Nothing in the right hand that could be a weapon, no shield, and pale cloth where soldiers show leather and bronze. A singer is known by an instrument or by raised empty hands; a herald by a staff taller than he is, with ribbons in the army's colour.
+- **A third of a company carries each thing.** In a company of singers some have a drum or lyre, some a rattle, some nothing, so it looks like a choir and not a rank.
+- **Song is seen as light.** Warm motes drift from the singers to the company they sing at, a few at a time. It is the only thing on the field that glows, and it is never a beam or a ring. When a company gives way, motes rise from it once.
+- **Kneeling is not falling.** A company that kneels sits back on its heels with a straight back and a bowed head, weapons laid in front, rank by rank from the front. Nobody lies down: on this field lying down means dead. Its standard dips and stays up.
+- **Talk is stillness.** In a parley the herald raises a hand and the company he holds stands easy. No dust, no motes.
+- **Going home is a walk.** A company that leaves under terms turns and walks off in its ranks with its shields. Only the beaten run and throw things down.
+
 ## 11. Terrain and dressing
 
 - The world is a slab with visible strata on its cut edges. The edge is part of the picture.
@@ -197,6 +208,8 @@ Soldiers are the same puppet with gear hung on it ([`src/kit/warband.ts`](../src
 - **Plots are drawn on the ground**: corner brackets joined by dashes, cream for empty ground, amber for a site waiting for a crew, gold for the selection. Ground that is not yet open is not drawn at all, so a new epoch visibly adds land.
 - Each good has one colour (barley yellow, timber brown, brick orange, lapis for favour), used for its icon and its bar and nowhere else.
 - Numbers that are a problem turn red; a store that is full says so in gold.
+- **Odds are words.** A contest's chances are never shown as a number: no percentage, no count of trial battles, no figure of the city's set against a neighbour's. They are said in a short line, coloured by how good they are (`src/game/odds.ts`). What is at stake (goods, favour, standing) may be in figures.
+- **A card shows what bears on it, not how it will go.** Before an answer is chosen the card names the aspects it judges and the discoveries and buildings it asks after (ticked when the city has them), and what each outcome would bring; it never shows the grade the city would get, a bar of marks, or the city's figure. The grade is told once the card is played.
 - **The discoveries screen** is the one panel allowed to cover the city, because it is read rather than glanced at. Seven columns, one a tree, each with its own accent colour (used for that tree's rules, ticks and rank pips and nowhere else); tiers run downward. A discovery is a small card: name, cost in knowledge, and two tags, a key if it opens a building and a ziggurat glyph if it adds a work to the city. Its left edge says where it stands: bright if it can be begun, gold if in hand, dashed if lined up, tinted and ticked if known, dim if something is still needed. Prerequisites are named on the card and drawn as lines only for the discovery under the pointer, so the screen stays quiet.
 - **Event cards** are the other thing allowed to cover the city, and only while one is being answered. A card is a **tarot card** with its reading beneath it. The face is parchment with an inked double frame: the card's number in the deck in Roman numerals at the head, its suit in the two top corners, one picture in an arched window with rays behind the figure and a band of ground under it, and the name in capitals on the band below, with the kind in small letters under that. Each kind has one colour, used for the sky of the picture, the suit marks and the edge of the reading and nowhere else: sky blue for weather, gold for visitors, green for windfalls, red for troubles (and for anything that looms, which also carries a red seal), violet for stories. A legend is printed on gold. The suits are staves for visitors, coins for windfalls, swords for troubles, cups for stories, the moon for weather and a star for legends. The back is lapis with a gold lattice and a sun; a hand is dealt face down and turned over one card at a time. Beneath the face comes two or three lines of story, then one box for each answer, which always reads in the same order: the grade and a gauge with the two marks, the things it turns on as small pills (lit if the city has them), what it would do in plain amounts (green for gain, red for loss), the button, the price. In lists, a card is a thumbnail of the same parchment.
 - **Emblems** are flat single-colour glyphs on a 48-unit square, printed in sepia ink on the card like a woodcut: one shape you could name from across the room (a wave under a roof for the flood, a pack donkey for the caravan). No outlines, no gradients, no faces. Suit marks are the same on a 16-unit square. They live in [`src/game/ui/emblems.tsx`](../src/game/ui/emblems.tsx).

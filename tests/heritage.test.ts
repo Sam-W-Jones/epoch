@@ -5,7 +5,6 @@ import { LINEAGE_IDS } from '../src/data/buildings';
 import { AEGEAN, HERITAGE_LIST, TWO_RIVERS } from '../src/data/heritages';
 import { TREES } from '../src/data/techs';
 import { KITS } from '../src/kit/kits';
-import { run } from './helpers';
 
 /**
  * A heritage is a whole people: its own ground, buildings, discoveries, works
@@ -85,7 +84,7 @@ describe('a city and its heritage', () => {
     expect(city.heritage).toBe(AEGEAN);
     const grove = AEGEAN.map.plots.find((p) => p.kind === 'grove' && p.epoch === 1)!;
     expect(city.build(grove.id, 'woodcutter').ok).toBe(true);
-    run(city, 200);
+    // A building stands the moment it is ordered (brief 3): there is no waiting for the crews to finish it.
     expect(city.state.plots[grove.id]?.level).toBe(1);
     // It can learn its own discoveries and not another people's.
     const own = AEGEAN.techList.find((t) => t.needs.length === 0 && !TWO_RIVERS.isTech(t.id))!;
@@ -97,8 +96,7 @@ describe('a city and its heritage', () => {
   it('is saved with its heritage and loaded against it', () => {
     const city = new City(AEGEAN, City.found(AEGEAN, 4));
     const grove = AEGEAN.map.plots.find((p) => p.kind === 'grove' && p.epoch === 1)!;
-    city.build(grove.id, 'woodcutter');
-    run(city, 200);
+    expect(city.build(grove.id, 'woodcutter').ok).toBe(true);
     const loaded = parseSave(serialize(city.state, 'now'));
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
@@ -130,7 +128,7 @@ describe('a city and its heritage', () => {
     const city = new City(AEGEAN, City.found(AEGEAN, 4));
     const raw = JSON.parse(serialize(city.state, 'now'));
     raw.city.techs = { shaduf: 1, olives: 1 };
-    raw.city.plots['no-such-plot'] = { building: 'house', level: 1, job: null };
+    raw.city.plots['no-such-plot'] = { building: 'house', level: 1 };
     const loaded = parseSave(JSON.stringify(raw));
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;

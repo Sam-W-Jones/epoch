@@ -1,7 +1,7 @@
 import { Color, Matrix4, type BufferGeometry, type Mesh } from 'three';
 import { Rng } from '../../core/rng';
 import { Geo, Surf } from '../geo';
-import { kitMesh } from '../material';
+import { kitMesh, type KitMaterial } from '../material';
 import { Pal, blend, tint, vary } from '../palette';
 import { rock, shrub } from '../parts';
 import { FIELD_SLAB, fieldHeight, type GearDef, type WarKit } from '../warband';
@@ -87,6 +87,24 @@ function corslet(g: Geo): void {
   g.box(0, -0.04, 0, 0.42, 0.13, 0.27, BRONZE_DARK, { surf: Surf.Glazed });
 }
 
+/** The four flounces of a priestess's bell skirt, top to bottom: [y of the bottom, height, width and depth at the bottom, width and depth at the top]. */
+const FLOUNCES: readonly (readonly [number, number, number, number, number, number])[] = [
+  [-0.22, 0.17, 0.42, 0.34, 0.38, 0.3],
+  [-0.39, 0.17, 0.46, 0.38, 0.42, 0.34],
+  [-0.56, 0.17, 0.5, 0.42, 0.46, 0.38],
+  [-0.72, 0.16, 0.55, 0.46, 0.5, 0.42],
+];
+
+/** One flounce of that skirt, in one colour. */
+function flounce(g: Geo, i: number, color: Color): void {
+  const [y0, h, wb, db, wt, dt] = FLOUNCES[i] as readonly [number, number, number, number, number, number];
+  g.box(0, y0, 0, wb, h, db, color, { taper: [wt / wb, dt / db], surf: Surf.Cloth });
+}
+
+/** The wood of a herald's staff, and the grey-brown of an elder's beard. */
+const OLIVE_WOOD = blend(Pal.timberLight, Pal.olive, 0.2);
+const BEARD = new Color(0x3d2f27);
+
 const GEAR: Record<string, GearDef> = {
   // ---- the right hand
   spearFlint: { anchor: 'handR', geo: make((g) => spear(g, -0.75, 1.14, 0.05, 0.25, 0.065, Pal.bayCrag)) },
@@ -111,7 +129,48 @@ const GEAR: Record<string, GearDef> = {
     }),
   },
 
+  // A herald's staff: an olive-wood shaft with a small bronze acorn on top.
+  heraldStaff: {
+    anchor: 'handR',
+    geo: make((g) => {
+      g.strut([0, -0.95, 0], [0, 0.72, 0], 0.05, OLIVE_WOOD);
+      g.lathe(0, 0.7, 0, [[0.03, 0], [0.065, 0.04], [0.05, 0.09], [0, 0.15]], 6, BRONZE_BRIGHT, { surf: Surf.Glazed });
+    }),
+  },
+  // Two fillets of wool knotted just under the top, in the army's colour.
+  heraldFillets: {
+    anchor: 'handR', sided: true,
+    geo: make((g) => {
+      g.box(0, 0.57, 0, 0.09, 0.05, 0.09, SHADE, { surf: Surf.Cloth });
+      for (const s of [-1, 1]) g.quad([s * 0.03, 0.6, -0.02], [s * 0.03, 0.6, 0.02], [s * 0.13, 0.34, 0.03], [s * 0.13, 0.34, -0.01], WHITE, Surf.Cloth, true);
+    }),
+  },
+  // A sistrum: a bronze loop with a cross-bar, on a wooden handle.
+  sistrum: {
+    anchor: 'handR',
+    geo: make((g) => {
+      g.strut([0, -0.06, 0], [0, 0.07, 0], 0.05, Pal.timberDark);
+      const loop: readonly (readonly [number, number, number])[] = [[-0.09, 0.07, 0], [-0.1, 0.2, 0], [-0.05, 0.27, 0], [0.05, 0.27, 0], [0.1, 0.2, 0], [0.09, 0.07, 0]];
+      for (let i = 0; i < loop.length - 1; i++) g.strut(loop[i] as readonly [number, number, number], loop[i + 1] as readonly [number, number, number], 0.035, BRONZE_BRIGHT, { surf: Surf.Glazed });
+      g.strut([-0.09, 0.07, 0], [0.09, 0.07, 0], 0.035, BRONZE_BRIGHT, { surf: Surf.Glazed });
+      g.strut([-0.095, 0.15, 0], [0.095, 0.15, 0], 0.025, BRONZE_DARK, { surf: Surf.Glazed });
+    }),
+  },
+
   // ---- the left hand
+  // A lyre: a sound box, two arms, a cross-bar and two strings, facing +z.
+  lyre: {
+    anchor: 'handL',
+    geo: make((g) => {
+      g.box(0, -0.13, 0, 0.13, 0.13, 0.08, Pal.timberLight);
+      for (const s of [-1, 1]) {
+        g.strut([s * 0.05, 0, 0], [s * 0.15, 0.12, 0], 0.035, Pal.timber);
+        g.strut([s * 0.15, 0.12, 0], [s * 0.12, 0.26, 0], 0.035, Pal.timber);
+        g.strut([s * 0.03, -0.01, 0.005], [s * 0.03, 0.24, 0.005], 0.012, IVORY);
+      }
+      g.strut([-0.14, 0.26, 0], [0.14, 0.26, 0], 0.04, BRONZE_BRIGHT, { surf: Surf.Glazed });
+    }),
+  },
   bow: {
     anchor: 'handL',
     geo: make((g) => {
@@ -178,7 +237,54 @@ const GEAR: Record<string, GearDef> = {
     }),
   },
 
+  // Long dark hair hanging down the back to the shoulders, and a lock in front of each ear.
+  hairLong: {
+    anchor: 'head',
+    geo: make((g) => {
+      g.box(0, -0.2, -0.15, 0.25, 0.48, 0.07, MANE, { taper: [0.8, 1] });
+      for (const s of [-1, 1]) g.box(s * 0.14, -0.1, 0.0, 0.04, 0.34, 0.1, MANE, { taper: [1, 0.8] });
+    }),
+  },
+  // A tall flat-topped polos, with a gold band at its foot.
+  polos: {
+    anchor: 'head',
+    geo: make((g) => {
+      g.cyl(0, 0.27, 0, 0.15, 0.17, 0.24, 8, Pal.whitewash, { surf: Surf.Cloth });
+      g.cyl(0, 0.27, 0, 0.16, 0.16, 0.045, 8, BRONZE_BRIGHT, { surf: Surf.Glazed, noCaps: true });
+    }),
+  },
+  // A thin gold diadem across the brow.
+  diadem: { anchor: 'head', geo: make((g) => g.cyl(0, 0.2, 0, 0.165, 0.165, 0.04, 8, BRONZE_BRIGHT, { surf: Surf.Glazed, noCaps: true })) },
+  // A broad low travelling hat of straw.
+  petasos: {
+    anchor: 'head',
+    geo: make((g) => {
+      g.cyl(0, 0.24, 0, 0.29, 0.27, 0.03, 8, Pal.timberLight, { surf: Surf.Cloth });
+      g.cyl(0, 0.26, 0, 0.17, 0.14, 0.1, 8, Pal.timberLight, { surf: Surf.Cloth });
+    }),
+  },
+  // A short grey-brown beard.
+  beard: { anchor: 'head', geo: make((g) => g.box(0, -0.06, 0.1, 0.2, 0.2, 0.06, BEARD, { taper: [0.7, 1] })) },
+
   // ---- the body
+  // A bodice cinched at the waist with a band in the army's colour.
+  waistBand: { anchor: 'body', sided: true, geo: make((g) => g.box(0, -0.06, 0, 0.42, 0.14, 0.29, WHITE, { surf: Surf.Cloth })) },
+  // A herald's cloak: a long panel down the back with the shoulders covered.
+  heraldCloak: {
+    anchor: 'body', sided: true,
+    geo: make((g) => {
+      g.box(0, -0.55, -0.16, 0.56, 1.05, 0.05, WHITE, { taper: [0.82, 1], surf: Surf.Cloth });
+      for (const s of [-1, 1]) g.box(s * 0.2, 0.39, 0, 0.2, 0.1, 0.28, WHITE, { surf: Surf.Cloth });
+    }),
+  },
+  // A pale wrap over the left shoulder and across the chest, with a fringe.
+  heraldMantle: {
+    anchor: 'body',
+    geo: make((g) => {
+      g.strut([-0.18, 0.47, 0.15], [0.08, 0.0, 0.16], 0.1, Pal.wool, { surf: Surf.Cloth });
+      g.strut([0.08, 0.0, 0.17], [0.12, -0.12, 0.17], 0.1, Pal.saffron, { surf: Surf.Cloth });
+    }),
+  },
   corslet: { anchor: 'body', geo: make(corslet) },
   sash: { anchor: 'body', sided: true, geo: make((g) => g.strut([0.17, 0.47, 0.135], [-0.15, 0.02, 0.135], 0.075, WHITE, { surf: Surf.Cloth })) },
   sashOver: { anchor: 'body', sided: true, geo: make((g) => g.strut([0.17, 0.46, 0.155], [-0.15, 0.02, 0.155], 0.075, WHITE, { surf: Surf.Cloth })) },
@@ -214,6 +320,32 @@ const GEAR: Record<string, GearDef> = {
   cloakGuard: { anchor: 'body', sided: true, geo: make((g) => g.box(0, -0.12, -0.15, 0.46, 0.64, 0.05, WHITE, { surf: Surf.Cloth })) },
 
   // ---- the kilt
+  // A priestess's skirt: whitewash and saffron flounces, the middle one left for the army's colour.
+  flouncesSaffron: {
+    anchor: 'hips',
+    geo: make((g) => {
+      flounce(g, 0, Pal.whitewash);
+      flounce(g, 2, Pal.saffron);
+      flounce(g, 3, Pal.whitewash);
+    }),
+  },
+  flouncesBlue: {
+    anchor: 'hips',
+    geo: make((g) => {
+      flounce(g, 0, Pal.saffron);
+      flounce(g, 2, Pal.seaBlue);
+      flounce(g, 3, Pal.whitewash);
+    }),
+  },
+  flounceSided: { anchor: 'hips', sided: true, geo: make((g) => flounce(g, 1, WHITE)) },
+  // A herald's long robe to the calf, with a red border at the hem.
+  robeLong: {
+    anchor: 'hips',
+    geo: make((g) => {
+      g.box(0, -0.58, 0, 0.46, 0.3, 0.34, Pal.wool, { taper: 0.94, surf: Surf.Cloth });
+      g.box(0, -0.58, 0, 0.485, 0.06, 0.355, Pal.madder, { surf: Surf.Cloth });
+    }),
+  },
   kiltBorder: { anchor: 'hips', geo: make((g) => g.box(0, -0.435, 0, 0.5, 0.075, 0.35, Pal.whitewash, { surf: Surf.Cloth })) },
   kiltBorderBlue: { anchor: 'hips', geo: make((g) => g.box(0, -0.435, 0, 0.5, 0.075, 0.35, Pal.seaBlue, { surf: Surf.Cloth })) },
   longTunic: { anchor: 'hips', sided: true, geo: make((g) => g.box(0, -0.53, 0, 0.5, 0.21, 0.36, WHITE, { taper: 0.96, surf: Surf.Cloth })) },
@@ -380,6 +512,26 @@ export const AEGEAN_WAR: WarKit = {
           skin, tunic: tint(side.dark, 0.9), kilt: main, hair, scale: 1.06, weapon: 'spear',
           gear: ['spearGuard', 'towerFace', 'towerRim', 'corslet', 'tassets', 'tuskHelm', 'plumeTall', 'cloakGuard', 'kiltBorderBlue'],
         };
+      case 'priest': {
+        // The chorus: women of the shrine. A lyre, a sistrum or just a voice, by thirds.
+        const gear = [fr(5.3) < 0.5 ? 'flouncesSaffron' : 'flouncesBlue', 'flounceSided', 'waistBand', 'hairLong'];
+        if (pick < 1 / 3) gear.push('lyre');
+        else if (pick < 2 / 3) gear.push('sistrum');
+        const crown = fr(9.7);
+        if (crown < 0.4) gear.push('polos');
+        else if (crown < 0.7) gear.push('diadem');
+        return {
+          skin: blend(skin, Pal.whitewash, 0.2), tunic: blend(side.pale, Pal.whitewash, 0.35), kilt: Pal.whitewash.clone(), hair: MANE.clone(), weapon: 'none', gear,
+        };
+      }
+      case 'envoy': {
+        // Heralds: a long robe, the army's cloak, a fillet or a travelling hat, and the staff.
+        const gear = ['heraldStaff', 'heraldFillets', 'heraldCloak', 'heraldMantle', 'robeLong', fr(5.3) < 0.5 ? 'petasos' : 'headband'];
+        if (fr(9.7) < 0.55) gear.push('beard');
+        return {
+          skin, tunic: blend(side.pale, Pal.whitewash, 0.5), kilt: blend(side.pale, Pal.whitewash, 0.5), hair, weapon: 'staff', gear,
+        };
+      }
       default: {
         // Spearmen, and anyone a later kit adds that we have no gear for.
         const gear = [arms ? 'spearBronze' : 'spearFlint', arms ? 'tuskHelm' : 'capLeather', 'kiltBorder'];
@@ -398,7 +550,7 @@ export const AEGEAN_WAR: WarKit = {
 // ---------------------------------------------------------------- the field
 
 /** Hills, a grove and a terrace wall behind; pines and cypresses at the ends; scrub and stones in front. */
-function dressing(seed: number): Mesh {
+function dressing(seed: number, km?: KitMaterial): Mesh {
   const g = new Geo();
   const rng = new Rng(seed);
   const X = FIELD_SLAB.x1 - 1.5, Z0 = FIELD_SLAB.z0 + 1.5;
@@ -547,7 +699,7 @@ function dressing(seed: number): Mesh {
   scatter(8, 'end', (x, z, y) => shrub(g, x, y, z, rng, rng.range(0.7, 1.4)));
   scatter(12, 'near', (x, z, y) => shrub(g, x, y, z, rng, rng.range(0.7, 1.3)));
 
-  const mesh = kitMesh(g.build());
+  const mesh = kitMesh(g.build(), km);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;

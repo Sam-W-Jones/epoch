@@ -1,11 +1,10 @@
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial } from 'three';
 import { plotToWorld, type MapDef, type PlotDef } from '../data/map';
 
-export type MarkerState = 'hidden' | 'empty' | 'queued' | 'locked' | 'hover' | 'selected';
+export type MarkerState = 'hidden' | 'empty' | 'locked' | 'hover' | 'selected';
 
 const LOOK: Record<Exclude<MarkerState, 'hidden'>, { color: Color; opacity: number }> = {
   empty: { color: new Color(1.0, 0.93, 0.78), opacity: 0.42 },
-  queued: { color: new Color(1.0, 0.72, 0.3), opacity: 0.8 },
   locked: { color: new Color(0.7, 0.75, 0.9), opacity: 0.4 },
   hover: { color: new Color(1.15, 1.08, 0.92), opacity: 0.95 },
   selected: { color: new Color(1.35, 1.02, 0.36), opacity: 1 },
@@ -83,7 +82,7 @@ export class PlotMarker {
       if (state !== 'hidden') this.material.color.copy(LOOK[state].color);
     }
     if (state === 'hidden') return;
-    const pulse = state === 'selected' ? 0.8 + 0.2 * Math.sin(time * 4.5) : state === 'queued' ? 0.75 + 0.25 * Math.sin(time * 2.5) : 1;
+    const pulse = state === 'selected' ? 0.8 + 0.2 * Math.sin(time * 4.5) : 1;
     this.material.opacity = LOOK[state].opacity * pulse;
   }
 }

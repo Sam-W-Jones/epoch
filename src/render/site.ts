@@ -6,7 +6,7 @@ import { createKitMaterial, kitMesh, type KitMaterial } from '../kit/material';
 import { Pal } from '../kit/palette';
 import type { Particles } from './particles';
 
-type Phase = 'idle' | 'demolish' | 'scaffoldUp' | 'build' | 'scaffoldDown' | 'settle' | 'driven' | 'raze';
+type Phase = 'idle' | 'demolish' | 'scaffoldUp' | 'held' | 'build' | 'scaffoldDown' | 'settle' | 'driven' | 'raze';
 
 export interface BuildOptions {
   /** Seconds for the main build phase. */
@@ -14,6 +14,12 @@ export interface BuildOptions {
   /** Tear the old structure down first (a stage change) instead of adding to it. */
   replace?: boolean;
   scaffold?: boolean;
+  /**
+   * Wait for `go()` before the building itself rises: the old one comes down
+   * and the scaffold goes up at once, then the site waits, dusty, for at
+   * most this many seconds. Absent: no wait.
+   */
+  hold?: number;
   onDone?: () => void;
 }
 
@@ -35,6 +41,9 @@ export class Site {
   private duration = 6;
   private useScaffold = true;
   private replacing = false;
+  /** Whether the building may rise once the scaffold is up, and how long a held raising may still wait. */
+  private released = true;
+  private holdFor = 0;
   private onDone: (() => void) | undefined;
   private dustClock = 0;
   private readonly rng: Rng;
@@ -72,6 +81,8 @@ export class Site {
   snap(): void {
     this.pending = null;
     this.replacing = false;
+    this.released = true;
+    this.holdFor = 0;
     this.removeScaffold();
     this.group.scale.set(1, 1, 1);
     this.km.uBuild.value = 1;
@@ -161,6 +172,8 @@ export class Site {
     this.pending = model;
     this.duration = options.duration ?? 6;
     this.useScaffold = options.scaffold ?? true;
+    this.released = options.hold === undefined;
+    this.holdFor = options.hold ?? 0;
     this.onDone = options.onDone;
     this.t = 0;
     if (options.replace && this.mesh) {
@@ -168,6 +181,25 @@ export class Site {
       this.burst(this.model as BuildingModel, 26, 1.0);
     } else {
       this.beginScaffold();
+    }
+  }
+
+  /** A held raising may go on: the building rises as soon as the scaffold is up, or now if it already is. */
+  go(): void {
+    this.released = true;
+    if (this.phase === 'held') {
+      this.phase = 'build';
+      this.t = 0;
+    }
+  }
+
+  /** Give the graphics memory back: the meshes and both materials. The site cannot be drawn again. */
+  dispose(): void {
+    this.snap();
+    this.mesh?.geometry.dispose();
+    for (const km of [this.km, this.scaffoldKm]) {
+      km.material.dispose();
+      km.depthMaterial.dispose();
     }
   }
 
@@ -197,9 +229,14 @@ export class Site {
         this.dust(dt, 0.5);
         if (this.t >= d) {
           this.scaffoldKm.uBuild.value = 1;
-          this.phase = 'build';
-          this.t = 0;
+          this.startBuild();
         }
+        break;
+      }
+      case 'held': {
+        // Waiting for the builders: a little dust, and never for ever.
+        this.dust(dt, 0.35);
+        if (this.t >= this.holdFor) this.go();
         break;
       }
       case 'build': {
@@ -247,7 +284,14 @@ export class Site {
   private beginScaffold(): void {
     this.raise();
     this.t = 0;
-    this.phase = this.scaffold ? 'scaffoldUp' : 'build';
+    if (this.scaffold) this.phase = 'scaffoldUp';
+    else this.startBuild();
+  }
+
+  /** The ground is ready: build now, or wait for `go()` if the raising is held. */
+  private startBuild(): void {
+    this.t = 0;
+    this.phase = this.released ? 'build' : 'held';
   }
 
   /** Put the pending model on the ground, unbuilt, with its scaffold ready to rise. */

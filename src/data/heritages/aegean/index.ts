@@ -3,18 +3,20 @@ import { BUILDINGS } from './buildings';
 import { CARDS } from './cards';
 import { GOALS } from './goals';
 import { BAY } from './map';
+import { MATTERS, THINGS } from './matters';
 import { MASTERY, TECHS } from './techs';
+import { REGION } from './rivals';
 import { FOES, UNITS } from './units';
 import { WORK_INFO } from './works';
 
 /**
- * The Aegean: Minoans, Mycenae, the Greek cities. A rocky bay, a town that
- * climbs from the beach to a hall on a rock, and a people who would sooner
- * build a ship than dig a canal.
+ * The Middle Sea (id `aegean`): Minoans, Mycenae, the Greek cities. A rocky
+ * bay, a town that climbs from the beach to a hall on a rock, and a people
+ * who would sooner build a ship than dig a canal.
  */
 export const AEGEAN = new Heritage({
   id: 'aegean',
-  name: 'Aegean',
+  name: 'The Middle Sea',
   people: 'the people of the bay',
   follows: 'Minoans, Mycenae, the Greek cities',
   blurb: 'A rocky bay under a bare hill, where the soil is thin and the sea is the best road there is. Its people plant olives on ground nothing else will grow in, cut stone to fit without mortar, and send their ships wherever there is something to trade.',
@@ -49,6 +51,9 @@ export const AEGEAN = new Heritage({
   goals: GOALS,
   units: UNITS,
   foes: FOES,
+  region: REGION,
+  matters: MATTERS,
+  things: THINGS,
   looks: {
     1: 'Fieldstone huts under thatch, a stockade and goat paths.',
     2: 'Whitewashed houses under tiled roofs, a painted hall on the rock and walls of great boulders.',

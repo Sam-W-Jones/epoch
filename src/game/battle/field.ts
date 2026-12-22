@@ -1,9 +1,10 @@
-import { Vector3 } from 'three';
+import { Mesh, Vector3, type Object3D } from 'three';
 import { deep, frontage } from '../../core/battle/formation';
-import { PHASE_NAME, S, type BattleLog, type SquadInfo } from '../../core/battle/types';
+import { PHASE_NAME, S, type BattleEvent, type BattleLog, type SquadInfo } from '../../core/battle/types';
 import { smoothstep } from '../../core/noise';
 import type { HeritageId } from '../../data/heritage';
 import { KITS } from '../../kit/kits';
+import { createKitMaterial, type KitMaterial } from '../../kit/material';
 import { FIELD_SLAB, fieldHeight } from '../../kit/warband';
 import { WAR_KITS } from '../../kit/warkits';
 import { Particles } from '../../render/particles';
@@ -35,6 +36,13 @@ const SLOW = 0.3;
  */
 export class BattleScene {
   private readonly stage: Stage;
+  /**
+   * The field's own kit material. The city's shared one also holds the city's
+   * instanced programs (the townsfolk): were the field drawn with it, freeing
+   * the field would throw those away and the city would stall to build them
+   * again on its first frame back.
+   */
+  private readonly km = createKitMaterial();
   private readonly particles = new Particles(2400);
   private readonly play: Playback;
   private readonly ends: number;
@@ -55,10 +63,10 @@ export class BattleScene {
     // Battles are fought in the morning or the late afternoon, when the light is long.
     this.stage.setHour(log.setup.seed % 2 ? 9.2 : 16.3);
     const scene = this.stage.scene;
-    scene.add(buildTerrain(GROUND, KITS[home].ground));
-    scene.add(WAR_KITS[home].dressing(log.setup.seed));
+    scene.add(drawnWith(buildTerrain(GROUND, KITS[home].ground), this.km));
+    scene.add(WAR_KITS[home].dressing(log.setup.seed, this.km));
     scene.add(this.particles.points);
-    this.play = new Playback(log, WAR_KITS, this.particles);
+    this.play = new Playback(log, WAR_KITS, this.particles, this.km);
     scene.add(this.play.group);
     const end = log.events.find((e) => e.type === 'end');
     this.ends = Math.min(this.play.duration, (end ? end.t : this.play.duration) + LINGER);
@@ -92,7 +100,8 @@ export class BattleScene {
     let r0 = Infinity, r1 = -Infinity, u0 = Infinity, u1 = -Infinity, any = false;
     this.log.squads.forEach((info: SquadInfo, i) => {
       const q = this.play.company(i);
-      if (q.count === 0 || q.state === S.off || q.state === S.dead || (q.state === S.rout && q.broken > 2.5)) return;
+      // Those who have run, and those walking home, are no longer what there is to look at.
+      if (q.count === 0 || q.state === S.off || q.state === S.dead || q.state === S.depart || (q.state === S.rout && q.broken > 2.5)) return;
       const reach = Math.max(frontage(info, q.men), deep(info, q.men)) / 2 + 2.5;
       for (let c = 0; c < 8; c++) {
         _p.set(q.x + (c & 1 ? reach : -reach), c & 4 ? 3.6 : 0, q.z + (c & 2 ? reach : -reach));
@@ -207,9 +216,11 @@ export class BattleScene {
     if (now - this.published > 110) {
       this.published = now;
       let caption: string | null = null;
-      for (const e of this.log.events) {
+      const events = this.log.events;
+      for (let i = 0; i < events.length; i++) {
+        const e = events[i] as BattleEvent;
         if (e.t > play.time) break;
-        if (e.type === 'phase' && play.time - e.t < 3.2) caption = PHASE_NAME[e.phase];
+        if (e.type === 'phase' && play.time - e.t < 3.2) caption = captionFor(this.log, i);
       }
       const state = field.getState();
       if (state.time !== play.time || state.caption !== caption || state.slow !== slow) field.setState({ time: play.time, caption, slow });
@@ -220,6 +231,39 @@ export class BattleScene {
   get playback(): Playback {
     return this.play;
   }
+}
+
+/**
+ * What to say when a phase begins, as the first army sees it. A phase is
+ * named once, when it first happens; who it happened to is in the event that
+ * came with it.
+ */
+function captionFor(log: BattleLog, at: number): string {
+  const e = log.events[at];
+  if (!e || e.type !== 'phase') return '';
+  const side = (i: number): number => (log.squads[i] as SquadInfo).side;
+  if (e.phase === 'chant') {
+    const sing = [0, 1].map((s) => log.squads.some((q) => q.side === s && q.unit === 'priest'));
+    return sing[0] && sing[1] ? PHASE_NAME.chant : sing[0] ? 'Your singers begin' : 'Their singers begin';
+  }
+  for (let i = Math.max(0, at - 3); i < Math.min(log.events.length, at + 4); i++) {
+    const o = log.events[i] as BattleEvent;
+    if (Math.abs(o.t - e.t) > 0.05) continue;
+    if (e.phase === 'kneel' && o.type === 'kneel') return side(o.squad) === 1 ? 'They kneel' : 'Your own are kneeling';
+    if (e.phase === 'parley' && o.type === 'parley') return side(o.from) === 0 ? 'Your heralds are heard' : 'Their heralds stop your line';
+    if (e.phase === 'terms' && o.type === 'terms') return o.side === 0 ? 'They take your terms' : 'Your captains take their terms';
+  }
+  return PHASE_NAME[e.phase];
+}
+
+/** Draw everything in a piece of the scene with a kit material: the terrain is built with the city's shared one. */
+function drawnWith<T extends Object3D>(object: T, km: KitMaterial): T {
+  object.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    o.material = km.material;
+    o.customDepthMaterial = km.depthMaterial;
+  });
+  return object;
 }
 
 const _right = new Vector3(), _up = new Vector3(), _flat = new Vector3(), _p = new Vector3();

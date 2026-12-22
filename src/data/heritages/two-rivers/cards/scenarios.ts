@@ -44,7 +44,7 @@ export const SCENARIOS: readonly CardDef[] = [
     when: { flags: ['stranger-debt'], after: 3 },
     options: [{
       label: 'Welcome him',
-      judge: { aspects: ['trade'], techs: ['boats', 'barter'], marks: [2, 6] },
+      judge: { aspects: ['trade'], techs: ['boats', 'barter'], marks: [2, 5] },
       outcomes: [
         { text: 'He unloaded his gift on the bank and was gone by evening. There was nowhere to do business.', gain: { timber: 0.2, brick: 0.2 }, clears: ['stranger-debt'] },
         { text: 'He paid his debt in timber, brick and grain, and stayed a day to look the place over.', gain: { food: 0.2, timber: 0.3, brick: 0.3 }, clears: ['stranger-debt'] },
@@ -135,7 +135,7 @@ export const SCENARIOS: readonly CardDef[] = [
     when: { flags: ['ox-thief-guide'], after: 2 },
     options: [{
       label: 'Follow him',
-      judge: { aspects: ['might'], techs: ['slings', 'levy'], marks: [3, 7] },
+      judge: { aspects: ['might'], techs: ['slings', 'levy'], marks: [2, 4] },
       outcomes: [
         { text: 'There were too few hunters and no one to work the flanks. The herd broke, and a hunter was gored.', gain: { food: 0.15 }, people: -0.03, clears: ['ox-thief-guide'] },
         { text: 'Slingers on the flanks turned the herd into the reeds, and the meat was carried home on poles.', gain: { food: 0.3 }, clears: ['ox-thief-guide'] },

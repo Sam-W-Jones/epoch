@@ -4,6 +4,7 @@ import { RESOURCES, emptyBundle, type Bundle, type ResourceId } from '../data/re
 import type { Mods, TechId, TreeId } from '../data/techs';
 import type { City } from './city';
 import { Rng, mix32 } from './rng';
+import { ROUND_MINUTES } from './round';
 
 /**
  * Fortune: the rules of the deck. What is in it, how a hand is dealt, how a
@@ -13,39 +14,41 @@ import { Rng, mix32 } from './rng';
  *
  * Draws are seeded by the city's own seed and the number of hands it has been
  * dealt, so a city saved and loaded is dealt the same hand.
+ *
+ * Fortune keeps the city's calendar in rounds: `day` everywhere here is the
+ * round (`state.round.no`), and a card's "days" are rounds.
  */
 
 export const HAND_SIZE = 3;
 /** A card that looms happens by itself this many dawns after it was passed over. */
 export const LOOM_DAYS = 2;
-/** Days before a card that has been played can be drawn again, unless it says otherwise. */
+/** Rounds before a card that has been played can be drawn again, unless it says otherwise. */
 export const DEFAULT_REST = 6;
-/** Days before a card that was dealt and not played can be dealt again. */
+/** Rounds before a card that was dealt and not played can be dealt again. */
 export const DEALT_REST = 2;
 /** How often a dawn hand holds a card that looms. */
-export const TROUBLE_CHANCE = 0.45;
-/** No trouble before this day: a new settlement gets a hand or two to find its feet. */
-export const FIRST_TROUBLE_DAY = 3;
+export const TROUBLE_CHANCE = 0.15;
+/** No trouble before this round: a new settlement gets a few hands to find its feet. */
+export const FIRST_TROUBLE_DAY = 6;
 /** What a named discovery adds to a judge's score, and each level of a named building. */
 export const TECH_BONUS = 3;
 export const BUILDING_BONUS = 1.5;
 /**
- * The bar rises with the city. A judge's marks are written for a city of the
- * card's first epoch whose aspects average markRef; for every point the
- * city's average stands above that, each aspect the judge names lifts both
- * marks by this much. What tells, then, is not how big the city has grown but
- * its shape: how far the things a card asks about stand above the rest, and
- * whether the discoveries and buildings it names are there. (The figure comes
- * from play: it keeps about a third of what a steady player is shown at each
- * grade through the first hour.)
+ * The bar moves with the city. A judge's marks are written for a city of the
+ * ordinary size for the card's first epoch, one whose aspects average markRef;
+ * for every point the city's average stands above that, each aspect the judge
+ * names lifts both marks by this much, and for every point below, lowers them
+ * as much. What tells, then, is not how big the city has grown but its shape:
+ * how far the things a card asks about stand above the rest, and whether the
+ * discoveries and buildings it names are there. (The figures come from play:
+ * in every ten of the first thirty rounds, they keep each grade at between a
+ * sixth and a half of what a steady player is shown.)
  */
-export const MARK_RISE = 1.3;
-/** The average aspect a card's marks are written for, by the epoch it first appears in. */
+export const MARK_RISE = 1.69;
+/** The average aspect a card's marks are written for: a city of the ordinary size for the epoch the card first appears in. */
 export function markRef(epoch: number): number {
-  return 2.5 + 3.5 * (epoch - 1);
+  return 3 + 3.5 * (epoch - 1);
 }
-/** A new city is dealt its first hand this many seconds after it is founded, without waiting for a dawn. */
-export const FIRST_HAND_AT = 45;
 /** Amounts vary by this share either way with the roll. */
 export const ROLL_SPREAD = 0.15;
 /** Extra hands a city can be owed at once. */
@@ -72,7 +75,7 @@ export interface ActiveEffect {
   card: string;
   option: number;
   grade: Grade;
-  /** Game time at which it ends. */
+  /** The round at whose dawn it ends. Set going in round N for n days, it is N + n: it tells on n dawns. */
   until: number;
 }
 
@@ -92,7 +95,7 @@ export interface ChronicleEntry {
 }
 
 export interface FortuneState {
-  /** The last day whose dawn has been seen. */
+  /** The round the city is in: always `state.round.no`. */
   day: number;
   /** Hands dealt so far. */
   draws: number;
@@ -117,7 +120,8 @@ export function newFortune(day = 1): FortuneState {
 
 // ------------------------------------------------------------------ aspects
 
-const ASPECT_OF: Record<TreeId, AspectId> = {
+/** The aspect each tree of discoveries counts toward. */
+export const ASPECT_OF: Readonly<Record<TreeId, AspectId>> = {
   agriculture: 'plenty', craft: 'craft', architecture: 'works', warfare: 'might', trade: 'trade', faith: 'faith', statecraft: 'order',
 };
 
@@ -185,10 +189,15 @@ export function standingOf(as: Record<AspectId, number>): number {
   return sum / ASPECTS.length;
 }
 
-/** The marks a judge sets for a city of a given general standing. */
+/**
+ * The marks a judge sets for a city of a given general standing: lower for a
+ * smaller city than the card was written for, higher for a larger. A mark is
+ * never below nothing (a score never is, so this changes no grade; it keeps
+ * what the table shows honest).
+ */
 export function marksFor(card: CardDef, j: Judge, standing: number): readonly [number, number] {
-  const rise = MARK_RISE * Math.max(0, standing - markRef(firstEpoch(card))) * j.aspects.length;
-  return [j.marks[0] + rise, j.marks[1] + rise];
+  const rise = MARK_RISE * (standing - markRef(firstEpoch(card))) * j.aspects.length;
+  return [Math.max(0, j.marks[0] + rise), Math.max(0, j.marks[1] + rise)];
 }
 
 /** How the city stands against an option's judge, or null if the option has none. */
@@ -250,7 +259,8 @@ export function realise(city: City, outcome: Outcome, roll: number, bonus?: Bund
   const here = Math.floor(s.population);
   if (share > 0) people = Math.min(Math.max(1, Math.round(share * eco.housing * k)), Math.max(0, eco.housing - here));
   else if (share < 0) people = -Math.min(Math.max(1, Math.round(-share * here * k)), Math.max(0, here - PEOPLE_FLOOR));
-  const knowledge = Math.max(0, (outcome.knowledge ?? 0) * eco.knowledge * k);
+  // A card's knowledge is minutes of the city's own learning, written when a hand came every five minutes.
+  const knowledge = Math.max(0, (outcome.knowledge ?? 0) * eco.knowledge * k * (ROUND_MINUTES / 5));
   return { gain, lose, knowledge, people };
 }
 
@@ -267,11 +277,20 @@ export function priceOf(city: City, option: OptionDef): Bundle {
 
 // ----------------------------------------------------------------- the deck
 
+/**
+ * The round a card's `when.day` stands for. The cards were written for days
+ * worth more than three rounds each, and are read this way rather than edited:
+ * day 3 is round 7, day 4 round 10.
+ */
+export function roundOfDay(day: number): number {
+  return 3 * day - 2;
+}
+
 function holds(city: City, when: When | undefined, day: number): boolean {
   if (!when) return true;
   const s = city.state, flags = s.fortune.flags;
   if (when.epoch && (s.epoch < when.epoch[0] || s.epoch > when.epoch[1])) return false;
-  if (when.day !== undefined && day < when.day) return false;
+  if (when.day !== undefined && day < roundOfDay(when.day)) return false;
   if (when.people !== undefined && Math.floor(s.population) < when.people) return false;
   if (when.techs?.some((t) => !city.knows(t))) return false;
   if (when.without?.some((t) => city.knows(t))) return false;
@@ -292,7 +311,7 @@ export function legendsOf(card: CardDef): LegendId[] {
   return out;
 }
 
-/** Could this card be dealt to this city on this day? */
+/** Could this card be dealt to this city in this round? */
 export function inDeck(city: City, card: CardDef, day: number): boolean {
   const f = city.state.fortune;
   if (!holds(city, card.when, day)) return false;
@@ -307,7 +326,7 @@ export function inDeck(city: City, card: CardDef, day: number): boolean {
   return true;
 }
 
-/** Everything that could be dealt today. */
+/** Everything that could be dealt in a round. */
 export function deckOf(city: City, day: number): CardDef[] {
   return city.heritage.cardList.filter((c) => inDeck(city, c, day));
 }

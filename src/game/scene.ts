@@ -1,14 +1,15 @@
 import { AdditiveBlending, BufferAttribute, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Plane, PointLight, Raycaster, RingGeometry, Vector2, Vector3, type BufferGeometry } from 'three';
-import { hourAt, isNight } from '../core/clock';
+import { isNight, SUNRISE } from '../core/clock';
+import type { BeatResult } from '../core/contest';
 import { Rng } from '../core/rng';
 import { nearestNode, buildRoadGraph } from '../core/roads';
 import type { BuildingId } from '../data/buildings';
-import { plotToWorld, worldToPlot, type MapDef, type PlotDef, type WorkSpot } from '../data/map';
+import { plotDistance, plotRect, plotToWorld, workGap, worldToPlot, type MapDef, type PlotDef, type WorkSpot } from '../data/map';
 import type { Heritage } from '../data/heritage';
+import type { MatterPlace } from '../data/matters';
 import type { TechId } from '../data/techs';
 import type { Kit } from '../kit/kit';
 import { KITS } from '../kit/kits';
-import { kitGlobals } from '../kit/material';
 import type { BuildingModel, ModelSite, WorkCtx } from '../kit/model';
 import { Pal } from '../kit/palette';
 import { Particles } from '../render/particles';
@@ -18,8 +19,10 @@ import { buildTerrain, buildWater } from '../render/terrain';
 import type { Game, GameEvent } from './game';
 import { PlotMarker, type MarkerState } from './markers';
 import { ui } from './store';
-import { Townsfolk, type Place } from './townsfolk';
+import { Townsfolk, type Muster, type Place } from './townsfolk';
 import { Weather } from './weather';
+
+type Point = readonly [number, number];
 
 interface PlotView {
   def: PlotDef;
@@ -92,6 +95,40 @@ function buildRing(clip: Plane[]): { group: Group; material: MeshBasicMaterial }
 }
 const CAMP_SEED = 4177;
 
+/*
+ * The sun follows the round, on the scene's own clock. The hour is counted on
+ * from the first day the scene showed, so it only ever grows: a dawn takes it
+ * through a short night to the next morning, never back.
+ */
+/** Where the sun stands when the day's work begins, and where it is for a city loaded in the day. */
+const DAY_START = 7.2, DAY_LOADED = 8.5;
+/** Mid-afternoon: the day's sun climbs this far and waits there for the contest. */
+const DAY_HOLD = 15;
+/** Hours a second the day's sun climbs: about four minutes from morning to mid-afternoon. */
+const DAY_CLIMB = 0.032;
+/** Late-afternoon light while the contest is told, and the dusk of the reckoning. */
+const CONTEST_HOUR = 17.2, DUSK_HOUR = 19.25;
+/** Seconds a dawn takes, from dusk to morning; the part of them spent reaching the dark before sunrise. */
+const DAWN_SECONDS = 3.2, DAWN_NIGHT_SHARE = 0.34;
+/** The last of the dawn's short night, where it lingers a moment before the sky pales. */
+const NIGHT_END = SUNRISE - 0.6;
+
+/** A raising takes this many seconds, from the level's old build time: a hut 2, a great work 5. */
+function raisingSeconds(seconds: number): number {
+  return Math.min(5, 1.5 + seconds / 25);
+}
+/**
+ * A raising waits, scaffold up, for its builders to arrive, but no longer
+ * than this many seconds: long enough for them to run from the camp to the
+ * far side of the valley.
+ */
+const RAISING_HOLD = 9.5;
+/** How soon builders try to be at a raising, in seconds: those near walk, those far run. */
+const BUILDERS_WANTED = 2.5;
+
+/** The visitors' camp at the halt, as the kits draw it: half its length along the road and half its depth, in the halt's frame. */
+const HALT_HALF = [5.0, 1.1] as const;
+
 interface Lamp {
   light: PointLight;
   power: number;
@@ -130,6 +167,8 @@ export class CityScene {
   readonly heritage: Heritage;
   private readonly kit: Kit;
   private readonly unlisten: () => void;
+  /** Aborted on dispose: it takes every listener the scene put on the canvas with it. */
+  private readonly listening = new AbortController();
   /** Time of the last frame, in milliseconds. Public so frames can be stepped by hand. */
   last = 0;
   private readonly game: Game;
@@ -152,6 +191,15 @@ export class CityScene {
   private readonly ndc = new Vector2();
   private running = false;
   private smokeClock = 0;
+  /** The plots whose buildings smoke, damaged in a quarrel and not yet mended. */
+  private readonly smoking = new Set<string>();
+  /** Where a neighbour's party waits for each kind of matter, and where it comes into the valley. */
+  private readonly musters: Record<MatterPlace, Muster>;
+  private readonly entry: Point;
+  /** The hour, counted on from the scene's first day so that it only grows. */
+  private sky = DAY_LOADED;
+  /** A dawn on its way: from the hour it began at, through the dark before sunrise, to the morning. */
+  private dawning: { from: number; night: number; to: number; t: number } | null = null;
   private shownHour = -1;
   private fpsClock = 0;
   private fpsFrames = 0;
@@ -230,42 +278,48 @@ export class CityScene {
       this.lamps.push({ light, power: 0, phase: this.rng.range(0, 10) });
     }
 
+    const main = map.roads[0]?.pts;
+    this.entry = main && main.length > 0 ? [(main[0] as Point)[0], (main[0] as Point)[1]] : [map.halt.x, map.halt.z];
+    this.musters = this.partyPlaces();
+
     this.sync();
     this.unlisten = game.on((e) => this.handle(e));
 
+    const signal = this.listening.signal;
     canvas.addEventListener('pointermove', (e) => {
       this.pointer = [e.clientX, e.clientY];
       this.pointerMoved = true;
       if (this.press && Math.hypot(e.clientX - this.press[0], e.clientY - this.press[1]) > 6) this.dragging = true;
-    });
+    }, { signal });
     canvas.addEventListener('pointerleave', () => {
       this.pointer = null;
       this.pointerMoved = true;
-    });
+    }, { signal });
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button === 0) this.press = [e.clientX, e.clientY];
       this.dragging = false;
-    });
+    }, { signal });
     canvas.addEventListener('pointerup', (e) => {
       const click = e.button === 0 && this.press !== null && !this.dragging;
       this.press = null;
       this.dragging = false;
       if (click) this.game.select(this.pick(e.clientX, e.clientY));
-    });
+    }, { signal });
   }
 
   // ------------------------------------------------------------- city → scene
 
-  /** Make the scene match the city exactly, with no animation. */
+  /** Make the scene match the city exactly, with no animation: the buildings, the sun, the neighbour's party. */
   sync(): void {
     const city = this.game.city;
     this.people.reset();
+    this.smoking.clear();
     for (const v of this.views) {
       const ps = city.plot(v.def.id);
       v.site.clear();
-      if (!ps || !ps.building) continue;
-      if (ps.level > 0) v.site.place(this.model(v, ps.building, ps.level, 0));
-      if (ps.job?.active) this.begin(v, ps.building, ps.job.level, ps.level, true);
+      if (!ps || !ps.building || ps.level < 1) continue;
+      v.site.place(this.model(v, ps.building, ps.level, 0));
+      if (ps.damaged) this.smoking.add(v.def.id);
     }
     for (const w of this.works) {
       w.site.clear();
@@ -279,6 +333,10 @@ export class CityScene {
     if (city.state.epoch >= 2) this.kerbSite.place(this.kit.kerbs(this.kerbCtx));
     this.weather.sync(city);
     this.refresh();
+    // The light the round is in: a city loaded in the day is in the morning, one in the reckoning at dusk.
+    this.dawning = null;
+    this.sky = city.state.round.phase === 'day' ? DAY_LOADED : this.wantedHour();
+    this.sendParty(true);
   }
 
   /** What a public work's recipe may ask of the map, in the work's own frame. */
@@ -329,33 +387,90 @@ export class CityScene {
       this.raiseWork(e.tech, e.rank);
       return;
     }
-    if (e.type !== 'started' && e.type !== 'built' && e.type !== 'demolished') return;
+    if (e.type === 'dawn') {
+      // The sun comes up, and today's neighbour comes up the road as yesterday's goes.
+      this.beginDawn();
+      this.sendParty(false);
+      return;
+    }
+    if (e.type === 'contest') {
+      // Whoever of the neighbour's people is still on the road is there by the first beat.
+      this.people.settleParty();
+      return;
+    }
+    if (e.type === 'beat') {
+      this.people.settleParty();
+      this.showBeat(e.place, e.result, e.decisive);
+      return;
+    }
+    if (e.type !== 'built' && e.type !== 'demolished' && e.type !== 'damaged' && e.type !== 'mended') return;
     const v = this.byId.get(e.plot);
     if (!v) return;
     switch (e.type) {
-      case 'started':
-        this.begin(v, e.building, e.level, e.from, true);
-        break;
       case 'built':
-        v.site.finish(this.model(v, e.building, e.level, 0));
-        this.people.releaseBuilders(v.def.id);
-        this.refresh();
+        this.smoking.delete(v.def.id);
+        this.raise(v, e.building, e.level, e.from);
         break;
       case 'demolished':
+        this.smoking.delete(v.def.id);
         v.site.raze();
         this.people.releaseBuilders(v.def.id, false);
         this.refresh();
         break;
+      case 'damaged':
+        this.smoking.add(v.def.id);
+        this.gush(v);
+        break;
+      case 'mended':
+        this.smoking.delete(v.def.id);
+        v.site.hop();
+        break;
     }
   }
 
-  /** Start drawing a job: the model to raise, the scaffold, and the builders. */
-  private begin(v: PlotView, building: BuildingId, level: number, from: number, callBuilders: boolean): void {
+  /**
+   * Raise what a plot has just been given, by itself and in a few seconds:
+   * longer for what took longer to build. An upgrade adds to what stands; a
+   * rebuild pulls it down first. The plot answers at once (the old building
+   * comes down, the scaffold goes up), then waits for the builders before the
+   * building itself rises; if none can come, or they are too long about it,
+   * it rises without them. A raising still going on here is finished at
+   * once, so the new one starts from what the city had.
+   */
+  private raise(v: PlotView, building: BuildingId, level: number, from: number): void {
+    if (v.site.busy) {
+      if (from > 0) v.site.place(this.model(v, building, from, 0));
+      else v.site.clear();
+    }
     const next = this.model(v, building, level, from);
     // A rebuild changes every part; an addition leaves the old ones standing.
     const rebuild = from > 0 && next.partCount > 0 && !hasStanding(next);
-    v.site.begin(next, { replace: rebuild, scaffold: from === 0 || rebuild || this.kit.scaffolded.includes(building) });
-    if (!callBuilders) return;
+    const scaffold = from === 0 || rebuild || this.kit.scaffolded.includes(building);
+    const duration = raisingSeconds(this.heritage.level(building, level)?.seconds ?? 20);
+    const id = v.def.id;
+    v.site.build(next, {
+      duration,
+      replace: rebuild,
+      scaffold,
+      hold: RAISING_HOLD,
+      onDone: () => {
+        // The finished building, drawn whole, so that whatever comes to it next starts from all of it.
+        const ps = this.game.city.plot(id);
+        if (ps?.building === building && ps.level === level) v.site.place(this.model(v, building, level, 0));
+        this.people.releaseBuilders(id);
+      },
+    });
+    // The builders hurry over; the building rises when the first of them is at work.
+    if (!this.sendBuilders(v, building, next, BUILDERS_WANTED, () => v.site.go())) v.site.go();
+    this.refresh();
+  }
+
+  /**
+   * Two builders to a raising: where they stand round it and what they face,
+   * and how soon they are wanted. `onArrive` when the first is at work.
+   * False if nobody can come (no dry ground to stand on, or every builder busy).
+   */
+  private sendBuilders(v: PlotView, building: BuildingId, next: BuildingModel, within: number, onArrive: () => void): boolean {
     const c = next.core;
     let spots: [number, number][] = [[c.x + c.w / 2 + 0.9, c.z + c.d * 0.2], [c.x - c.w * 0.2, c.z + c.d / 2 + 0.9], [c.x - c.w / 2 - 0.9, c.z], [c.x + c.w * 0.2, c.z - c.d / 2 - 0.9]];
     let face: [number, number] = [c.x, c.z];
@@ -365,7 +480,206 @@ export class CityScene {
       face = [0, gz];
     }
     const dry = spots.map(([lx, lz]) => plotToWorld(v.def, lx, lz)).filter(([x, z]) => this.map.heightAt(x, z) > this.map.waterY + 0.1);
-    if (dry.length > 0) this.people.callBuilders(v.def.id, dry, plotToWorld(v.def, face[0], face[1]));
+    if (dry.length === 0) return false;
+    return this.people.callBuilders(v.def.id, dry, plotToWorld(v.def, face[0], face[1]), within, onArrive);
+  }
+
+  // ------------------------------------------------------- the neighbour comes
+
+  /**
+   * Where a neighbour's party waits for each kind of matter, worked out from
+   * the map: on the road just outside the gate; out on the road beyond it,
+   * toward the edge of the valley; on the town side of the first field
+   * outside the wall, looking over it; a few steps up from the landing,
+   * facing the town; and in the square, facing the great building.
+   */
+  private partyPlaces(): Record<MatterPlace, Muster> {
+    const map = this.map;
+    const main: readonly Point[] = map.roads[0]?.pts ?? [this.entry];
+    const edge = this.entry;
+    const heading = (from: Point, to: Point): number => Math.atan2(to[0] - from[0], to[1] - from[1]);
+    const toward = (from: Point, to: Point, by: number): Point => {
+      const dx = to[0] - from[0], dz = to[1] - from[1], len = Math.hypot(dx, dz) || 1;
+      return [from[0] + (dx / len) * by, from[1] + (dz / len) * by];
+    };
+
+    // The gate: where the main road passes the wall, on the side the road comes in by.
+    let gate: Point = [map.halt.x, map.halt.z];
+    const wall = map.plots.find((p) => p.kind === 'wall');
+    if (wall) {
+      const sides = [wall.cx - wall.w / 2, wall.cx + wall.w / 2].map((lx) => plotToWorld(wall, lx, wall.gateZ ?? wall.cz));
+      gate = sides.sort((a, b) => Math.hypot(a[0] - edge[0], a[1] - edge[1]) - Math.hypot(b[0] - edge[0], b[1] - edge[1]))[0] as Point;
+    }
+    const atGate = nearestOn(main, ...toward(gate, [map.halt.x, map.halt.z], 5.5));
+    const onRoad = nearestOn(main, edge[0] + (gate[0] - edge[0]) * 0.25, edge[1] + (gate[1] - edge[1]) * 0.25);
+
+    // The fields: beside the first field outside the wall, on its side toward the gate.
+    let fields: Muster = { x: atGate[0], z: atGate[1], face: heading(atGate, gate), across: 3 };
+    const field = map.plots.filter((p) => p.kind === 'field').sort((a, b) => a.epoch - b.epoch)[0];
+    if (field) {
+      const [gx, gz] = worldToPlot(field, gate[0], gate[1]);
+      const lx = gx - field.cx, lz = gz - field.cz;
+      const local: Point = Math.abs(lx) / (field.w / 2) >= Math.abs(lz) / (field.d / 2)
+        ? [field.cx + Math.sign(lx) * (field.w / 2 + 1.4), field.cz]
+        : [field.cx, field.cz + Math.sign(lz) * (field.d / 2 + 1.4)];
+      const at = plotToWorld(field, local[0], local[1]);
+      const middle = plotRect(field);
+      fields = { x: at[0], z: at[1], face: heading(at, [middle.x, middle.z]), across: 3 };
+    }
+
+    // The water: up from the landing along the road that ends there, facing the town.
+    const landing: Point = [map.landing.x, map.landing.z];
+    let inland: Point = [map.plaza.x, map.plaza.z];
+    let best = Infinity;
+    for (const road of map.roads) {
+      const n = road.pts.length;
+      if (n < 2) continue;
+      for (const [end, next] of [[road.pts[0], road.pts[1]], [road.pts[n - 1], road.pts[n - 2]]] as [Point, Point][]) {
+        const d = Math.hypot(end[0] - landing[0], end[1] - landing[1]);
+        if (d < best) {
+          best = d;
+          inland = next;
+        }
+      }
+    }
+    const atWater = toward(landing, inland, 3.0);
+
+    // The square: a step back from its middle, facing the great building.
+    const monument = map.plots.find((p) => p.kind === 'monument');
+    const plaza: Point = [map.plaza.x, map.plaza.z];
+    const great: Point = monument ? [plotRect(monument).x, plotRect(monument).z] : [plaza[0] - 10, plaza[1]];
+    const inSquare = toward(plaza, great, -1.2);
+
+    return {
+      gate: { x: atGate[0], z: atGate[1], face: heading(atGate, gate), across: 3 },
+      road: { x: onRoad[0], z: onRoad[1], face: heading(onRoad, gate), across: 3 },
+      fields,
+      water: { x: atWater[0], z: atWater[1], face: heading(atWater, inland), across: 2 },
+      plaza: { x: inSquare[0], z: inSquare[1], face: heading(inSquare, great), across: 3 },
+    };
+  }
+
+  /**
+   * Could one of a neighbour's people stand here? On dry ground inside the
+   * valley, and clear of every plot, every public work and canal (built or
+   * not), the founders' camp and the visitors' camp at the halt.
+   */
+  private readonly standable = (x: number, z: number): boolean => {
+    const map = this.map, S = map.slab;
+    if (x < S.x0 + 1 || x > S.x1 - 1 || z < S.z0 + 1 || z > S.z1 - 1) return false;
+    if (map.heightAt(x, z) < map.waterY + 0.1) return false;
+    if (workGap(map, x, z) < 0.4) return false;
+    for (const p of map.plots) if (plotDistance(p, x, z) < 0.3) return false;
+    const camp = this.campSite.current?.core;
+    if (camp && Math.abs(x - map.camp.x - camp.x) < camp.w / 2 + 0.4 && Math.abs(z - map.camp.z - camp.z) < camp.d / 2 + 0.4) return false;
+    const [hx, hz] = worldToPlot(map.halt, x, z);
+    return Math.abs(hx) > HALT_HALF[0] + 0.4 || Math.abs(hz) > HALT_HALF[1] + 0.4;
+  };
+
+  /**
+   * Today's neighbour sends its people to the matter's place, and whoever came
+   * yesterday goes. A city sends one or two more than a band. With `now`, they
+   * are simply there.
+   */
+  private sendParty(now: boolean): void {
+    const r = this.game.city.state.round;
+    const place = this.heritage.matters[r.meets.matter]?.place ?? 'gate';
+    const count = 4 + (this.heritage.rivals[r.meets.foe] ? 1 : 0) + (r.no % 2);
+    this.people.sendParty(this.musters[place], count, this.entry, this.standable, now);
+  }
+
+  /**
+   * The telling has reached a beat: something shows where the neighbour
+   * waits. Gold motes for a beat the city won, a dark puff (and the
+   * neighbour's people cheering) for one it lost, a little dust for a battle
+   * neither side could win; twice as much for the decisive beat.
+   */
+  private showBeat(place: MatterPlace, result: BeatResult, decisive: boolean): void {
+    const at = this.musters[place];
+    const x = at.x + Math.sin(at.face) * 2.2, z = at.z + Math.cos(at.face) * 2.2;
+    const y = Math.max(this.map.heightAt(x, z), this.map.waterY);
+    const n = decisive ? 2 : 1, spread = decisive ? 2.2 : 1.6;
+    const rng = this.rng;
+    if (result === 'won') {
+      for (let i = 0; i < 36 * n; i++) this.mote(x + rng.range(-spread, spread), y + rng.range(0.2, 2.2), z + rng.range(-spread, spread), decisive ? 1.6 : 1.2);
+    } else if (result === 'lost') {
+      for (let i = 0; i < 12 * n; i++) {
+        this.particles.emit({
+          x: x + rng.range(-spread, spread) * 0.7, y: y + rng.range(0.3, 1.5), z: z + rng.range(-spread, spread) * 0.7,
+          vx: rng.range(-0.9, 0.9), vy: rng.range(0.5, 1.3), vz: rng.range(-0.9, 0.9),
+          life: rng.range(2.4, 3.8), size: rng.range(0.9, 1.4), sizeEnd: rng.range(2.6, 3.8), color: GLOOM, alpha: 0.5, lift: 0.08,
+        });
+      }
+      this.people.cheerParty(decisive ? 2.6 : 1.8);
+    } else {
+      for (let i = 0; i < 10; i++) {
+        this.particles.emit({
+          x: x + rng.range(-spread, spread), y: y + rng.range(0.1, 0.6), z: z + rng.range(-spread, spread),
+          vx: rng.range(-0.7, 0.7), vy: rng.range(0.2, 0.6), vz: rng.range(-0.7, 0.7),
+          life: rng.range(1.6, 2.6), size: rng.range(0.7, 1.1), sizeEnd: rng.range(2, 3), color: SMOKE, alpha: 0.32, lift: 0.1,
+        });
+      }
+    }
+  }
+
+  /** A building has been damaged: a gust of dark smoke from it, before it settles to a steady smoulder. */
+  private gush(v: PlotView): void {
+    const c = v.site.current?.core;
+    if (!c) return;
+    for (let i = 0; i < 16; i++) {
+      const [x, z] = plotToWorld(v.def, c.x + this.rng.range(-0.45, 0.45) * c.w, c.z + this.rng.range(-0.45, 0.45) * c.d);
+      this.particles.emit({
+        x, y: v.y + (c.y ?? 0) + this.rng.range(0.3, c.h), z,
+        vx: this.rng.range(-0.6, 0.6), vy: this.rng.range(0.8, 1.6), vz: this.rng.range(-0.6, 0.6),
+        life: this.rng.range(3, 5), size: this.rng.range(0.8, 1.3), sizeEnd: this.rng.range(3, 4.5), color: SCORCH, alpha: 0.42, lift: 0.12,
+      });
+    }
+  }
+
+  // ------------------------------------------------------------------- the sun
+
+  /** Where the round wants the sun, as an hour of the day: mid-afternoon in the day, late afternoon while the contest is told, dusk once it has been. */
+  private wantedHour(): number {
+    if (this.game.city.state.round.phase === 'day') return DAY_HOLD;
+    const c = ui.getState().contest;
+    return c && c.shown < c.record.beats.length ? CONTEST_HOUR : DUSK_HOUR;
+  }
+
+  /** A new dawn: through a short night to the morning, always onward. */
+  private beginDawn(): void {
+    const from = this.sky;
+    const base = Math.floor(from / 24) * 24;
+    // Before the morning of this day, the morning is today's; otherwise tomorrow's.
+    const day = from - base < DAY_START - 0.3 ? base : base + 24;
+    this.dawning = { from, night: Math.max(from, day + NIGHT_END), to: day + DAY_START, t: 0 };
+  }
+
+  /** Move the sun on: along a dawn while one is on its way, else toward where the round wants it, and never back. */
+  private moveSun(dt: number): void {
+    const d = this.dawning;
+    if (d) {
+      d.t += dt / DAWN_SECONDS;
+      if (d.t >= 1) {
+        this.sky = d.to;
+        this.dawning = null;
+      } else if (d.t < DAWN_NIGHT_SHARE) {
+        this.sky = d.from + (d.night - d.from) * smooth(d.t / DAWN_NIGHT_SHARE);
+      } else {
+        this.sky = d.night + (d.to - d.night) * smooth((d.t - DAWN_NIGHT_SHARE) / (1 - DAWN_NIGHT_SHARE));
+      }
+      return;
+    }
+    const base = Math.floor(this.sky / 24) * 24;
+    const day = this.game.city.state.round.phase === 'day';
+    // A day that finds the sun already low has missed its dawn: give it one.
+    if (day && this.sky - base > DAY_HOLD + 1.5) {
+      this.beginDawn();
+      return;
+    }
+    const gap = base + this.wantedHour() - this.sky;
+    if (gap <= 0) return;
+    const rate = day ? DAY_CLIMB * Math.min(1, 0.3 + gap / 2) : Math.max(0.35, gap * 1.4);
+    this.sky += Math.min(gap, rate * dt);
   }
 
   private model(v: PlotView, building: BuildingId, level: number, prevLevel: number): BuildingModel {
@@ -485,10 +799,22 @@ export class CityScene {
     this.running = false;
   }
 
-  /** Stop for good and give the graphics memory back. The canvas cannot be drawn on again. */
+  /**
+   * Stop for good and give everything back: the game's ear and the canvas's,
+   * every site's own materials (a site with nothing standing is not in the
+   * scene any more, but its materials may have been drawn), and then the
+   * stage, which frees whatever the scene still holds. The canvas cannot be
+   * drawn on again.
+   */
   dispose(): void {
     this.stop();
     this.unlisten();
+    this.listening.abort();
+    for (const v of this.views) v.site.dispose();
+    for (const w of this.works) w.site.dispose();
+    this.campSite.dispose();
+    this.kerbSite.dispose();
+    this.weather.dispose();
     this.stage.dispose();
   }
 
@@ -496,6 +822,11 @@ export class CityScene {
     this.stage.resize(width, height);
   }
 
+  /**
+   * One frame, at `now` milliseconds of real time. The scene keeps its own
+   * clock: everything here moves on the real seconds since the last frame.
+   * The game is only told a frame has passed, so it can keep its save fresh.
+   */
   frame(now: number): void {
     const elapsed = Math.max(0, (now - this.last) / 1000);
     const dt = Math.min(0.05, elapsed);
@@ -503,8 +834,7 @@ export class CityScene {
     const time = now / 1000;
     const game = this.game, city = game.city;
 
-    game.advance(dt);
-    const gdt = Math.min(0.2, dt * game.speed);
+    game.frame(elapsed);
 
     if (this.pointerMoved && !this.dragging) {
       this.pointerMoved = false;
@@ -515,8 +845,7 @@ export class CityScene {
     const { selected, hover } = ui.getState();
     for (const v of this.views) {
       const id = v.def.id, ps = city.plot(id);
-      if (ps?.job?.active) v.site.setProgress(Math.min(1, (ps.job.done + game.lead) / ps.job.total));
-      v.site.update(gdt);
+      v.site.update(dt);
       let state: MarkerState = 'hidden';
       if (id === selected) state = 'selected';
       else if (id === hover) state = 'hover';
@@ -524,33 +853,35 @@ export class CityScene {
       // Ground a new epoch opens shows itself as the change reaches it.
       else if (this.wave && v.def.epoch === city.state.epoch && v.reach > this.wave.r) state = 'hidden';
       else if (!ps?.building) state = 'empty';
-      else if (ps.level === 0 && ps.job && !ps.job.active) state = 'queued';
       v.marker.set(state, time);
     }
 
-    for (const w of this.works) w.site.update(gdt);
-    this.campSite.update(gdt);
-    this.kerbSite.update(gdt);
-    this.sweep(gdt);
-    this.weather.update(gdt, time, city);
+    for (const w of this.works) w.site.update(dt);
+    this.campSite.update(dt);
+    this.kerbSite.update(dt);
+    this.sweep(dt);
+    this.weather.update(dt, time, city);
 
-    const hour = hourAt(game.time);
+    this.moveSun(dt);
+    const hour = ((this.sky % 24) + 24) % 24;
     if (Math.abs(hour - this.shownHour) > 0.004) {
       this.shownHour = hour;
       this.stage.setHour(hour);
     }
 
-    this.people.setPopulation(city.state.population);
-    this.people.update(gdt, time, isNight(hour));
-    this.smoke(gdt);
+    // The contest has already changed the people: the fallen are gone and any settlers it won are here.
+    // The streets keep yesterday's count until the telling has reached its end, as the top bar does.
+    if (!this.game.telling) this.people.setPopulation(city.state.population);
+    this.people.update(dt, time, isNight(hour));
+    this.smoke(dt);
 
-    const night = kitGlobals.uGlow.value;
+    const night = this.stage.glow;
     for (const lamp of this.lamps) {
       const flicker = 0.86 + 0.14 * Math.sin(time * 9.0 + lamp.phase) * Math.sin(time * 5.3 + lamp.phase * 2.1);
       lamp.light.intensity = lamp.power * night * flicker;
     }
 
-    this.particles.update(gdt, this.stage.pixelsPerUnit, this.stage.ambientTint);
+    this.particles.update(dt, this.stage.pixelsPerUnit, this.stage.ambientTint);
     this.stage.render(time);
 
     this.fpsFrames++;
@@ -562,7 +893,7 @@ export class CityScene {
     }
   }
 
-  /** Cooking fires, kilns and altars: thin smoke from everything that burns. */
+  /** Cooking fires, kilns and altars: thin smoke from everything that burns. A damaged building smoulders darker, until it is mended. */
   private smoke(dt: number): void {
     this.smokeClock += dt;
     if (this.smokeClock < 0.4) return;
@@ -580,6 +911,10 @@ export class CityScene {
     }
     for (const v of this.views) {
       if ((city.plot(v.def.id)?.level ?? 0) < 1 || v.site.busy) continue;
+      if (this.smoking.has(v.def.id)) {
+        this.smoulder(v);
+        continue;
+      }
       const sources = v.site.current?.smoke;
       if (!sources) continue;
       for (const [lx, ly, lz] of sources) {
@@ -587,6 +922,20 @@ export class CityScene {
         const [x, z] = plotToWorld(v.def, lx, lz);
         this.puff(x, v.y + ly, z);
       }
+    }
+  }
+
+  /** Two puffs of dark smoke from the top of a damaged building. */
+  private smoulder(v: PlotView): void {
+    const c = v.site.current?.core;
+    if (!c) return;
+    for (let i = 0; i < 2; i++) {
+      const [x, z] = plotToWorld(v.def, c.x + this.rng.range(-0.3, 0.3) * c.w, c.z + this.rng.range(-0.3, 0.3) * c.d);
+      this.particles.emit({
+        x, y: v.y + (c.y ?? 0) + c.h * this.rng.range(0.6, 0.95), z,
+        vx: 0.3 + this.rng.range(-0.12, 0.12), vy: this.rng.range(0.8, 1.2), vz: -0.12 + this.rng.range(-0.1, 0.1),
+        life: this.rng.range(5, 7), size: 0.6, sizeEnd: this.rng.range(3, 4.2), color: SCORCH, alpha: 0.3, lift: 0.14,
+      });
     }
   }
 
@@ -649,5 +998,31 @@ function hitBox(ox: number, oy: number, oz: number, dx: number, dy: number, dz: 
   return tMax < 0 ? Infinity : tMin;
 }
 
+/** The point on a line of road nearest a point. */
+function nearestOn(pts: readonly Point[], x: number, z: number): Point {
+  let best: Point = pts[0] ?? [x, z], bestD = Infinity;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [ax, az] = pts[i] as Point, [bx, bz] = pts[i + 1] as Point;
+    const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz;
+    const t = len2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2)) : 0;
+    const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z);
+    if (d < bestD) {
+      bestD = d;
+      best = [px, pz];
+    }
+  }
+  return best;
+}
+
+/** Slow out, slow in. */
+function smooth(t: number): number {
+  const k = Math.min(1, Math.max(0, t));
+  return k * k * (3 - 2 * k);
+}
+
 const SMOKE = new Color(0.86, 0.84, 0.82);
 const MOTE = new Color().copy(Pal.gold).lerp(new Color(1, 0.95, 0.7), 0.4);
+/** A beat lost: a dark puff where the neighbour waits. */
+const GLOOM = new Color(0.17, 0.15, 0.15);
+/** A damaged building's smoke: darker than a hearth's. */
+const SCORCH = new Color(0.3, 0.28, 0.26);

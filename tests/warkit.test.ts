@@ -88,7 +88,7 @@ describe('battle playback', () => {
       seed,
       sides: [
         {
-          name: 'Us', heritage: id, arms: h.techList.map((t) => t.id),
+          name: 'Us', heritage: id, arms: h.techList.map((t) => t.id), faith: 6, order: 6,
           squads: [
             { unit: 'spear', men: 16, rank: 0, sector: 'centre' },
             { unit: 'guard', men: 12, rank: 1, sector: 'centre' },

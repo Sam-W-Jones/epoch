@@ -1,14 +1,20 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { ARMY_ROOM, REPEAT_PRIZE, companyName, foeArmy, isReady, type Company } from '../../core/army';
-import { odds } from '../../core/battle/sim';
-import type { ArmySetup, SquadSetup } from '../../core/battle/types';
-import { epochDef } from '../../data/epochs';
-import { heritageOf, type Heritage } from '../../data/heritages';
-import { RESOURCES, RESOURCE_INFO, type Bundle } from '../../data/resources';
-import { SECTOR_NAME, SECTOR_ROOM, STANCES, STANCE_INFO, VETERANCY, rankOf, unitStats, type FoeDef, type Sector, type UnitDef, type UnitId, type Wing } from '../../data/units';
-import { duration, whole } from '../describe';
+import { useState, type ReactNode } from 'react';
+import { useStore } from 'zustand';
+import './host.css';
+import { ARMY_ROOM, canMarch, companyName, isReady, type Company } from '../../core/army';
+import type { City, Economy, NeighbourView } from '../../core/city';
+import { VOICE, voices } from '../../core/contest';
+import { aspects } from '../../core/fortune';
+import { ENEMY_AT, RESPECT_AT, hostOf, valuesOf } from '../../core/region';
+import { ASPECTS, ASPECT_INFO, type AspectId } from '../../data/cards/types';
+import { heritageOf } from '../../data/heritages';
+import { RESOURCES, type Bundle } from '../../data/resources';
+import { HOLD_NAME, TEMPERS, TIER_NAME } from '../../data/rivals';
+import { SECTOR_NAME, SECTOR_ROOM, SOLDIER_IDS, STANCES, STANCE_INFO, VETERANCY, isPeaceful, rankOf, unitStats, type Sector, type UnitDef, type UnitId, type Wing } from '../../data/units';
+import { whole } from '../describe';
 import type { Game } from '../game';
 import { ui } from '../store';
+import { aweWords, compare, softerSide, termsWords } from '../odds';
 import { ICON } from './icons';
 import { Bar, Cost } from './parts';
 
@@ -69,71 +75,161 @@ export const UNIT_ICON: Record<UnitId | 'war', ReactNode> = {
       <circle cx="8" cy="7.500" r="1.800" fill="#0e1424" opacity="0.6" />
     </g>,
   ),
+  // A hand drum, and the sound coming off it.
+  priest: glyph(
+    <g stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" fill="none">
+      <ellipse cx="6" cy="10" rx="3.6" ry="2.6" fill="currentColor" stroke="none" />
+      <path d="M10.500 5.500c1 .800 1.600 1.900 1.700 3.200M12.300 3.200c1.600 1.300 2.500 3.200 2.600 5.300" />
+      <path d="M6 7.400V3.500" />
+    </g>,
+  ),
+  // A herald's staff with its two ribbons.
+  envoy: glyph(
+    <g stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none">
+      <path d="M8 14.500V4" />
+      <circle cx="8" cy="2.700" r="1.500" fill="currentColor" stroke="none" />
+      <path d="M8 5.500c-2.500.300-3.600 1.600-3.400 3.600M8 5.500c2.500.300 3.600 1.600 3.400 3.600" strokeWidth="1.100" />
+    </g>,
+  ),
 };
 
-/** The war button on the top bar. */
+/** The host button on the top bar. */
 export function WarChip({ game, on, onClick }: { game: Game; on: boolean; onClick: () => void }): ReactNode {
+  const contest = useStore(ui, (s) => s.contest);
   const city = game.city, army = city.state.army;
+  const total = army.companies.length;
   const ready = army.companies.filter(isReady).length;
-  const next = city.foes().find((f) => f.open && f.beaten === 0);
-  const resting = city.resting;
   const known = game.heritage.unitList.some((u) => city.unitKnown(u.id));
-  let line = 'No soldiers yet';
+  // While a contest is being told, the figures are as they stood before it: a battle's dead would give the result away.
+  const before = contest && contest.before && contest.shown < contest.record.beats.length ? contest.before : null;
+  const soldiers = before ? before.soldiers : city.soldiers;
+  const renown = before ? before.renown : army.renown;
+  // The sheet it opens shows the city after the contest, so it stays shut until the telling is done.
+  const telling = game.telling;
+  // Whether the host is idle is read from the same figures as the rest: a host wiped out in the battle is not grey before it is told.
+  const idle = before ? before.soldiers === 0 : total === 0;
+  let line = 'No companies yet';
   if (!known) line = 'Needs a discovery of war';
-  else if (resting > 0) line = `Resting ${duration(resting)}`;
-  else if (army.companies.length) line = ready === army.companies.length ? 'Ready to march' : `${ready} of ${army.companies.length} ready`;
+  else if (before && contest?.record.battle) line = 'Awaiting word';
+  else if (total) line = ready === total ? `${total} ${total === 1 ? 'company' : 'companies'}` : `${ready} of ${total} fit to fight`;
   return (
-    <button className={`store war-chip${on ? ' on' : ''}${army.companies.length ? '' : ' idle'}`} onClick={onClick} title="The war council (W): muster companies, set the line and march on an enemy.">
+    <button
+      className={`store war-chip${on ? ' on' : ''}${idle ? ' idle' : ''}`}
+      onClick={onClick}
+      disabled={telling}
+      title={telling ? 'Awaiting word: the contest is still being told.' : 'The host and the neighbours (W): muster companies, set the line and see how each neighbour stands.'}
+    >
       <span className="glyph">{UNIT_ICON.war}</span>
       <div>
         <div className="store-line">
           <b>
-            {city.soldiers > 0 ? city.soldiers : 'War'}
-            {city.soldiers > 0 && <span> under arms</span>}
+            {soldiers > 0 ? soldiers : 'Host'}
+            {soldiers > 0 && <span> under arms</span>}
           </b>
-          {army.renown > 0 && <em title="Renown: what the city's victories have made its name worth">★ {army.renown}</em>}
+          {renown > 0 && <em title="Renown: what the city's victories have made its name worth">★ {renown}</em>}
         </div>
         <small>{line}</small>
       </div>
-      {next && ready > 0 && resting <= 0 && <em className="badge">!</em>}
     </button>
   );
 }
 
-/** What the omens say about a battle, from the share of trials it was won in. */
-function omen(p: number): { text: string; pips: number; tone: string } {
-  if (p >= 0.9) return { text: 'The omens could not be better.', pips: 5, tone: 'good' };
-  if (p >= 0.7) return { text: 'The omens are good.', pips: 4, tone: 'good' };
-  if (p >= 0.45) return { text: 'The omens are mixed. It could go either way.', pips: 3, tone: '' };
-  if (p >= 0.2) return { text: 'The omens are poor.', pips: 2, tone: 'bad' };
-  return { text: 'The omens are dire.', pips: 1, tone: 'bad' };
-}
+/** A number to one place, or to none when it has none. */
+const tenth = (v: number): string => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1));
+
+/** A figure with its sign, the minus a real one. */
+const signed = (v: number): string => (v > 0.5 ? `+${Math.round(v)}` : v < -0.5 ? `−${Math.round(-v)}` : '0');
 
 const LINE: readonly Wing[] = ['left', 'centre', 'right'];
 
-/** The war council: the army, where it stands, and whom it might march on. */
+type Tab = 'host' | 'neighbours';
+/** The council opens on the page it was last left at. */
+let lastTab: Tab = 'host';
+
+/** Is the day over? Nothing in the host can be changed until the next dawn. */
+const dayDone = (game: Game): boolean => game.city.state.round.phase === 'reckoning';
+
+/**
+ * What taking people out of the city's work does to it. Soldiers do not work:
+ * they eat, and they make nothing. People free to work are not all at work: a
+ * city with more of them than its buildings want loses no hands by it until
+ * they run short. The warning is for a city whose buildings want more hands
+ * than would be left.
+ */
+function workEffect(eco: Economy, men: number): { line: string; warn: string | null } {
+  const free = Math.max(0, eco.workforce - men);
+  const atWork = Math.min(eco.wanted, eco.workforce);
+  const stay = Math.min(eco.wanted, free);
+  const fewer = atWork - stay;
+  const them = `${men} ${men === 1 ? 'man' : 'men'}`;
+  if (fewer <= 0) return { line: `${them}, ${men === 1 ? '' : 'all '}from those with no work: no post goes unfilled`, warn: null };
+  const line = `${them}: ${fewer} fewer ${fewer === 1 ? 'hand' : 'hands'} at work, leaving ${stay}`;
+  const now = Math.max(0, eco.wanted - eco.workforce);
+  const after = Math.max(0, eco.wanted - free);
+  const posts = `${after} ${after === 1 ? 'post' : 'posts'}`;
+  const more = now > 0 ? `, ${after - now} more than now` : '';
+  return {
+    line,
+    warn: after > now
+      ? `The buildings want ${eco.wanted} workers and ${free} would be left: ${posts} would go unfilled${more}, and what they make would be lost. Better to wait until the city has more people than its buildings want.`
+      : null,
+  };
+}
+
+/** Is a neighbour shown in full? One that is known, and the ones met today and tomorrow, which may be known to nobody else yet. */
+const shownIn = (city: City, n: NeighbourView): boolean => n.known || n.id === city.state.round.meets.foe || n.id === city.state.round.next.foe;
+
+/** The card's badge: who is met today, and who tomorrow. */
+function whenOf(city: City, id: string): string | null {
+  const r = city.state.round;
+  const today = id === r.meets.foe, tomorrow = id === r.next.foe, over = r.phase === 'reckoning';
+  if (today && tomorrow) return over ? 'Met today, and again tomorrow' : 'Today and tomorrow';
+  if (today) return over ? 'Met today' : 'Meets you today';
+  return tomorrow ? 'Tomorrow' : null;
+}
+
+/** How many times a neighbour has grown, in words. */
+const grownWords = (n: number): string => `grown stronger ${n === 1 ? 'once' : n === 2 ? 'twice' : n === 3 ? 'three times' : `${n} times`}`;
+
+/** The host and the neighbours: the council the W key opens. */
 export function WarCouncil({ game }: { game: Game }): ReactNode {
-  const h = game.heritage, city = game.city, army = city.state.army;
-  const [picked, setPicked] = useState<number | null>(null);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const foes = city.foes();
-  const foeEntry = foes.find((f) => f.foe.id === chosen) ?? foes.find((f) => f.open && f.beaten === 0) ?? [...foes].reverse().find((f) => f.open) ?? foes[0];
-  const company = picked === null ? undefined : city.company(picked);
-  const resting = city.resting;
+  useStore(ui, (s) => s.tick);
+  const [tab, setTabNow] = useState<Tab>(lastTab);
+  const setTab = (t: Tab): void => {
+    lastTab = t;
+    setTabNow(t);
+  };
+  const city = game.city, army = city.state.army, eco = city.economy;
+  const known = city.neighbours().filter((n) => shownIn(city, n)).length;
+  const closed = dayDone(game);
+  const leave = (): void => ui.setState({ panel: closed && ui.getState().contest ? 'contest' : 'none' });
 
   return (
-    <section className="war" aria-label="The war council">
+    <section className="war host" aria-label="The host and the neighbours">
       <header className="war-head">
-        <div className="tech-title">
-          <small className="eyebrow">Warfare</small>
-          <h2>The war council</h2>
+        <div className="host-title">
+          <small className="eyebrow">The city's arms</small>
+          <div className="host-tabs" role="tablist">
+            <button role="tab" aria-selected={tab === 'host'} className={`host-tab${tab === 'host' ? ' on' : ''}`} onClick={() => setTab('host')}>
+              The host
+            </button>
+            <button role="tab" aria-selected={tab === 'neighbours'} className={`host-tab${tab === 'neighbours' ? ' on' : ''}`} onClick={() => setTab('neighbours')}>
+              The neighbours <em>{known}</em>
+            </button>
+          </div>
         </div>
         <div className="war-facts">
-          <div title="People under arms. They eat, but they do no other work.">
+          <div title="People with the host: soldiers, singers and heralds. They eat, but they do no other work.">
             <b>{city.soldiers}</b>
             <small>under arms</small>
           </div>
-          <div title="People the city could still spare for the army">
+          <div title="People at work, of the posts the city's buildings have. Anyone under arms is not at work.">
+            <b className={eco.employed < eco.wanted ? 'short' : ''}>
+              {eco.employed} of {eco.wanted}
+            </b>
+            <small>posts filled</small>
+          </div>
+          <div title="People the city could still spare for the host">
             <b>{city.spare}</b>
             <small>can be spared</small>
           </div>
@@ -147,85 +243,109 @@ export function WarCouncil({ game }: { game: Game }): ReactNode {
             <b>★ {army.renown}</b>
             <small>renown</small>
           </div>
-          {resting > 0 && (
-            <div className="resting" title="An army that has just fought must rest before it marches again">
-              <b>{duration(resting)}</b>
-              <small>resting</small>
-            </div>
-          )}
         </div>
-        <button className="close" onClick={() => ui.setState({ panel: 'none' })} aria-label="Close">
+        <button className="close" onClick={leave} aria-label="Close">
           ×
         </button>
       </header>
 
-      <div className="war-body">
-        <div className="war-col muster">
-          <h3>Muster</h3>
-          {h.unitList.map((def) => (
-            <UnitCard key={def.id} game={game} def={def} />
-          ))}
-        </div>
+      {closed && <p className="host-closed">The day is done. The host can be looked over, but nothing in it can be changed until the next dawn.</p>}
 
-        <div className="war-col plan">
-          <h3>The order of battle</h3>
-          <p className="war-note">
-            {army.companies.length === 0
-              ? 'The city has no soldiers. Muster a company, let it drill, and give it a place in the line.'
-              : picked !== null
-                ? 'Choose where this company is to stand.'
-                : 'Choose a company to move it, fill its ranks or send it home. Each wing has its own orders.'}
-          </p>
-          {/* The field as the army's own captains see it: the enemy ahead, the left wing on the left. */}
-          <div className="board">
-            {foeEntry && <EnemyBoard foe={foeEntry.foe} />}
-            <div className="board-gap" aria-hidden="true">
-              ⚔
-            </div>
-            <div className="board-side ours">
-              <div className="board-row">
-                <SectorBox game={game} sector="skirmish" picked={company} pick={setPicked} />
-              </div>
-              <div className="board-row line">
-                {LINE.map((w) => (
-                  <SectorBox key={w} game={game} sector={w} picked={company} pick={setPicked} />
-                ))}
-              </div>
-              <div className="board-row">
-                <SectorBox game={game} sector="reserve" picked={company} pick={setPicked} />
-              </div>
-              <small className="eyebrow">Your host</small>
-            </div>
-          </div>
-          {company && <CompanyCard game={game} company={company} done={() => setPicked(null)} />}
-        </div>
-
-        <div className="war-col foes">
-          <h3>Enemies</h3>
-          <ol className="foe-list">
-            {foes.map((f, i) => (
-              <li key={f.foe.id}>
-                <button className={`foe-row${f.foe.id === foeEntry?.foe.id ? ' on' : ''}${f.open ? '' : ' shut'}${f.beaten ? ' beaten' : ''}`} onClick={() => setChosen(f.foe.id)}>
-                  <span className="foe-no">{i + 1}</span>
-                  <span className="foe-name">{f.foe.name}</span>
-                  <small>{f.beaten ? `Beaten${f.beaten > 1 ? ` ×${f.beaten}` : ''}` : f.open ? 'At the gates' : f.foe.epoch > city.state.epoch ? epochDef(f.foe.epoch).name : 'Not yet'}</small>
-                </button>
-              </li>
-            ))}
-          </ol>
-          {foeEntry && <FoeCard game={game} foe={foeEntry.foe} beaten={foeEntry.beaten} />}
-          {army.last && (
-            <button className="quiet again" onClick={() => game.watchAgain()}>
-              Watch the last battle again
-            </button>
-          )}
-        </div>
-      </div>
+      {tab === 'host' ? <HostView game={game} /> : <Neighbours game={game} />}
     </section>
   );
 }
 
-/** One kind of company: what it is, what it costs, and the button that raises one. */
+// -------------------------------------------------------------------- the host
+
+/** The first page: the muster and the order of battle. */
+export function HostView({ game }: { game: Game }): ReactNode {
+  const h = game.heritage, city = game.city, army = city.state.army;
+  const [picked, setPicked] = useState<number | null>(null);
+  const company = picked === null ? undefined : city.company(picked);
+  const closed = dayDone(game);
+
+  return (
+    <div className="war-body two">
+      <div className="war-col muster">
+        <h3>Muster</h3>
+        <p className="war-note">A company is ready the day it is raised. Its men leave their work at once, and those who fall in a battle do not come back.</p>
+        {h.unitList.map((def) => (
+          <UnitCard key={def.id} game={game} def={def} />
+        ))}
+      </div>
+
+      <div className="war-col plan">
+        <h3>The order of battle</h3>
+        <p className="war-note">
+          {army.companies.length === 0
+            ? 'The city has no host. Raise a company and give it a place in the line.'
+            : picked !== null
+              ? 'Choose where this company is to stand.'
+              : 'Choose a company to move it, fill its ranks or send it home. Each wing has its own orders.'}
+        </p>
+        <Brings game={game} />
+        <div className="board">
+          <div className="board-side ours">
+            <small className="eyebrow">Facing the neighbour</small>
+            <div className="board-row">
+              <SectorBox game={game} sector="skirmish" picked={company} pick={setPicked} closed={closed} />
+            </div>
+            <div className="board-row line">
+              {LINE.map((w) => (
+                <SectorBox key={w} game={game} sector={w} picked={company} pick={setPicked} closed={closed} />
+              ))}
+            </div>
+            <div className="board-row">
+              <SectorBox game={game} sector="reserve" picked={company} pick={setPicked} closed={closed} />
+            </div>
+            <small className="eyebrow">Your host</small>
+          </div>
+        </div>
+        {/* Keyed by company, so that "Really disband?" never carries over to another. */}
+        {company && <CompanyCard key={company.id} game={game} company={company} done={() => setPicked(null)} />}
+      </div>
+    </div>
+  );
+}
+
+/** What the host brings to each way of meeting a neighbour. */
+function Brings({ game }: { game: Game }): ReactNode {
+  const city = game.city, army = city.state.army, temper = city.temper;
+  const sing = voices(city, 'priest') * VOICE, speak = voices(city, 'envoy') * VOICE;
+  const march = army.companies.filter((c) => isReady(c) && SOLDIER_IDS.includes(c.unit));
+  const men = march.reduce((n, c) => n + c.men, 0);
+  return (
+    <div className="host-brings">
+      <div title="Only soldiers can meet a neighbour by arms. Singers and heralds march with them.">
+        <span>By arms</span>
+        {canMarch(army) ? (
+          <b>
+            {men} {men === 1 ? 'soldier' : 'soldiers'} fit to march, in {march.length} {march.length === 1 ? 'company' : 'companies'}
+          </b>
+        ) : (
+          <b className="none">no soldiers fit to march</b>
+        )}
+      </div>
+      <div title="The city's faith, and what each full company of singers adds to it (the fullest three count).">
+        <span>By awe</span>
+        <b>
+          faith {tenth(temper.faith)}
+          {sing > 0 && <em> + {tenth(sing)} from singers</em>}
+        </b>
+      </div>
+      <div title="The city's order, and what each full company of heralds adds to it (the fullest three count).">
+        <span>By terms</span>
+        <b>
+          order {tenth(temper.order)}
+          {speak > 0 && <em> + {tenth(speak)} from heralds</em>}
+        </b>
+      </div>
+    </div>
+  );
+}
+
+/** One kind of company: what it is, what it costs, what it takes from the city's work, and the button that raises one. */
 function UnitCard({ game, def }: { game: Game; def: UnitDef }): ReactNode {
   const h = game.heritage, city = game.city;
   const known = city.unitKnown(def.id);
@@ -254,6 +374,7 @@ function UnitCard({ game, def }: { game: Game; def: UnitDef }): ReactNode {
   }
   const s = unitStats(def, knows, 0);
   const can = city.canMuster(def.id);
+  const work = workEffect(city.economy, def.stats.men);
   return (
     <div className="unit-card">
       <div className="unit-top">
@@ -263,12 +384,42 @@ function UnitCard({ game, def }: { game: Game; def: UnitDef }): ReactNode {
       </div>
       <p>{def.text}</p>
       <div className="unit-stats">
-        <span title="How hard it hits, hand to hand">
-          Attack <b>{whole(s.attack)}</b>
-        </span>
-        <span title="How well it wards a blow">
-          Defence <b>{whole(s.defence)}</b>
-        </span>
+        {s.awe > 0 && (
+          <>
+            <span title="Nerve it takes each second from the company it sings at, before your city's faith is weighed against theirs. More in the last few paces, less on veterans and on men already fighting.">
+              Awe <b>{s.awe.toFixed(1)}</b>
+            </span>
+            <span title="How far the singing carries, in paces">
+              Carries <b>{whole(s.sway)}</b>
+            </span>
+            <span title="Nerve it gives back each second to your own companies within earshot">
+              Heartens <b>{s.calm.toFixed(1)}</b>
+            </span>
+          </>
+        )}
+        {s.parley > 0 && (
+          <>
+            <span title="Nerve they talk out of a company each second they hold it, before your city's order is weighed against theirs">
+              Talk <b>{s.talk.toFixed(1)}</b>
+            </span>
+            <span title="Seconds they can hold a company in parley. It does not fight, and cannot be struck, while they do.">
+              Holds <b>{whole(s.parley)}s</b>
+            </span>
+            <span title="How many companies they can stop in one battle. No company listens twice.">
+              Parleys <b>{s.ammo}</b>
+            </span>
+          </>
+        )}
+        {!isPeaceful(s) && (
+          <>
+            <span title="How hard it hits, hand to hand">
+              Attack <b>{whole(s.attack)}</b>
+            </span>
+            <span title="How well it wards a blow">
+              Defence <b>{whole(s.defence)}</b>
+            </span>
+          </>
+        )}
         <span title="How long it stands when things go badly">
           Nerve <b>{whole(s.morale)}</b>
         </span>
@@ -299,21 +450,28 @@ function UnitCard({ game, def }: { game: Game; def: UnitDef }): ReactNode {
       )}
       <div className="unit-foot">
         <Cost cost={def.cost} city={city} />
-        <span className="chip time" title="Time a new company drills before it can fight">
-          {ICON.time}
-          {duration(def.drill)}
-        </span>
         <button disabled={!can.ok} onClick={() => game.muster(def.id)} title={can.ok ? `Raise a company of ${def.name.toLowerCase()}` : can.reason}>
           Muster
         </button>
       </div>
+      <WorkLine work={work} />
       {!can.ok && <small className="reason">{can.reason}</small>}
     </div>
   );
 }
 
+/** What a muster or a reinforcement takes from the city's work, and the warning when it would leave posts empty. */
+function WorkLine({ work }: { work: { line: string; warn: string | null } }): ReactNode {
+  return (
+    <div className="host-work" title="People under arms do not work. They eat, but they make nothing.">
+      <span>{work.line}.</span>
+      {work.warn && <span className="host-warn">{work.warn}</span>}
+    </div>
+  );
+}
+
 /** One part of the line, with whoever stands in it. */
-function SectorBox({ game, sector, picked, pick }: { game: Game; sector: Sector; picked: Company | undefined; pick: (id: number | null) => void }): ReactNode {
+function SectorBox({ game, sector, picked, pick, closed }: { game: Game; sector: Sector; picked: Company | undefined; pick: (id: number | null) => void; closed: boolean }): ReactNode {
   const city = game.city, army = city.state.army;
   const here = army.companies.filter((c) => c.sector === sector);
   const target = picked && picked.sector !== sector ? city.canPost(picked.id, sector) : null;
@@ -335,7 +493,7 @@ function SectorBox({ game, sector, picked, pick }: { game: Game; sector: Sector;
         {here.map((c) => (
           <CompanyChip key={c.id} game={game} c={c} on={picked?.id === c.id} onClick={() => pick(picked?.id === c.id ? null : c.id)} />
         ))}
-        {here.length === 0 && !target?.ok && <span className="empty">{sector === 'skirmish' ? 'Light troops go ahead' : sector === 'reserve' ? 'Held back' : 'Empty'}</span>}
+        {here.length === 0 && !target?.ok && <span className="empty">{sector === 'skirmish' ? 'Light troops and heralds go ahead' : sector === 'reserve' ? 'Held back' : 'Empty'}</span>}
         {target?.ok && picked && (
           <button
             className="post-here"
@@ -354,7 +512,8 @@ function SectorBox({ game, sector, picked, pick }: { game: Game; sector: Sector;
             <button
               key={st}
               className={army.stances[wing] === st ? 'on' : ''}
-              title={STANCE_INFO[st].text}
+              disabled={closed}
+              title={closed ? 'The day is done.' : STANCE_INFO[st].text}
               onClick={(e) => {
                 e.stopPropagation();
                 game.setStance(wing, st);
@@ -384,13 +543,11 @@ function CompanyChip({ game, c, on, onClick }: { game: Game; c: Company; on: boo
     >
       <span className="unit-glyph">{UNIT_ICON[c.unit]}</span>
       <span className="coy-name">{companyName(h, c)}</span>
-      <span className="coy-sub">
-        {c.drill > 0 ? `Drilling ${duration(c.drill)}` : c.men <= 0 ? 'None fit to fight' : c.wounded > 0 ? `${c.wounded} mending` : VETERANCY[rank]?.name}
-      </span>
+      <span className="coy-sub">{c.men <= 0 ? 'None fit to fight' : c.wounded > 0 ? `${c.wounded} mending` : VETERANCY[rank]?.name}</span>
       <span className="coy-men">
         {c.men}/{full}
       </span>
-      <Bar value={c.men / full} tone={c.drill > 0 ? '' : 'gold'} />
+      <Bar value={c.men / full} tone="gold" />
     </button>
   );
 }
@@ -403,6 +560,7 @@ function CompanyCard({ game, company: c, done }: { game: Game; company: Company;
   const here = VETERANCY[rank], next = VETERANCY[rank + 1];
   const short = city.missing(c);
   const can = city.canReinforce(c.id);
+  const home = c.men + c.wounded;
   return (
     <div className="card coy-card">
       <div className="coy-card-head">
@@ -434,140 +592,226 @@ function CompanyCard({ game, company: c, done }: { game: Game; company: Company;
               </small>
               <Cost cost={city.reinforceCost(c)} city={city} />
             </div>
-            <button disabled={!can.ok} onClick={() => game.reinforce(c.id)} title={can.ok ? 'Recruits fill the gaps. They have to be drilled, and they know nothing.' : can.reason}>
+            <button disabled={!can.ok} onClick={() => game.reinforce(c.id)} title={can.ok ? 'Recruits fill the gaps at once. They know nothing, so what the company has learned is shared among more men.' : can.reason}>
               Reinforce
             </button>
           </>
         ) : (
-          <small>{c.wounded > 0 ? `${c.wounded} wounded are mending and will return.` : 'At full strength.'}</small>
+          <small>{c.wounded > 0 ? `${c.wounded} wounded are mending. About half of them return to the ranks at each dawn.` : 'At full strength.'}</small>
         )}
         <button
           className="danger"
+          disabled={dayDone(game)}
           onClick={() => {
             if (!sure) return setSure(true);
             game.disband(c.id);
             done();
           }}
-          title="Send them home. Its people go back to work; what was spent on them is spent."
+          title={dayDone(game) ? 'The day is done.' : `Send them home. Its ${home} ${home === 1 ? 'person goes' : 'people go'} back to work; what was spent on them is spent.`}
         >
           {sure ? 'Really disband?' : 'Disband'}
         </button>
       </div>
+      {short > 0 && <WorkLine work={workEffect(city.economy, short)} />}
       {short > 0 && !can.ok && <small className="reason">{can.reason}</small>}
     </div>
   );
 }
 
-/** The enemy as they will draw up, mirrored: their skirmishers nearest, their reserve farthest. */
-function EnemyBoard({ foe }: { foe: FoeDef }): ReactNode {
-  const theirs = heritageOf(foe.heritage);
-  const army = foeArmy(foe);
-  const col = (sector: Sector): ReactNode => {
-    const here = army.squads.filter((q) => q.sector === sector);
-    const wing = sector === 'left' || sector === 'centre' || sector === 'right' ? sector : null;
-    if (!here.length && !wing) return null;
-    return (
-      <div key={sector} className={`sector theirs s-${sector}`}>
-        <div className="sector-head">
-          <b>{SECTOR_NAME[sector]}</b>
-          {wing && here.length > 0 && <small>{STANCE_INFO[army.stances[wing]].name}</small>}
-        </div>
-        <div className="sector-body">
-          {here.map((q, i) => (
-            <EnemyChip key={i} heritage={theirs} squad={q} />
+// ---------------------------------------------------------------- the neighbours
+
+/**
+ * The second page: every neighbour the city knows, and those still to come in
+ * its present epoch. No figure of the city's is set against a neighbour's: how
+ * the city stands is said in words (`../odds`), and the bars are a picture of
+ * the neighbours alone.
+ */
+export function Neighbours({ game }: { game: Game }): ReactNode {
+  const city = game.city;
+  const all = city.neighbours();
+  // What the city itself is, for the words to compare with.
+  const mine = aspects(city);
+  // Whoever comes tomorrow is shown in full, even if no other page knows it yet.
+  const known = all.filter((n) => shownIn(city, n));
+  // One scale for every card, so the bars show how great each neighbour is beside the others.
+  const top = Math.max(1, ...known.flatMap((n) => ASPECTS.map((a) => n.strengths[a])));
+  // Later epochs' neighbours are not shown at all.
+  const coming = all.filter((n) => !shownIn(city, n) && n.arrives !== null);
+  return (
+    <div className="war-body single">
+      <div className="war-col">
+        <p className="war-note">Each round the city meets one neighbour. The bars show how strong each neighbour is, and the word beside each says how the city stands against it.</p>
+        <div className="nb-grid">
+          {known.map((n) => (
+            <NeighbourCard key={n.id} game={game} n={n} mine={mine} top={top} when={whenOf(city, n.id)} />
           ))}
-          {here.length === 0 && <span className="empty">Nobody</span>}
+          {coming.map((n) => (
+            <ComingCard key={n.id} n={n} round={city.state.round.no} />
+          ))}
         </div>
       </div>
-    );
-  };
-  return (
-    <div className="board-side theirs">
-      <small className="eyebrow">{foe.name}</small>
-      <div className="board-row">{col('reserve')}</div>
-      {/* They face the other way: their right wing stands opposite your left. */}
-      <div className="board-row line">{[...LINE].reverse().map(col)}</div>
-      <div className="board-row">{col('skirmish')}</div>
     </div>
   );
 }
 
-function EnemyChip({ heritage, squad }: { heritage: Heritage; squad: SquadSetup }): ReactNode {
-  const def = heritage.units[squad.unit];
+/** A neighbour that has not yet shown itself, in an epoch that has come. */
+function ComingCard({ n, round }: { n: NeighbourView; round: number }): ReactNode {
+  const left = Math.max(1, (n.arrives ?? round) - round);
   return (
-    <div className="coy theirs" title={`${def.name}: ${VETERANCY[squad.rank]?.name ?? ''}`}>
-      <span className="unit-glyph">{UNIT_ICON[squad.unit]}</span>
-      <span className="coy-name">{def.name}</span>
-      <span className="coy-sub">{VETERANCY[squad.rank]?.name}</span>
-      <span className="coy-men">{squad.men}</span>
-    </div>
+    <article className="nb-card soon">
+      <b className="nb-name">{n.kind === 'city' ? 'A city' : 'A band'} yet to show itself</b>
+      <p className="nb-text">
+        It shows itself at round {n.arrives}, {left === 1 ? 'the next dawn' : `in ${left} rounds`}.
+      </p>
+    </article>
   );
 }
 
-function men(army: ArmySetup): number {
-  return army.squads.reduce((n, q) => n + q.men, 0);
-}
+function NeighbourCard({ game, n, mine, top, when }: { game: Game; n: NeighbourView; mine: Record<AspectId, number>; top: number; when: string | null }): ReactNode {
+  const h = game.heritage, army = game.city.state.army;
+  const [theirHost, showHost] = useState(false);
+  const temper = n.rival ? TEMPERS[n.rival.temper] : null;
+  const values = valuesOf(h, n.id);
+  const st = n.state;
+  const { met, won, lost } = n.tally;
+  const even = Math.max(0, met - won - lost);
+  const host = hostOf(h, n.id, n.grown);
+  const theirs = heritageOf(n.foe.heritage);
+  const tribute = n.tribute ? RESOURCES.filter((r) => ((n.tribute as Bundle)[r] ?? 0) > 0) : [];
+  const pct = (v: number): string => `${(v + 100) / 2}%`;
+  const slipping = !!st?.hold && st.hold === 'arms' && !n.cowed;
 
-/** The enemy in view: who they are, what beating them is worth, and the order to march. */
-function FoeCard({ game, foe, beaten }: { game: Game; foe: FoeDef; beaten: number }): ReactNode {
-  const city = game.city, army = city.state.army;
-  const can = city.canFight(foe.id);
-  const theirs = foeArmy(foe);
-  const ready = army.companies.filter(isReady);
-  // The omens are read from a dozen trial battles, and only read again when something that matters has changed.
-  const key = `${foe.id}|${army.fought}|${city.arms.length}|${JSON.stringify(army.stances)}|${ready.map((c) => `${c.id}:${c.men}:${rankOf(c.xp)}:${c.sector}`).join(',')}`;
-  const chance = useMemo(() => {
-    if (!ready.length) return null;
-    const setup = city.battleSetup(foe.id);
-    return setup ? odds(setup, 12) : null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  const sign = chance === null ? null : omen(chance);
-  const prize: Bundle = {};
-  for (const r of RESOURCES) if (foe.prize[r]) prize[r] = beaten ? Math.round((foe.prize[r] as number) * REPEAT_PRIZE) : foe.prize[r];
-  const mine = ready.reduce((n, c) => n + c.men, 0);
   return (
-    <div className="card foe-card">
-      <b className="foe-title">{foe.name}</b>
-      <p>{foe.text}</p>
-      <div className="foe-facts">
-        <span>
-          <b>{men(theirs)}</b> of them in {theirs.squads.length} {theirs.squads.length === 1 ? 'company' : 'companies'}
-        </span>
-        <span>
-          <b>{mine}</b> of yours ready
-        </span>
-      </div>
-      <div className="foe-prize">
-        <small>{beaten ? 'They have little left worth taking' : 'To the victor'}</small>
-        <div className="cost">
-          {RESOURCES.filter((r) => (prize[r] ?? 0) > 0).map((r) => (
-            <span key={r} className={`chip res-${r}`} title={RESOURCE_INFO[r].name}>
-              {ICON[r]}
-              {prize[r]}
-            </span>
-          ))}
-          {!beaten && foe.renown > 0 && (
-            <span className="chip renown" title="Renown">
-              ★ {foe.renown}
-            </span>
+    <article className={`nb-card ${n.kind}${n.tier ? ` t-${n.tier}` : ''}`}>
+      <header className="nb-head">
+        <div>
+          <b className="nb-name">{n.name}</b>
+          <small>
+            {n.kind === 'city' ? 'City' : 'Band'}
+            {temper && (
+              <>
+                {' · '}
+                <span title={temper.text}>{temper.name}</span>
+              </>
+            )}
+            {n.grown > 0 && (
+              <>
+                {' · '}
+                <span title="Left alone, a neighbour grows stronger as the rounds go by. A city that has lost a battle to the city is set back.">{grownWords(n.grown)}</span>
+              </>
+            )}
+          </small>
+        </div>
+        {when && <span className="nb-when">{when}</span>}
+      </header>
+      <p className="nb-text">{n.rival ? n.rival.text : n.foe.text}</p>
+
+      {st && n.tier ? (
+        <div className="nb-stand">
+          <div className="nb-stand-line">
+            <b>{TIER_NAME[n.tier]}</b>
+            {st.hold && <span>{HOLD_NAME[st.hold]}</span>}
+            <em title="From −100 to 100. At 100 a city won by a contest comes into the orbit.">{signed(st.standing)}</em>
+          </div>
+          <div className="nb-track" title={`Standing ${signed(st.standing)}. At ${signed(ENEMY_AT)} or below it is an enemy; from ${signed(RESPECT_AT)} it is respectful.`}>
+            <i style={{ width: pct(st.standing) }} />
+            <u style={{ left: pct(ENEMY_AT) }} />
+            <u style={{ left: pct(RESPECT_AT) }} />
+          </div>
+          {slipping && <small className="nb-slip">Your host is too weak to keep it afraid. It will slip away.</small>}
+          {!st.hold && Math.abs(n.drift) >= 0.5 && (
+            <small className="nb-drift" title="With no contest at all, a city's standing moves toward the city that is greater in what it values.">
+              {n.drift > 0 ? 'Warming to your city' : 'Cooling toward your city'}
+            </small>
           )}
         </div>
+      ) : (
+        <small className="nb-bandnote">A band has no city, so it has no standing and cannot be brought into your orbit.</small>
+      )}
+
+      <div className="nb-tally" title="Contests with this neighbour. Giving way counts as a loss.">
+        {met === 0 ? (
+          <span>Not yet met</span>
+        ) : (
+          <>
+            <span>
+              Met <b>{met}</b> {met === 1 ? 'time' : 'times'}
+            </span>
+            <span className="won">
+              won <b>{won}</b>
+            </span>
+            <span className="lost">
+              lost <b>{lost}</b>
+            </span>
+            {even > 0 && (
+              <span>
+                even <b>{even}</b>
+              </span>
+            )}
+          </>
+        )}
+        {(army.beaten[n.id] ?? 0) > 0 && army.how[n.id] && <span title="How it was last bested">last bested by {army.how[n.id]}</span>}
       </div>
-      {sign && (
-        <div className={`omens ${sign.tone}`} title="Read from a dozen trial battles with the army as it stands. Omens have been wrong before.">
-          <span className="pips">
-            {Array.from({ length: 5 }, (_, i) => (
-              <i key={i} className={i < sign.pips ? 'on' : ''} />
+
+      {tribute.length > 0 && n.tribute && (
+        <div className="nb-tribute">
+          <small>Sends each dawn</small>
+          <div className="cost">
+            {tribute.map((r) => (
+              <span key={r} className={`chip res-${r}`} title={h.resources[r].name}>
+                {ICON[r]}+{(n.tribute as Bundle)[r]}
+              </span>
             ))}
-          </span>
-          {sign.text}
+          </div>
         </div>
       )}
-      <button className="primary" disabled={!can.ok} onClick={() => game.march(foe.id)}>
-        March
-      </button>
-      {!can.ok && <small className="reason">{can.reason}</small>}
-    </div>
+
+      <div className="nb-aspects" aria-label="Strength in each aspect">
+        <small className="nb-label">Strength</small>
+        {ASPECTS.map((a) => {
+          const strong = values.includes(a);
+          const said = compare(mine[a], n.strengths[a]);
+          return (
+            <div key={a} className={`nb-aspect${strong ? ' strong' : ''}`} title={`${ASPECT_INFO[a].name}: ${said.text}${strong ? '. It is strong in this.' : ''}`}>
+              <span>{ASPECT_INFO[a].name}</span>
+              <div className="nb-bar">
+                <i style={{ width: `${Math.max(3, (n.strengths[a] / top) * 100)}%` }} />
+              </div>
+              <b className={`said ${said.tone}`}>{said.text}</b>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="nb-ears">
+        <small className="nb-label">How hard to move</small>
+        <div className="nb-ear">
+          <span>By awe</span>
+          <b>{aweWords(n.ear.awe)}</b>
+        </div>
+        <div className="nb-ear">
+          <span>By terms</span>
+          <b>{termsWords(n.ear.terms)}</b>
+        </div>
+        <small className="nb-softer">{softerSide(n.ear)}</small>
+      </div>
+
+      <div className="nb-host">
+        <button className="quiet" onClick={() => showHost(!theirHost)} aria-expanded={theirHost}>
+          Their host: {host.squads.length} {host.squads.length === 1 ? 'company' : 'companies'} {theirHost ? '▴' : '▾'}
+        </button>
+        {theirHost && (
+          <ul>
+            {host.squads.map((q, i) => (
+              <li key={i}>
+                <span className="unit-glyph">{UNIT_ICON[q.unit]}</span>
+                <span>{q.name ?? theirs.units[q.unit].name}</span>
+                <small>{VETERANCY[q.rank]?.name}</small>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </article>
   );
 }

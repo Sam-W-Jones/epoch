@@ -1,9 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BattleScene } from './battle/field';
-import { Game, type Speed } from './game';
+import { Game } from './game';
 import { CityScene } from './scene';
-import { field, ui } from './store';
+import { field, ui, type UiState } from './store';
 import { Hud } from './ui/Hud';
 
 // This module only boots the page. It defines no components, so editing it (or
@@ -67,16 +67,20 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => game.save());
 
-let resume: Speed = 1;
+/** In the reckoning the contest's sheet is where everything closes back to: the way on is the next dawn. */
+const home = (): UiState['panel'] => (game.city.state.round.phase === 'reckoning' && ui.getState().contest ? 'contest' : 'none');
+
 window.addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement | null;
-  if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT')) return;
+  if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT' || target.tagName === 'SELECT')) return;
+  // The browser's own shortcuts are left to it.
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   // The founding screen answers to nothing but its own buttons, and Escape once there is a city to go back to.
   if (ui.getState().panel === 'found') {
     if (e.key === 'Escape') game.closeFounding();
     return;
   }
-  // On the battlefield the same keys run the battle's clock, not the city's.
+  // On the battlefield the keys run the battle's own clock.
   if (ui.getState().battle) {
     const { transport, rate, report } = field.getState();
     if (!transport) return;
@@ -93,27 +97,31 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'Space') {
+    // Space shows the rest of the telling at once, on the contest's sheet. With another sheet up mid-telling it
+    // brings the contest's sheet back instead, so no beat is passed unseen. It never scrolls the page or presses
+    // a button that has the focus.
     e.preventDefault();
-    if (game.speed === 0) game.setSpeed(resume);
-    else {
-      resume = game.speed;
-      game.setSpeed(0);
-    }
-  } else if (e.key === '1') game.setSpeed(1);
-  else if (e.key === '2') game.setSpeed(2);
-  else if (e.key === '3') game.setSpeed(4);
-  else if (e.key === 't' || e.key === 'T') {
-    if (ui.getState().panel === 'tech') ui.setState({ panel: 'none' });
-    else game.openTech();
+    const s = ui.getState(), c = s.contest;
+    if (c && s.panel === 'contest') for (let i = c.shown; i < c.record.beats.length; i++) game.showBeat(i);
+    else if (game.telling) game.openTidings();
+  } else if (e.key === 'Enter') {
+    // A button with the focus answers Enter itself.
+    if (e.repeat || target?.tagName === 'BUTTON') return;
+    if (game.city.state.round.phase === 'day') game.openTidings();
+    else if (!game.telling) game.nextRound();
+  } else if (e.key === 't' || e.key === 'T') {
+    // While the contest is being told, T and W only close their sheets: what they show would give the result away.
+    if (ui.getState().panel === 'tech') ui.setState({ panel: home() });
+    else if (!game.telling) game.openTech();
   } else if (e.key === 'f' || e.key === 'F') {
     const s = ui.getState();
-    if (s.panel === 'hand' || s.panel === 'chronicle') ui.setState({ panel: 'none' });
+    if (s.panel === 'hand' || s.panel === 'chronicle') ui.setState({ panel: home() });
     else if (game.city.state.fortune.hand || s.reports.length > 0) game.openHand();
     else ui.setState({ panel: 'chronicle', selected: null });
   } else if (e.key === 'w' || e.key === 'W') {
-    if (ui.getState().panel === 'war') ui.setState({ panel: 'none' });
-    else game.openWar();
-  } else if (e.key === 'Escape') ui.setState({ selected: null, panel: 'none' });
+    if (ui.getState().panel === 'war') ui.setState({ panel: home() });
+    else if (!game.telling) game.openWar();
+  } else if (e.key === 'Escape') ui.setState({ selected: null, panel: home() });
 });
 
 createRoot(document.getElementById('ui') as HTMLElement).render(

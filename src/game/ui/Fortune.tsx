@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
 import { useStore } from 'zustand';
 import type { City } from '../../core/city';
-import { BUILDING_BONUS, LOOM_DAYS, TECH_BONUS, aspects, judge, outcomeAt, priceOf, type Verdict } from '../../core/fortune';
+import { LOOM_DAYS, aspects, outcomeAt, priceOf } from '../../core/fortune';
 import { ASPECTS, ASPECT_INFO, KIND_INFO, type CardDef, type OptionDef } from '../../data/cards';
-import { daysText, gradeName, lastingLines, leftText, modsTone, outcomeLines, resultLines, type EffectLine } from '../describe';
+import type { Grade } from '../../data/cards/types';
+import { andList, dawnLines, daysText, gradeName, lastingLines, leftText, modsTone, outcomeLines, resultLines, type EffectLine } from '../describe';
 import type { Heritage } from '../../data/heritage';
 import type { Game } from '../game';
 import { ui, type Report } from '../store';
 import { EMBLEM, SUIT } from './emblems';
-import { Cost } from './parts';
+import { Cost, closePanel } from './parts';
 
 const score = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
@@ -23,7 +24,7 @@ export function HandPanel({ game }: { game: Game }): ReactNode {
   if (report) return <ReportView game={game} report={report} more={reports.length - 1} />;
 
   const hand = city.hand;
-  const close = (): void => ui.setState({ panel: 'none' });
+  const close = (): void => closePanel(game);
   if (!f.hand || hand.length === 0) {
     return (
       <section className="hand empty" aria-label="The hand">
@@ -42,13 +43,14 @@ export function HandPanel({ game }: { game: Game }): ReactNode {
   return (
     <section className="hand" aria-label="The hand">
       <div className="hand-head">
-        <small className="eyebrow">{f.hand.extra ? 'A hand well earned' : f.hand.day === 1 ? 'The first morning' : `Dawn · day ${f.hand.day}`}</small>
+        <small className="eyebrow">{f.hand.extra ? 'A hand well earned' : f.hand.day === 1 ? 'The first morning' : `Dawn · round ${f.hand.day}`}</small>
         <h2>{f.hand.extra ? 'Fortune deals again' : f.hand.day === 1 ? 'The first hand' : 'What the day brings'}</h2>
         <p>
           Play one card, one way, or none of them.
           {looms ? ' What looms comes whether it is played or not.' : ' The rest go back into the deck.'}
         </p>
       </div>
+      {!f.hand.extra && <DawnLine city={city} />}
       <div className="hand-cards">
         {hand.map((h, i) => (
           <HandCard key={h.card.id} game={game} card={h.card} roll={h.roll} index={i} />
@@ -56,11 +58,28 @@ export function HandPanel({ game }: { game: Game }): ReactNode {
       </div>
       <div className="hand-foot">
         <button onClick={() => game.passHand()}>Take none</button>
-        <button className="quiet" onClick={close} title="The hand waits until the next dawn. The clock stays stopped until you start it.">
+        <button className="quiet" onClick={close} title="The hand stays on the table. It must be answered before the city meets its neighbour.">
           Look at the city first
         </button>
       </div>
     </section>
+  );
+}
+
+/** What the dawn brought, in one line, above the cards. Nothing in the first round: no dawn has come yet. */
+function DawnLine({ city }: { city: City }): ReactNode {
+  const dawn = city.state.round.dawn;
+  const lines = dawn ? dawnLines(city, dawn) : [];
+  if (lines.length === 0) return null;
+  return (
+    <p className="dawn-line" aria-label="What the dawn brought">
+      <b>At dawn</b>
+      {lines.map((l) => (
+        <span key={l.text} className={l.tone}>
+          {l.text}
+        </span>
+      ))}
+    </p>
   );
 }
 
@@ -119,13 +138,13 @@ function HandCard({ game, card, roll, index }: { game: Game; card: CardDef; roll
       <p className="text">{card.text}</p>
       {card.looms && (
         <p className="loom-note">
-          Passed over, it comes by itself at dawn on day {city.state.fortune.day + LOOM_DAYS}. Faced today, the city is the readier for it
+          Passed over, it comes by itself at the dawn of round {city.state.fortune.day + LOOM_DAYS}. Faced today, the city is the readier for it
           {braved ? ', and that is counted below.' : '.'}
         </p>
       )}
       <div className="options">
         {card.options.map((option, o) => (
-          <Option key={option.label} game={game} card={card} option={option} roll={roll} onPlay={() => game.playCard(index, o)} can={city.canPlay(index, o)} braved={o === 0 || !card.looms ? braved : undefined} />
+          <Option key={option.label} game={game} option={option} roll={roll} onPlay={() => game.playCard(index, o)} can={city.canPlay(index, o)} braved={o === 0 || !card.looms ? braved : undefined} />
         ))}
       </div>
     </article>
@@ -144,56 +163,74 @@ function Lines({ lines }: { lines: EffectLine[] }): ReactNode {
   );
 }
 
-/** How the city stands against a judge, and what it turns on. */
-function VerdictView({ city, option, verdict }: { city: City; option: OptionDef; verdict: Verdict }): ReactNode {
+/**
+ * What in the city bears on an answer: the things it turns on, and whether the
+ * city has each. It never says how the answer is likely to go: that is told
+ * once the card is played.
+ */
+function Bearing({ city, option }: { city: City; option: OptionDef }): ReactNode {
+  const j = option.judge;
+  if (!j) return null;
   const h = city.heritage;
-  const [mid, best] = verdict.marks;
-  const top = Math.max(best * 1.15, verdict.score);
+  const techs = j.techs ?? [], buildings = j.buildings ?? [];
+  const also = techs.length > 0 && buildings.length > 0 ? ', and on what it has learned and built' : techs.length > 0 ? ', and on what it has learned' : buildings.length > 0 ? ', and on what it has built' : '';
   return (
-    <div className={`verdict g${verdict.grade}`}>
-      <div className="verdict-line">
-        <b>{gradeName(option, verdict.grade)}</b>
-        <span>
-          {score(verdict.score)} · {gradeName(option, 1).toLowerCase()} at {score(mid)} · {gradeName(option, 2).toLowerCase()} at {score(best)}
-        </span>
-      </div>
-      <div className="gauge" title="The marks rise as the whole city grows. What tells is how far the things named here stand above the rest of it.">
-        <i style={{ width: `${Math.min(1, verdict.score / top) * 100}%` }} />
-        <u style={{ left: `${(mid / top) * 100}%` }} />
-        <u style={{ left: `${(best / top) * 100}%` }} />
-      </div>
+    <div className="bearing">
+      <p className="bearing-note">
+        How it goes depends on the city's {andList(j.aspects.map((a) => ASPECT_INFO[a].name.toLowerCase()))}
+        {also}.
+      </p>
       <div className="factors">
-        {verdict.aspects.map((a) => (
-          <span key={a.id} className="factor on" title={`${ASPECT_INFO[a.id].blurb} Every discovery and building of this kind adds to it.`}>
-            {ASPECT_INFO[a.id].name} {score(a.value)}
+        {j.aspects.map((id) => (
+          <span key={id} className="factor trait" title={`${ASPECT_INFO[id].blurb} Every discovery and building of this kind counts toward it.`}>
+            {ASPECT_INFO[id].name}
           </span>
         ))}
-        {verdict.techs.map((t) => (
-          <span key={t.id} className={`factor${t.known ? ' on' : ''}`} title={t.known ? `Known: adds ${TECH_BONUS}` : city.state.epoch < h.techs[t.id].tier ? `A discovery of a later epoch. It would add ${TECH_BONUS}.` : `Not yet discovered. It would add ${TECH_BONUS}.`}>
-            {t.known ? '✓' : '○'} {h.techs[t.id].name}
-          </span>
-        ))}
-        {verdict.buildings.map((b) => (
-          <span key={b.id} className={`factor${b.level > 0 ? ' on' : ''}`} title={`Adds ${BUILDING_BONUS} for each level of the best one in the city`}>
-            {b.level > 0 ? '✓' : '○'} {h.buildings[b.id].name}
-            {b.level > 0 ? ` ${b.level}` : ''}
-          </span>
-        ))}
+        {techs.map((id) => {
+          const known = city.knows(id);
+          return (
+            <span key={id} className={`factor${known ? ' on' : ''}`} title={known ? 'Known.' : city.state.epoch < h.techs[id].tier ? 'A discovery of a later epoch.' : 'Not yet discovered.'}>
+              {known ? '✓' : '○'} {h.techs[id].name}
+            </span>
+          );
+        })}
+        {buildings.map((id) => {
+          const level = city.highest(id);
+          return (
+            <span key={id} className={`factor${level > 0 ? ' on' : ''}`} title={level > 0 ? 'The best one in the city counts.' : 'The city has none.'}>
+              {level > 0 ? '✓' : '○'} {h.buildings[id].name}
+              {level > 0 ? ` ${level}` : ''}
+            </span>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-function Option({ game, card, option, roll, can, onPlay, braved }: { game: Game; card: CardDef; option: OptionDef; roll: number; can: { ok: boolean; reason?: string }; onPlay: () => void; braved?: CardDef['braved'] }): ReactNode {
+/** Best first: what an answer would bring at each grade. Nothing marks which the city would get. */
+const GRADES_BEST_FIRST: readonly Grade[] = [2, 1, 0];
+
+function Option({ game, option, roll, can, onPlay, braved }: { game: Game; option: OptionDef; roll: number; can: { ok: boolean; reason?: string }; onPlay: () => void; braved?: CardDef['braved'] }): ReactNode {
   const city = game.city;
-  const verdict = judge(city, card, option);
-  const outcome = outcomeAt(option, verdict?.grade ?? 0);
+  const judged = option.outcomes.length === 3;
   const price = priceOf(city, option);
   const priced = Object.keys(price).length > 0;
   return (
     <div className="option">
-      {verdict && <VerdictView city={city} option={option} verdict={verdict} />}
-      <Lines lines={outcomeLines(city, outcome, roll, braved)} />
+      <Bearing city={city} option={option} />
+      {judged ? (
+        <div className="grades" aria-label="What it could bring">
+          {GRADES_BEST_FIRST.map((grade) => (
+            <div key={grade} className={`grade-row g${grade}`}>
+              <b>{gradeName(option, grade)}</b>
+              <Lines lines={outcomeLines(city, outcomeAt(option, grade), roll, braved)} />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Lines lines={outcomeLines(city, outcomeAt(option, 0), roll, braved)} />
+      )}
       <button className="primary" disabled={!can.ok} onClick={onPlay}>
         {option.label}
       </button>
@@ -227,7 +264,7 @@ function ReportView({ game, report, more }: { game: Game; report: Report; more: 
   return (
     <section className="hand report" aria-label="What happened">
       <article className={`fcard big kind-${card.kind} g${judged ? report.grade : 1}`}>
-        <Tarot heritage={h} card={card} note={`Day ${report.day}`} />
+        <Tarot heritage={h} card={card} note={`Round ${report.day}`} />
         <div className="telling">
           <small className="how">{report.how === 'struck' ? 'It was passed over, and it came' : option.label}</small>
           {judged && <b className={`grade g${report.grade}`}>{gradeName(option, report.grade)}</b>}
@@ -250,7 +287,7 @@ function ReportView({ game, report, more }: { game: Game; report: Report; more: 
  */
 export function FortuneStrip({ game }: { game: Game }): ReactNode {
   const h = game.heritage;
-  const city = game.city, f = city.state.fortune, now = city.state.time;
+  const city = game.city, f = city.state.fortune, now = city.state.round.no;
   const unread = useStore(ui, (s) => s.reports.length);
   const waiting = f.hand ? f.hand.cards.length : 0;
   return (
@@ -260,14 +297,13 @@ export function FortuneStrip({ game }: { game: Game }): ReactNode {
         <span>{unread > 0 ? 'News from the cards' : waiting > 0 ? `A hand is waiting · ${waiting}` : 'Fortune · next hand at dawn'}</span>
       </button>
       {f.looming.map((l) => {
-        const card = h.cards[l.card], option = card?.options[0];
-        if (!card || !option) return null;
-        const v = judge(city, card, option);
+        const card = h.cards[l.card];
+        if (!card) return null;
         return (
-          <button key={l.card} className="pill bad" onClick={() => ui.setState({ panel: 'chronicle', selected: null })} title={`${card.text} As the city stands: ${gradeName(option, v?.grade ?? 0)}.`}>
+          <button key={l.card} className="pill bad" onClick={() => ui.setState({ panel: 'chronicle', selected: null })} title={card.text}>
             <i>{EMBLEM[card.emblem]}</i>
             <span>
-              {card.name} · dawn, day {l.due}
+              {card.name} · dawn of round {l.due}
             </span>
           </button>
         );
@@ -295,14 +331,14 @@ export function FortuneStrip({ game }: { game: Game }): ReactNode {
 /** The city's fortunes: what is coming, what is running, how it stands, and all that has been. */
 export function Chronicle({ game }: { game: Game }): ReactNode {
   const h = game.heritage;
-  const city = game.city, f = city.state.fortune, now = city.state.time;
+  const city = game.city, f = city.state.fortune, now = city.state.round.no;
   const standing = aspects(city);
   const most = Math.max(10, ...ASPECTS.map((a) => standing[a]));
   const held = h.legendIds.filter((id) => f.legends.includes(id) || city.count(id) > 0);
   const entries = [...f.chronicle].reverse();
   return (
     <aside className="panel chronicle">
-      <button className="close" onClick={() => ui.setState({ panel: 'none' })} aria-label="Close">
+      <button className="close" onClick={() => closePanel(game)} aria-label="Close">
         ×
       </button>
       <small className="eyebrow">Fortune</small>
@@ -320,15 +356,14 @@ export function Chronicle({ game }: { game: Game }): ReactNode {
           {f.looming.map((l) => {
             const card = h.cards[l.card], option = card?.options[0];
             if (!card || !option) return null;
-            const v = judge(city, card, option);
             return (
               <div key={l.card} className="entry bad">
                 <i>{EMBLEM[card.emblem]}</i>
                 <div>
                   <b>{card.name}</b>
-                  <small>Comes at dawn on day {l.due}</small>
+                  <small>Comes at the dawn of round {l.due}</small>
                   <p>{card.text}</p>
-                  {v && <VerdictView city={city} option={option} verdict={v} />}
+                  <Bearing city={city} option={option} />
                 </div>
               </div>
             );
@@ -371,8 +406,7 @@ export function Chronicle({ game }: { game: Game }): ReactNode {
           ))}
         </div>
         <p className="note">
-          Each grows with the discoveries of its own field and the buildings that belong to it. The cards are judged by these, and the bar rises as the city does: a city strong in one thing does best when that thing is asked
-          for.
+          Each grows with the discoveries of its own field and the buildings that belong to it. Cards turn on these: a city strong in one thing does best when that thing is asked for.
         </p>
       </section>
 
@@ -392,7 +426,7 @@ export function Chronicle({ game }: { game: Game }): ReactNode {
       )}
 
       <small className="eyebrow ladder-title">The chronicle</small>
-      {entries.length === 0 && <p className="note">Nothing has been written yet. The first hand comes with the first dawn.</p>}
+      {entries.length === 0 && <p className="note">Nothing has been written yet. What the cards do is set down here.</p>}
       <ol className="annals">
         {entries.map((e, i) => {
           const card = h.cards[e.card], option = card?.options[e.option];
@@ -403,7 +437,7 @@ export function Chronicle({ game }: { game: Game }): ReactNode {
               <i>{EMBLEM[card.emblem]}</i>
               <div>
                 <small>
-                  Day {e.day} · {e.how === 'struck' ? 'came by itself' : option.label}
+                  Round {e.day} · {e.how === 'struck' ? 'came by itself' : option.label}
                   {judged ? ` · ${gradeName(option, e.grade)}` : ''}
                 </small>
                 <b>{card.name}</b>

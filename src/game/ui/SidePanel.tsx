@@ -6,7 +6,7 @@ import type { ResourceId } from '../../data/resources';
 import { effects, whole } from '../describe';
 import type { Game } from '../game';
 import { ICON } from './icons';
-import { Bar, Cost } from './parts';
+import { Cost } from './parts';
 
 /** The panel for whatever plot is selected: what stands there, and what could. */
 export function SidePanel({ game, plotId }: { game: Game; plotId: string }): ReactNode {
@@ -15,6 +15,8 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
   const def = city.plotDef(plotId), ps = city.plot(plotId);
   if (!def || !ps) return null;
   const ground = h.grounds[def.kind];
+  // Building takes a crew for the rest of the day. In the day, with none left, the button says so.
+  const noCrew = city.state.round.phase === 'day' && city.economy.crewsLeft <= 0;
   const close = (
     <button className="close" onClick={() => game.select(null)} aria-label="Close">
       ×
@@ -59,9 +61,9 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
                   <li key={e}>{e}</li>
                 ))}
               </ul>
-              <Cost cost={city.cost(id, 1)} city={city} seconds={first.seconds / city.economy.buildSpeed} />
+              <Cost cost={city.cost(id, 1)} city={city} crew />
               <button className="primary" disabled={!can.ok} onClick={() => game.build(plotId, id)}>
-                Build
+                {noCrew ? 'No crew free' : 'Build'}
               </button>
               <Reason game={game} can={can} />
             </section>
@@ -77,16 +79,16 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
   const next = h.level(id, ps.level + 1);
   const top = h.maxLevel(id);
   const staff = city.economy.staff[plotId];
-  const jobDef = ps.job ? h.level(id, ps.job.level) : undefined;
   const can = city.canUpgrade(plotId);
   const canDemolish = city.canDemolish(plotId);
   const boost = cur?.output ? city.mods.output[id] : 0;
+  const damaged = !!ps.damaged;
 
   return (
     <aside className="panel side">
       {close}
       <small className="eyebrow">{b.name}</small>
-      <h2>{cur ? cur.name : (jobDef?.name ?? b.name)}</h2>
+      <h2>{cur ? cur.name : b.name}</h2>
       <div className="pips" title={`Level ${ps.level} of ${top}`}>
         {Array.from({ length: top }, (_, i) => (
           <i key={i} className={i < ps.level ? 'on' : ''} />
@@ -94,27 +96,26 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
       </div>
       <p>{b.blurb}</p>
 
-      {ps.job && (
-        <section className="job">
-          <div className="job-line">
-            <span>{ps.job.active ? `Building: ${jobDef?.name ?? ''}` : 'Waiting for a free crew'}</span>
-            <b>{ps.job.active ? `${Math.floor((ps.job.done / ps.job.total) * 100)}%` : ''}</b>
-          </div>
-          <Bar value={ps.job.done / ps.job.total} tone="gold" />
+      {damaged && (
+        <section className="damage" role="status">
+          <b>Damaged in the quarrel. A crew mends it at dawn.</b>
+          <p>Until then it makes nothing and gives work to nobody. It still houses and stores, and it cannot be improved or pulled down.</p>
         </section>
       )}
 
       {cur && (
-        <ul className="effects now">
+        <ul className={`effects now${damaged ? ' damaged' : ''}`}>
           {effects(h, cur)
-            .filter((e) => !staff || !e.endsWith('workers'))
+            .filter((e) => !staff || !/ workers?$/.test(e))
+            // A damaged building still houses and stores, but what it makes and who it employs wait for the mending.
+            .filter((e) => !damaged || !(e.endsWith(' a round') || / workers?$/.test(e)))
             .map((e) => (
               <li key={e}>{e}</li>
             ))}
-          {boost > 0 && <li>Discoveries add {Math.round(boost * 100)}% to what it produces</li>}
-          {staff && (
+          {boost > 0 && !damaged && <li>Discoveries add {Math.round(boost * 100)}% to what it produces</li>}
+          {staff && !damaged && (
             <li className={staff.assigned < staff.needed ? 'warn' : ''}>
-              {staff.assigned} of {staff.needed} workers at their posts
+              {staff.assigned} of {staff.needed} {staff.needed === 1 ? 'worker' : 'workers'} at their posts
               {staff.assigned < staff.needed ? '. The city needs more people.' : ''}
             </li>
           )}
@@ -123,7 +124,7 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
 
       {id === 'market' && ps.level > 0 && <Barter game={game} />}
 
-      {!ps.job && next && (
+      {next && (
         <section className="card">
           <small className="eyebrow">{next.rebuild ? 'Rebuild as' : 'Add'}</small>
           <h3>{next.name}</h3>
@@ -133,14 +134,14 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
               <li key={e}>{e}</li>
             ))}
           </ul>
-          <Cost cost={city.cost(id, ps.level + 1)} city={city} seconds={next.seconds / city.economy.buildSpeed} />
+          <Cost cost={city.cost(id, ps.level + 1)} city={city} crew />
           <button className="primary" disabled={!can.ok} onClick={() => game.upgrade(plotId)}>
-            {next.rebuild ? 'Rebuild' : 'Upgrade'}
+            {noCrew && !damaged ? 'No crew free' : next.rebuild ? 'Rebuild' : 'Upgrade'}
           </button>
           <Reason game={game} can={can} />
         </section>
       )}
-      {!ps.job && !next && <p className="note">This is as far as it goes for now. Later epochs will take it further.</p>}
+      {!next && <p className="note">This is as far as it goes for now. Later epochs will take it further.</p>}
 
       {canDemolish.ok && <Demolish key={plotId} onConfirm={() => game.demolish(plotId)} />}
     </aside>
@@ -157,7 +158,7 @@ function Reason({ game, can }: { game: Game; can: Result }): ReactNode {
       {can.reason}{' '}
       {tech && (
         <button className="link" onClick={() => game.openTech(tech)}>
-          {game.city.planned(tech) ? `${h.techs[tech].name} is being worked on` : `Show ${h.techs[tech].name}`}
+          {game.city.planned(tech) ? `${h.techs[tech].name} is wanted` : `Show ${h.techs[tech].name}`}
         </button>
       )}
     </p>
@@ -189,7 +190,7 @@ function Demolish({ onConfirm }: { onConfirm: () => void }): ReactNode {
 
 const TRADED: ResourceId[] = ['food', 'timber', 'brick'];
 
-/** Swap one good for another at the market's rate. */
+/** Swap one good for another at the market's rate. Bartering takes no crew. */
 function Barter({ game }: { game: Game }): ReactNode {
   const h = game.heritage;
   const city = game.city;
@@ -197,6 +198,8 @@ function Barter({ game }: { game: Game }): ReactNode {
   const [get, setGet] = useState<ResourceId>('brick');
   const rate = city.economy.barter;
   const have = city.state.resources[give];
+  // Why trading is shut, if it is: the day is done, nothing is to be given, or the same good is on both sides.
+  const check = city.canBarter(give, get, 1);
   const trade = (amount: number): void => {
     game.barter(give, get, amount);
   };
@@ -218,19 +221,22 @@ function Barter({ game }: { game: Game }): ReactNode {
         <span>for</span>
         {pick(get, setGet, 'Get')}
       </div>
-      <p>
-        Every 10 {h.resources[give].name.toLowerCase()} fetches {whole(10 * rate)} {h.resources[get].name.toLowerCase()}.
-      </p>
+      {give !== get && (
+        <p>
+          Every 10 {h.resources[give].name.toLowerCase()} fetches {whole(10 * rate)} {h.resources[get].name.toLowerCase()}.
+        </p>
+      )}
       <div className="barter-row">
         {[10, 50].map((n) => (
-          <button key={n} disabled={give === get || have < n} onClick={() => trade(n)}>
+          <button key={n} disabled={give === get || have < n || !city.canBarter(give, get, n).ok} onClick={() => trade(n)}>
             Trade {n}
           </button>
         ))}
-        <button disabled={give === get || have < 1} onClick={() => trade(Math.floor(have))}>
+        <button disabled={give === get || have < 1 || !city.canBarter(give, get, Math.floor(have)).ok} onClick={() => trade(Math.floor(have))}>
           Trade all
         </button>
       </div>
+      {!check.ok && <p className="reason">{check.reason}</p>}
     </section>
   );
 }

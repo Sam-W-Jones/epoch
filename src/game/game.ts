@@ -1,28 +1,45 @@
-import { companyName } from '../core/army';
 import { simulate } from '../core/battle/sim';
-import { City, STEP, type CityEvent, type Result } from '../core/city';
+import type { BattleLog } from '../core/battle/types';
+import { City, type CityEvent, type Result } from '../core/city';
+import { tell, type BeatResult } from '../core/contest';
+import type { Choice } from '../core/round';
 import { decodeShare, encodeShare, parseSave, serialize } from '../core/save';
-import { outcomeAt } from '../core/fortune';
 import type { BuildingId } from '../data/buildings';
 import { epochDef } from '../data/epochs';
 import { HERITAGES, heritageOf, type Heritage, type HeritageId } from '../data/heritages';
 import type { MapDef } from '../data/map';
+import type { MatterPlace } from '../data/matters';
 import type { ResourceId } from '../data/resources';
+import { HOLD_NAME } from '../data/rivals';
 import { TREE_INFO, masteryKey, type TechId, type TreeId } from '../data/techs';
 import type { Sector, Stance, UnitId, Wing } from '../data/units';
-import { ui, type Toast } from './store';
+import { ui, type Before, type ContestShow, type Toast, type UiState } from './store';
 
-export type Speed = 0 | 1 | 2 | 4;
-export type GameEvent = CityEvent | { type: 'reset' };
+export type GameEvent =
+  | CityEvent
+  /** Another city has taken this one's place: look again at everything. */
+  | { type: 'reset' }
+  /** The telling has reached a beat of today's contest. `place` is the matter's, where the valley shows it. */
+  | { type: 'beat'; index: number; result: BeatResult; decisive: boolean; place: MatterPlace };
 
 const SAVE_KEY = 'epoch.save.1';
-/** How the player likes to play: kept apart from any one city. */
-const SETTINGS_KEY = 'epoch.settings';
+/** Seconds of real time between saves made by themselves. */
 const AUTOSAVE_SECONDS = 20;
+/** How long a banner stays across the screen. */
+const BANNER_MS = 6500;
+/**
+ * A click on the city this soon after a sheet opens is the stray half of a
+ * double-click: it may choose a plot, but it does not close the sheet.
+ */
+const STRAY_CLICK_MS = 400;
 
 /**
- * The game: one city, the clock that drives it, and the save slot. The scene
- * and the interface both talk to this; neither touches the simulation directly.
+ * The game: one city, played round by round, and the save slot. The scene and
+ * the interface both talk to this; neither touches the rules directly.
+ *
+ * Nothing moves on by itself. The city changes only when the player acts, and
+ * the round ends only when the city has met its neighbour and the player asks
+ * for the next dawn.
  *
  * The city is replaced, not reused, when another is founded or loaded: always
  * read it from here, never keep it.
@@ -33,15 +50,19 @@ export class Game {
   readonly restored: boolean;
   /** True once a people has been chosen: a saved city was found, or the founding screen has been answered. */
   begun: boolean;
-  private speedValue: Speed = 1;
-  private pending = 0;
   private saveClock = 0;
-  private publishClock = 0;
   private toastId = 0;
   private reportId = 0;
   private battleId = 0;
-  /** The speed the game ran at before it stopped itself for a hand of cards. */
-  private held: Speed | null = null;
+  private contestId = 0;
+  /**
+   * What today's contest set going (a building damaged, a city won or lost),
+   * held back until the telling reaches its end, so that nothing on screen
+   * gives the result away before the beats have been told.
+   */
+  private later: CityEvent[] = [];
+  /** When a sheet last opened, by `performance.now()`. */
+  private openedAt = -Infinity;
   private readonly listeners = new Set<(e: GameEvent) => void>();
 
   constructor() {
@@ -49,14 +70,19 @@ export class Game {
     const loaded = saved ? parseSave(saved) : null;
     this.restored = !!loaded && loaded.ok;
     this.begun = this.restored;
-    if (loaded && loaded.ok) this.city = new City(heritageOf(loaded.state.heritage), loaded.state);
-    else {
-      // Nothing saved: a city stands ready behind the founding screen, and the clock waits for the choice.
+    if (loaded && loaded.ok) {
+      this.city = new City(heritageOf(loaded.state.heritage), loaded.state);
+      this.open();
+    } else {
+      // Nothing saved: a city stands ready behind the founding screen, waiting for the choice.
       const heritage = heritageOf(undefined);
       this.city = new City(heritage, City.found(heritage, newSeed()));
-      this.speedValue = 0;
+      ui.setState({ panel: 'found' });
     }
-    ui.setState({ pauseAtDawn: readSettings().pauseAtDawn !== false, panel: this.restored ? 'none' : 'found', speed: this.speedValue });
+    // However a sheet is opened (here, by a key or by a screen), note when.
+    ui.subscribe((s, before) => {
+      if (s.panel !== before.panel && s.panel !== 'none') this.openedAt = performance.now();
+    });
   }
 
   /** Whose city this is. */
@@ -68,50 +94,24 @@ export class Game {
     return this.city.map;
   }
 
+  /**
+   * Today's contest is being told: it has been fought, and the telling has
+   * not yet reached its last beat. Nothing that shows the city as the contest
+   * left it opens until it has.
+   */
+  get telling(): boolean {
+    const c = ui.getState().contest;
+    return this.city.state.round.phase === 'reckoning' && !!c && c.shown < c.record.beats.length;
+  }
+
   /** Hear about everything that happens in the city. Returns a function that stops listening. */
   on(fn: (e: GameEvent) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
 
-  get speed(): Speed {
-    return this.speedValue;
-  }
-
-  setSpeed(speed: Speed): void {
-    // Once the player sets the clock going themselves, it is theirs to run.
-    if (speed !== 0) this.held = null;
-    this.speedValue = speed;
-    ui.setState({ speed });
-  }
-
-  /** Game time including the part of a step not yet simulated, for smooth drawing. */
-  get time(): number {
-    return this.city.state.time + this.pending;
-  }
-
-  /** Seconds of work not yet counted in job progress. */
-  get lead(): number {
-    return this.pending;
-  }
-
-  /** Move the city on by `dt` seconds of real time. */
-  advance(dt: number): void {
-    this.pending += Math.min(dt, 0.25) * this.speedValue;
-    let steps = 0;
-    while (this.pending >= STEP && steps < 60) {
-      this.city.step(STEP);
-      this.pending -= STEP;
-      steps++;
-    }
-    if (steps === 60) this.pending = 0;
-    if (this.dispatch()) this.publish();
-
-    this.publishClock += dt;
-    if (this.publishClock >= 0.25) {
-      this.publishClock = 0;
-      this.publish();
-    }
+  /** Once a frame, from the scene, with the real seconds since the last. It keeps the save current and does nothing else. */
+  frame(dt: number): void {
     this.saveClock += dt;
     if (this.saveClock >= AUTOSAVE_SECONDS) this.save();
   }
@@ -138,19 +138,26 @@ export class Game {
     return this.act(() => this.city.barter(give, get, amount));
   }
 
+  /** Make a discovery now, paying for it in knowledge and goods. */
   research(tech: TechId): Result {
     return this.act(() => this.city.research(tech));
   }
 
-  cancelResearch(tech: TechId): Result {
-    return this.act(() => this.city.cancelResearch(tech));
+  /** Put a discovery on the wanted list, to be bought at the first dawn that can pay for it. */
+  want(tech: TechId): Result {
+    return this.act(() => this.city.want(tech));
+  }
+
+  /** Take a discovery off the wanted list, with everything on it that needed it. */
+  unwant(tech: TechId): Result {
+    return this.act(() => this.city.unwant(tech));
   }
 
   chooseMastery(tree: TreeId, tier: number, pick: 0 | 1): Result {
     return this.act(() => this.city.chooseMastery(tree, tier, pick));
   }
 
-  /** Answer the hand with one card, one way. What comes of it is shown before the game moves on. */
+  /** Answer the hand with one card, one way. What comes of it is shown as a report to read. */
   playCard(index: number, option: number): Result {
     return this.act(() => this.city.playCard(index, option));
   }
@@ -158,7 +165,7 @@ export class Game {
   /** Answer the hand by playing nothing. */
   passHand(): Result {
     const result = this.act(() => this.city.passHand());
-    this.settle();
+    this.clearTable();
     return result;
   }
 
@@ -170,31 +177,32 @@ export class Game {
   /** The report on screen has been read. */
   dismissReport(): void {
     ui.setState((s) => ({ reports: s.reports.slice(1) }));
-    this.settle();
+    this.clearTable();
   }
 
-  setPauseAtDawn(on: boolean): void {
-    ui.setState({ pauseAtDawn: on });
-    try {
-      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseAtDawn: on }));
-    } catch {
-      // A browser that will not store it just forgets it.
-    }
-  }
-
+  /**
+   * Choose a plot, or none, and close any sheet. While the contest is being
+   * told, the plot is chosen and the contest's sheet comes back, so the
+   * telling goes on; just after a sheet has opened, the plot is chosen and the
+   * sheet stays.
+   */
   select(plot: string | null): void {
-    ui.setState({ selected: plot, panel: 'none' });
+    if (this.telling) ui.setState({ selected: plot, panel: 'contest' });
+    else if (performance.now() - this.openedAt < STRAY_CLICK_MS) ui.setState({ selected: plot });
+    else ui.setState({ selected: plot, panel: 'none' });
   }
 
-  /** Open the discoveries, at one of them if given. */
+  /** Open the discoveries, at one of them if given. Not while the contest is being told: the stores already hold its spoils. */
   openTech(tech: TechId | null = null): void {
+    if (this.telling) return;
     ui.setState((s) => ({ panel: 'tech', selected: null, tech: tech ?? s.tech }));
   }
 
   // -------------------------------------------------------------------- war
 
-  /** Open the war council. */
+  /** Open the host and the neighbours. Not while the contest is being told: the host and the standings already show how it went. */
   openWar(): void {
+    if (this.telling) return;
     ui.setState({ panel: 'war', selected: null });
   }
 
@@ -218,37 +226,88 @@ export class Game {
     return this.act(() => this.city.setStance(wing, stance));
   }
 
+  // ------------------------------------------------------------------ round
+
+  /** Open the sheet where today's neighbour is met. In the reckoning, the contest already fought. */
+  openTidings(): void {
+    this.openedAt = performance.now();
+    if (this.city.state.round.phase === 'reckoning') {
+      if (ui.getState().contest) ui.setState({ panel: 'contest', selected: null });
+      return;
+    }
+    ui.setState({ panel: 'tidings', selected: null });
+  }
+
   /**
-   * March on an enemy. The battle is fought, and paid for, here and now; what
-   * the player then watches is how it went.
+   * Meet today's neighbour this way. The contest is fought, and paid for,
+   * here and now; the telling then shows how it went, a beat at a time.
    */
-  march(foe: string): Result {
-    const out = this.city.fight(foe);
+  contend(choice: Choice): Result {
+    const s = this.city.state;
+    const before: Before = { resources: { ...s.resources }, population: s.population, soldiers: this.city.soldiers, renown: s.army.renown, economy: this.city.economy };
+    const out = this.city.contend(choice);
     if (!out.ok) {
       this.toast(out.reason, 'bad');
       return out;
     }
-    this.dispatch();
+    ui.setState({
+      contest: { id: ++this.contestId, record: out.record, telling: tell(this.heritage, out.record), log: out.log, shown: 0, before },
+      panel: 'contest',
+      selected: null,
+    });
+    // That the city has met its neighbour is said at once; what came of it waits for the telling.
+    for (const e of this.city.drain()) {
+      if (e.type === 'contest') this.emit(e);
+      else this.later.push(e);
+    }
     this.publish();
     this.save();
-    this.hold();
-    ui.setState({ panel: 'none', selected: null, hover: null, battle: { id: ++this.battleId, log: out.log, record: out.record, again: false } });
+    if (out.record.beats.length === 0) this.told();
     return { ok: true };
   }
 
-  /** Watch the last battle again. Nothing comes of it a second time. */
-  watchAgain(): void {
-    const last = this.city.state.army.last;
-    if (!last) return;
-    this.hold();
-    ui.setState({ panel: 'none', selected: null, hover: null, battle: { id: ++this.battleId, log: simulate(last.setup), record: last, again: true } });
+  /**
+   * The telling has reached a beat. Called by the telling as each beat is
+   * shown; the first time a beat is reached the valley hears of it, and a beat
+   * already shown is not shown again. When the last is reached, whatever the
+   * contest set going is said.
+   */
+  showBeat(index: number): void {
+    const c = ui.getState().contest;
+    const beat = c?.record.beats[index];
+    if (!c || !beat || index < c.shown) return;
+    const shown = index + 1;
+    ui.setState({ contest: { ...c, shown } });
+    const place = this.heritage.matters[c.record.matter]?.place ?? 'gate';
+    this.emit({ type: 'beat', index, result: beat.result, decisive: beat.decisive, place });
+    if (shown >= c.record.beats.length) this.told();
   }
 
-  /** Leave the battlefield for the city. */
+  /** The next dawn. The contest is put away, and the hand the dawn dealt is laid out. */
+  nextRound(): Result {
+    this.told();
+    return this.act(
+      () => this.city.nextRound(),
+      () => {
+        const s = ui.getState();
+        const panel = s.panel === 'contest' || s.panel === 'tidings' ? 'none' : s.panel;
+        ui.setState({ contest: null, battle: null, panel, selected: null });
+      },
+    );
+  }
+
+  /** Watch the battle of today's contest. Nothing comes of it a second time. */
+  watchBattle(): void {
+    const c = ui.getState().contest;
+    if (!c?.log || !c.record.battle) return;
+    ui.setState({ panel: 'none', selected: null, hover: null, battle: { id: ++this.battleId, log: c.log, record: c.record.battle } });
+  }
+
+  /** Leave the battlefield for the reckoning. */
   leaveBattle(): void {
-    if (!ui.getState().battle) return;
-    ui.setState({ battle: null, panel: 'war' });
-    this.settle();
+    const s = ui.getState();
+    if (!s.battle) return;
+    ui.setState({ battle: null, panel: s.contest ? 'contest' : 'none' });
   }
 
   toast(text: string, tone: Toast['tone'] = 'plain'): void {
@@ -274,32 +333,20 @@ export class Game {
     const h = HERITAGES[heritage];
     this.begun = true;
     this.replace(new City(h, City.found(h, newSeed())));
-    if (this.speedValue === 0) this.setSpeed(1);
     this.toast('A new settlement is founded.', 'good');
   }
 
-  /** Open the founding screen over a city in play. The clock waits while the choice is made. */
+  /** Open the founding screen over a city in play. Nothing is lost until a people is chosen. */
   openFounding(): void {
-    this.hold();
     ui.setState({ panel: 'found', selected: null, hover: null });
   }
 
   /** Leave the founding screen without founding anything. There is no leaving it before the first choice. */
   closeFounding(): void {
-    if (!this.begun || ui.getState().panel !== 'found') return;
-    ui.setState({ panel: 'none' });
-    this.settle();
-  }
-
-  /** Put another city in this one's place and tell everyone to look again. */
-  private replace(city: City): void {
-    this.city = city;
-    this.pending = 0;
-    this.save();
-    this.held = null;
-    ui.setState({ selected: null, hover: null, panel: 'none', banner: null, reports: [], tech: null, battle: null });
-    this.emit({ type: 'reset' });
-    this.publish();
+    const s = ui.getState();
+    if (!this.begun || s.panel !== 'found') return;
+    ui.setState({ panel: this.home() });
+    this.clearTable();
   }
 
   /** The whole city as one line of text. */
@@ -319,57 +366,132 @@ export class Game {
 
   // --------------------------------------------------------------- internal
 
-  /** Stop the clock for the cards, remembering how fast it was running. */
-  private hold(): void {
-    if (this.held !== null || this.speedValue === 0) return;
-    this.held = this.speedValue;
-    this.speedValue = 0;
-    ui.setState({ speed: 0 });
+  /** Put another city in this one's place and tell everyone to look again. */
+  private replace(city: City): void {
+    this.city = city;
+    this.later = [];
+    this.save();
+    ui.setState({ selected: null, hover: null, banner: null, reports: [], tech: null, battle: null });
+    this.open();
+    this.emit({ type: 'reset' });
+    this.publish();
   }
 
-  /** With nothing left to read or answer, put the cards away and let the clock run again. */
-  private settle(): void {
+  /**
+   * Lay out a city as it has just been loaded or founded. One loaded in the
+   * reckoning shows the contest it fought, told to the end; one with a hand
+   * on the table shows the hand.
+   */
+  private open(): void {
+    const contest = this.restoreContest();
+    const panel: UiState['panel'] = contest ? 'contest' : this.city.state.fortune.hand ? 'hand' : 'none';
+    ui.setState({ contest, panel, selected: null });
+  }
+
+  /** Today's contest, as a city in the reckoning holds it, all told. Its battle, if any, is fought again from the same setup to be watched. */
+  private restoreContest(): ContestShow | null {
+    const r = this.city.state.round;
+    const record = r.contest;
+    if (r.phase !== 'reckoning' || !record) return null;
+    let log: BattleLog | null = null;
+    if (record.battle) {
+      try {
+        log = simulate(record.battle.setup);
+      } catch {
+        // A battle that cannot be fought again cannot be watched; the contest still stands.
+      }
+    }
+    return { id: ++this.contestId, record, telling: tell(this.heritage, record), log, shown: record.beats.length, before: null };
+  }
+
+  /** The telling is over: say what the contest set going. */
+  private told(): void {
+    if (this.later.length === 0) return;
+    const events = this.later;
+    this.later = [];
+    for (const e of events) {
+      this.announce(e);
+      this.emit(e);
+    }
+    this.publish();
+  }
+
+  /** The sheet a closing sheet goes back to: in the reckoning, the contest's, since the way on is the next dawn; otherwise none. */
+  private home(): UiState['panel'] {
+    return this.city.state.round.phase === 'reckoning' && ui.getState().contest ? 'contest' : 'none';
+  }
+
+  /** With nothing left to read or answer, put the cards away. */
+  private clearTable(): void {
     const s = ui.getState();
     if (s.battle || s.reports.length > 0 || this.city.state.fortune.hand) return;
-    if (s.panel === 'hand') ui.setState({ panel: 'none' });
-    if (this.held !== null) {
-      const speed = this.held;
-      this.held = null;
-      if (this.speedValue === 0) this.setSpeed(speed);
-    }
+    if (s.panel === 'hand') ui.setState({ panel: this.home() });
   }
 
-  private act(fn: () => Result): Result {
+  /**
+   * Run an action on the city: a refusal is toasted, whatever happened is
+   * passed on, and a success is saved. `then` runs after a success and before
+   * its events are passed on.
+   */
+  private act(fn: () => Result, then?: () => void): Result {
     const result = fn();
     if (!result.ok) this.toast(result.reason, 'bad');
+    else then?.();
     this.dispatch();
     this.publish();
     if (result.ok) this.save();
     return result;
   }
 
-  /** Pass on what has happened in the city. Returns true if anything did. */
-  private dispatch(): boolean {
-    const events = this.city.drain();
-    for (const e of events) {
+  /** Pass on what has happened in the city. */
+  private dispatch(): void {
+    for (const e of this.city.drain()) {
       this.announce(e);
       this.emit(e);
     }
-    return events.length > 0;
   }
 
   private emit(e: GameEvent): void {
     for (const fn of this.listeners) fn(e);
   }
 
+  /** A line shown large across the screen under a small heading, until it times out or another takes its place. */
+  private banner(kicker: string, title: string, text: string): void {
+    const banner = { kicker, title, text };
+    ui.setState({ banner });
+    window.setTimeout(() => {
+      if (ui.getState().banner === banner) ui.setState({ banner: null });
+    }, BANNER_MS);
+  }
+
+  /** A building at a level, as it is named in a sentence: "Reed house", "The Hanging Garden". */
+  private levelName(building: BuildingId, level: number): string {
+    const h = this.heritage;
+    // A level's name can carry a note after a comma ("Reed house, settled"): the house is what is named.
+    return (h.level(building, level)?.name ?? h.buildings[building]?.name ?? 'Building').split(',')[0] as string;
+  }
+
+  /** A building as it stands on a plot, as it reads after "the" or at the head of a sentence: "the reed shrine", "The Hanging Garden". */
+  private buildingName(plot: string, building: BuildingId): string {
+    const name = this.levelName(building, this.city.plot(plot)?.level || 1);
+    return name.startsWith('The ') ? name : `the ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+  }
+
+  /** What the player is told of an event, if anything. The dawn and the contest are told by their own screens. */
   private announce(e: CityEvent): void {
-    const h = this.city.heritage;
+    const h = this.heritage;
     switch (e.type) {
       case 'built': {
-        const name = h.level(e.building, e.level)?.name ?? h.buildings[e.building]?.name ?? 'It';
-        this.toast(e.level === 1 ? `${name} built.` : `${name} finished.`, 'good');
+        const name = this.levelName(e.building, e.level);
+        this.toast(e.level === 1 ? `${name} built.` : `${name} improved.`, 'good');
         break;
       }
+      case 'mended':
+        this.toast(`${capital(this.buildingName(e.plot, e.building))} is mended.`, 'good');
+        break;
+      case 'damaged':
+        this.toast(`${capital(this.buildingName(e.plot, e.building))} was damaged in the quarrel. A crew will mend it at dawn.`, 'bad');
+        break;
       case 'starving':
         this.toast('The stores are empty. People are leaving the city.', 'bad');
         break;
@@ -391,38 +513,26 @@ export class Game {
       }
       case 'epoch': {
         const epoch = epochDef(e.epoch);
-        ui.setState({ banner: { title: `${epoch.numeral} · ${epoch.name}`, text: h.look(e.epoch) }, panel: 'none' });
-        window.setTimeout(() => ui.setState({ banner: null }), 6500);
+        ui.setState({ panel: 'none' });
+        this.banner('A new epoch', `${epoch.numeral} · ${epoch.name}`, h.look(e.epoch));
         break;
       }
       case 'hand': {
-        const s = ui.getState();
-        if (e.extra && s.panel !== 'hand') {
-          this.toast('A great work is finished: fortune deals the city another hand.', 'good');
-        } else if (s.pauseAtDawn || s.panel === 'hand') {
-          if (!e.extra) this.hold();
-          ui.setState({ panel: 'hand', selected: null });
-        } else {
-          this.toast('Dawn. A new hand of cards is waiting.');
-        }
+        // The hand a dawn deals is always laid out. One earned during the day waits, unless the cards are already on screen.
+        if (e.extra && ui.getState().panel !== 'hand') this.toast('A great work is finished: fortune deals the city another hand.', 'good');
+        else ui.setState({ panel: 'hand', selected: null });
         break;
       }
       case 'card': {
         const card = h.cards[e.card], option = card?.options[e.option];
         if (!card || !option) break;
-        const s = ui.getState();
-        if (e.how === 'struck' && !s.pauseAtDawn) {
-          this.toast(`${card.name}. ${outcomeAt(option, e.grade).text}`, e.grade === 2 ? 'good' : 'bad');
-          break;
-        }
         const report = { id: ++this.reportId, day: this.city.state.fortune.day, card: e.card, option: e.option, grade: e.grade, how: e.how, result: e.result };
-        if (e.how === 'struck') this.hold();
-        ui.setState({ reports: [...s.reports, report], panel: 'hand', selected: null });
+        ui.setState((s) => ({ reports: [...s.reports, report], panel: 'hand', selected: null }));
         break;
       }
       case 'looms': {
         const card = h.cards[e.card];
-        if (card) this.toast(`${card.name} is on its way. It comes at dawn on day ${e.due}.`, 'bad');
+        if (card) this.toast(`${card.name} is on its way. It comes at the dawn of round ${e.due}.`, 'bad');
         break;
       }
       case 'ended': {
@@ -433,13 +543,26 @@ export class Game {
       case 'legend':
         this.toast(`The city may now raise ${h.buildings[e.building]?.name ?? 'a wonder'}.`, 'good');
         break;
-      case 'drilled': {
-        const c = this.city.company(e.company);
-        if (c) this.toast(`The ${companyName(h, c)} are drilled and ready to march.`, 'good');
-        break;
-      }
       case 'deserted':
         this.toast(`${e.men} ${e.men === 1 ? 'soldier has' : 'soldiers have'} gone home: the city has not the people to keep them under arms.`, 'bad');
+        break;
+      case 'orbit': {
+        const name = h.rivals[e.rival]?.city ?? 'A city';
+        this.toast(`${name} has come into your orbit, ${HOLD_NAME[e.hold].toLowerCase()}.`, 'good');
+        break;
+      }
+      case 'broke': {
+        const name = h.rivals[e.rival]?.city ?? 'A city';
+        this.toast(`${name} has broken away from your orbit.`, 'bad');
+        break;
+      }
+      case 'grew': {
+        const name = h.rivals[e.rival]?.city ?? 'A city';
+        this.toast(`${name} has grown stronger.`, 'bad');
+        break;
+      }
+      case 'hegemony':
+        this.banner('The region', 'Hegemony', 'Every city of the region is in your orbit.');
         break;
       default:
         break;
@@ -451,20 +574,13 @@ export class Game {
   }
 }
 
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 function readSlot(): string | null {
   try {
     return window.localStorage.getItem(SAVE_KEY);
   } catch {
     return null;
-  }
-}
-
-function readSettings(): { pauseAtDawn?: boolean } {
-  try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? '{}');
-    return typeof parsed === 'object' && parsed !== null ? (parsed as { pauseAtDawn?: boolean }) : {};
-  } catch {
-    return {};
   }
 }
 

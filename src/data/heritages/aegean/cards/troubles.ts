@@ -71,7 +71,7 @@ export const TROUBLES: readonly CardDef[] = [
     options: [
       {
         label: 'Hunt it down',
-        judge: { aspects: ['might'], techs: ['levy', 'slings'], marks: [3, 7] },
+        judge: { aspects: ['might'], techs: ['levy', 'slings'], marks: [2, 4] },
         outcomes: [
           { text: 'The hunters scattered in the scrub. Two were gored and the terraces were churned to mud before it moved on.', lose: { food: 0.25 }, people: -0.05, days: 1, mods: { output: { farm: -0.15 } } },
           { text: 'The hunters drove the boar from the terraces at night, but it took a score of vines and a fence with it.', lose: { food: 0.08 } },

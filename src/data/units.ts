@@ -3,16 +3,24 @@ import type { Bundle } from './resources';
 import type { TechId } from './techs';
 
 /**
- * The army: six kinds of company.
+ * The host: eight kinds of company.
  *
  * Like the building lineages, these are slots that every heritage fills with
- * its own soldiers. The `shock` slot is axemen in the Land of Two Rivers and
+ * its own people. The `shock` slot is axemen in the Land of Two Rivers and
  * swordsmen on the Aegean; the `cart` slot is a four-wheeled battle wagon
  * behind onagers in one and a two-horse chariot in the other. The simulation
  * and the interface speak of slots; names, numbers and looks come from a pack.
+ *
+ * Six of the eight are soldiers, raised by Warfare. The other two are how a
+ * city that has put itself into something else takes the same field (section
+ * 11.6 of the plan): `priest` is raised by Faith & Culture and takes an
+ * enemy's nerve without touching him; `envoy` is raised by Statecraft and
+ * holds an enemy company in talk.
  */
-export const UNIT_IDS = ['spear', 'skirmish', 'shock', 'archer', 'cart', 'guard'] as const;
+export const UNIT_IDS = ['spear', 'skirmish', 'shock', 'archer', 'cart', 'guard', 'priest', 'envoy'] as const;
 export type UnitId = (typeof UNIT_IDS)[number];
+/** The kinds that come to fight. */
+export const SOLDIER_IDS: readonly UnitId[] = ['spear', 'skirmish', 'shock', 'archer', 'cart', 'guard'];
 
 export type MissileKind = 'javelin' | 'stone' | 'arrow';
 
@@ -50,6 +58,18 @@ export interface UnitStats {
   evade: number;
   /** Men to a vehicle: 1 is men on foot. */
   crew: number;
+  /** Nerve a second it takes from the company it sings at, at full strength and at the edge of its voice. 0 is none. */
+  awe: number;
+  /** How far its voice carries, in metres. */
+  sway: number;
+  /** Nerve a second it gives back to every company of its own side that can hear it. */
+  calm: number;
+  /** Seconds it can hold an enemy company in talk. 0 cannot. `ammo` is how many times. */
+  parley: number;
+  /** Nerve a second it talks out of a company it is holding. */
+  talk: number;
+  /** Nerve a company loses for each of these it strikes down. */
+  sacred: number;
   /** Multipliers against particular kinds, in melee. */
   vs: Partial<Record<UnitId, number>>;
 }
@@ -81,7 +101,7 @@ export interface UnitDef {
   upgrades: readonly UnitUpgrade[];
 }
 
-const NONE = { range: 0, shot: 0, reload: 0, ammo: 0, impact: 0, loose: false, evade: 0, crew: 1, vs: {} } as const;
+const NONE = { range: 0, shot: 0, reload: 0, ammo: 0, impact: 0, loose: false, evade: 0, crew: 1, awe: 0, sway: 0, calm: 0, parley: 0, talk: 0, sacred: 0, vs: {} } as const;
 
 /**
  * The six kinds as every heritage starts from them. A pack names them and may
@@ -90,6 +110,11 @@ const NONE = { range: 0, shot: 0, reload: 0, ammo: 0, impact: 0, loose: false, e
  * What beats what: spears stop carts; carts run down skirmishers and archers;
  * archers wear down men without shields; shock troops cut through spears; the
  * guard beats anything it can reach, and there is never much of it.
+ *
+ * Priests and envoys beat nobody. Priests take the nerve of whoever walks
+ * toward them, most of all in the last few paces, and a company that loses
+ * its nerve that way kneels where a beaten one would run. What gets at them
+ * is whatever does not have to walk: stones, arrows, and carts.
  */
 export const BASE_STATS: Readonly<Record<UnitId, UnitStats>> = {
   spear: { ...NONE, men: 16, files: 8, gap: 0.95, depth: 1.15, speed: 2.0, run: 3.6, attack: 9, defence: 10, armour: 1.15, morale: 68, charge: 1.15, brace: 0.55, vs: { cart: 1.6 } },
@@ -98,7 +123,12 @@ export const BASE_STATS: Readonly<Record<UnitId, UnitStats>> = {
   archer: { ...NONE, men: 10, files: 5, gap: 1.3, depth: 1.3, speed: 2.1, run: 3.8, attack: 4, defence: 5, armour: 1, morale: 54, charge: 1, brace: 0, range: 36, shot: 1.15, reload: 3.4, ammo: 12, evade: 7 },
   cart: { ...NONE, men: 6, files: 3, gap: 4.2, depth: 4, speed: 4.6, run: 7.6, attack: 7, defence: 8, armour: 1.6, morale: 74, charge: 1, brace: 0.25, impact: 1.25, crew: 2 },
   guard: { ...NONE, men: 12, files: 6, gap: 1.0, depth: 1.15, speed: 2.0, run: 3.6, attack: 15, defence: 15, armour: 2.3, morale: 92, charge: 1.25, brace: 0.6, vs: { cart: 1.3 } },
+  priest: { ...NONE, men: 8, files: 4, gap: 1.5, depth: 1.6, speed: 1.7, run: 3.0, attack: 1, defence: 3, armour: 1, morale: 96, charge: 1, brace: 0, awe: 1.2, sway: 30, calm: 0.3, sacred: 3 },
+  envoy: { ...NONE, men: 6, files: 3, gap: 1.6, depth: 1.6, speed: 2.6, run: 4.4, attack: 2, defence: 4, armour: 1, morale: 84, charge: 1, brace: 0, parley: 11, talk: 1.4, ammo: 2, sacred: 5 },
 };
+
+/** A kind that does not fight: it sings, or it talks. */
+export const isPeaceful = (s: Pick<UnitStats, 'awe' | 'parley'>): boolean => s.awe > 0 || s.parley > 0;
 
 /** A pack's entry for one kind: everything but the numbers, which it may adjust. */
 export type UnitSpec = Omit<UnitDef, 'id' | 'stats' | 'upgrades'> & {
@@ -149,6 +179,8 @@ export function rankOf(xp: number): number {
 export const RANK_SKILL = 0.05;
 /** Each rank stands this much longer. */
 export const RANK_MORALE = 5;
+/** Each rank of a company that sings or talks is heard this much better. */
+export const RANK_VOICE = 0.08;
 
 /**
  * The numbers a company of a kind fights with, given what its city has
@@ -161,6 +193,9 @@ export function unitStats(def: UnitDef, knows: (tech: TechId) => boolean, rank =
   stats.attack *= skill;
   stats.defence *= skill;
   stats.shot *= 1 + (RANK_SKILL * rank) / 2;
+  // A voice the enemy has heard of carries further than it sounds.
+  stats.awe *= 1 + RANK_VOICE * rank;
+  stats.talk *= 1 + RANK_VOICE * rank;
   stats.morale += RANK_MORALE * rank;
   return stats;
 }
@@ -171,9 +206,10 @@ export function unitWorth(def: UnitDef, knows: (tech: TechId) => boolean, rank: 
   const melee = (s.attack + s.defence) / 20;
   const missiles = s.range > 0 ? (s.shot * s.ammo * Math.sqrt(s.range)) / 48 : 0;
   const shock = s.impact * 1.3;
+  const voice = (s.awe * s.sway) / 55 + (s.talk * s.parley * s.ammo) / 45;
   const staying = (s.morale / 70) * (0.75 + s.armour / 4);
   const share = men / Math.max(1, s.men);
-  return (melee + missiles + shock) * staying * s.men * share * (s.crew > 1 ? 1.5 : 1);
+  return (melee + missiles + shock + voice) * staying * s.men * share * (s.crew > 1 ? 1.5 : 1);
 }
 
 // --------------------------------------------------------------------- foes
@@ -220,6 +256,14 @@ export interface FoeDef {
   stances: Readonly<Record<Wing, Stance>>;
   /** The discoveries its smiths have: these decide its soldiers' arms. */
   arms: readonly TechId[];
+  /**
+   * Its temper, on the scale of a city's aspects: how sure it is of its own
+   * gods, and how firmly it is held to what it came for. A host sure of its
+   * gods is hard to awe; one that is well held is hard to talk round. Left
+   * out, both are what a city of its epoch would have.
+   */
+  faith?: number;
+  order?: number;
   /** What beating it for the first time brings. Later wins bring a share. */
   prize: Bundle;
   renown: number;

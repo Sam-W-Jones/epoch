@@ -94,6 +94,11 @@ export class Weather {
     scene.add(this.halt.group, this.blaze);
   }
 
+  /** Give back the visitors' camp's materials. The flood, the rain and the glare are in the scene, and the stage frees them. */
+  dispose(): void {
+    this.halt.dispose();
+  }
+
   /** Match the city at once, with nothing fading. */
   sync(city: City): void {
     const active = skiesOf(city);
@@ -110,7 +115,7 @@ export class Weather {
       const target = active.has(s) ? 1 : 0;
       L[s] += Math.max(-dt * 0.35, Math.min(dt * 0.5, target - L[s]));
     }
-    const night = kitGlobals.uGlow.value;
+    const night = this.stage.glow;
 
     // ---- The cast over the picture.
     this.tint.copy(WHITE);

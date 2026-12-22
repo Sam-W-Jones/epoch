@@ -1,14 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { City, type CityEvent } from '../src/core/city';
-import { DAY_SECONDS, dayAt } from '../src/core/clock';
-import { FIRST_HAND_AT, HAND_SIZE, LOOM_DAYS, aspects, inDeck, judge, newFortune, priceOf, standingOf } from '../src/core/fortune';
+import { FIRST_TROUBLE_DAY, HAND_SIZE, LOOM_DAYS, aspects, firstEpoch, inDeck, judge, markRef, marksFor, newFortune, priceOf, roundOfDay, standingOf } from '../src/core/fortune';
 import { parseSave, serialize } from '../src/core/save';
-import { ASPECT_INFO, type CardDef } from '../src/data/cards';
-import { ALL_TECHS, CARDS, H, TECH_LIST, know, refill, run } from './helpers';
+import { ASPECT_INFO, type CardDef, type OptionDef } from '../src/data/cards';
+import { ALL_TECHS, CARDS, H, PURE_GATES, TECH_LIST, edit, know, refill, rounds } from './helpers';
 
-/** The seconds from the founding of a city to its first dawn. */
-const FIRST_DAWN = 262;
 const card = (id: string): CardDef => CARDS[id] as CardDef;
+
+/**
+ * A city plainly below a judge's marks. A new city is not: it is smaller than any card is written for, so it
+ * finds every middle mark at nothing. This one has grown, but in nothing the judge asks about: it knows every
+ * discovery outside the judge's fields that only unlocks things (so nothing these tests count moves), which
+ * lifts its marks off nothing, and it has nothing to show the judge.
+ */
+function plainFor(option: OptionDef): City {
+  const j = option.judge!;
+  const fields = new Set(j.aspects.map((a) => ASPECT_INFO[a].tree));
+  return know(new City(H), ...PURE_GATES.filter((t) => !fields.has(H.techs[t].tree) && !(j.techs ?? []).includes(t)));
+}
 
 /** Put a hand of our choosing on the table. */
 function give(city: City, ...ids: string[]): void {
@@ -16,51 +25,73 @@ function give(city: City, ...ids: string[]): void {
   f.hand = { day: f.day, extra: false, cards: ids.map((id) => ({ id, roll: 0.5 })) };
 }
 
-/** Run to just after the next dawn. */
+/**
+ * The next dawn, straight: the part of it that belongs to fortune (the deck, the hand, what was due).
+ * In play a hand is always answered before the city meets its neighbour, so this is also how these
+ * tests let one lapse, as a saved game left mid-hand would.
+ */
 function toDawn(city: City): CityEvent[] {
-  const next = dayAt(city.state.time) + 1;
-  const events: CityEvent[] = [];
-  while (dayAt(city.state.time) < next) events.push(...run(city, 1));
-  return events;
+  city.dawn();
+  return city.drain();
+}
+
+/** Jump to a round that a story waits for, without playing the rounds between. */
+function at(city: City, round: number): void {
+  edit(city, (s) => {
+    s.round.no = round;
+    s.fortune.day = round;
+    s.region.day = round;
+  });
 }
 
 const of = <T extends CityEvent['type']>(events: CityEvent[], type: T): Extract<CityEvent, { type: T }>[] =>
   events.filter((e): e is Extract<CityEvent, { type: T }> => e.type === type);
 
 describe('the hand at dawn', () => {
-  it('is dealt soon after the founding, at the first dawn and at every dawn after', () => {
+  // Replaces 'is dealt soon after the founding' (FIRST_HAND_AT, FIRST_DAWN): a new city is founded in round 1
+  // with its first hand already on the table (brief 3), so there is no wait to measure.
+  it('is on the table when the city is founded, and is dealt anew at every dawn after', () => {
     const city = new City(H);
-    expect(city.state.fortune.hand).toBeNull();
-    // A new city does not wait for a dawn to be dealt its first hand.
-    expect(of(run(city, FIRST_HAND_AT - 1), 'hand').length).toBe(0);
-    expect(of(run(city, 2), 'hand').length).toBe(1);
     expect(city.state.fortune.hand?.day).toBe(1);
     expect(city.hand.length).toBe(HAND_SIZE);
     for (const h of city.hand) expect(h.card.looms, h.card.id).toBeFalsy();
-    const first = run(city, FIRST_DAWN - FIRST_HAND_AT - 1);
+    // The city cannot meet its neighbour until the hand has been answered.
+    const waiting = city.canContend('yield');
+    expect(waiting.ok ? '' : waiting.reason).toMatch(/hand/i);
+    expect(city.passHand().ok).toBe(true);
+    expect(city.canContend('yield').ok).toBe(true);
+    const first = rounds(city, 1);
     expect(of(first, 'hand').length).toBe(1);
     const hand = city.state.fortune.hand;
     expect(hand?.day).toBe(2);
     expect(hand?.cards.length).toBe(HAND_SIZE);
     expect(new Set(hand?.cards.map((c) => c.id)).size).toBe(HAND_SIZE);
     for (const c of hand?.cards ?? []) expect(inDeck(new City(H), card(c.id), 2), c.id).toBe(true);
-    expect(of(toDawn(city), 'hand').length).toBe(1);
+    expect(of(rounds(city, 1), 'hand').length).toBe(1);
     expect(city.state.fortune.hand?.day).toBe(3);
   });
 
-  it('holds no trouble on the first morning', () => {
+  it('holds no trouble before the sixth round, and some after it', () => {
+    let troubles = 0;
     for (let seed = 1; seed <= 40; seed++) {
       const city = new City(H, City.found(H, seed));
-      run(city, FIRST_DAWN);
-      for (const h of city.hand) expect(h.card.looms, `seed ${seed}: ${h.card.id}`).toBeFalsy();
+      for (let round = 1; round <= FIRST_TROUBLE_DAY + 8; round++) {
+        for (const h of city.hand) {
+          if (!h.card.looms) continue;
+          expect(round, `seed ${seed}: ${h.card.id}`).toBeGreaterThanOrEqual(FIRST_TROUBLE_DAY);
+          troubles++;
+        }
+        city.passHand();
+        city.dawn();
+      }
     }
+    expect(troubles).toBeGreaterThan(0);
   });
 
   it('is the same for the same city and different for another', () => {
     const story = (seed: number): string => {
       const city = new City(H, City.found(H, seed));
       const seen: string[] = [];
-      run(city, FIRST_DAWN);
       for (let day = 0; day < 6; day++) {
         seen.push(city.hand.map((h) => `${h.card.id}@${h.roll.toFixed(4)}`).join(','));
         city.passHand();
@@ -74,19 +105,19 @@ describe('the hand at dawn', () => {
 
   it('lapses if nobody answers it, and what loomed in it is on its way', () => {
     const city = new City(H);
-    run(city, FIRST_DAWN);
     give(city, 'river-in-flood', 'soft-rains');
     const events = toDawn(city);
     expect(of(events, 'looms').map((e) => e.card)).toEqual(['river-in-flood']);
-    expect(city.state.fortune.hand?.day).toBe(3);
+    expect(city.state.fortune.hand?.day).toBe(2);
+    // The dawn passes it over, counting from the round it has brought (brief 3, step 6: the old turnFortune with
+    // day = no), where a hand passed in the day is counted from the round it was dealt in.
     expect(city.state.fortune.looming).toEqual([{ card: 'river-in-flood', due: 2 + LOOM_DAYS }]);
   });
 });
 
 describe('playing a card', () => {
   it('pays the price, does what it says and goes into the chronicle', () => {
-    const city = new City(H);
-    run(city, FIRST_DAWN);
+    const city = plainFor(card('cedar-rafts').options[0]);
     refill(city);
     give(city, 'cedar-rafts', 'soft-rains');
     const option = card('cedar-rafts').options[0];
@@ -96,21 +127,20 @@ describe('playing a card', () => {
     expect(city.playCard(0, 0).ok).toBe(true);
     const played = of(city.drain(), 'card')[0]!;
     expect(played).toMatchObject({ card: 'cedar-rafts', option: 0, grade: 0, how: 'chosen' });
-    // A new settlement knows nothing of trade: the worst grade, a quarter of a store of timber, give or take the roll.
+    // A settlement that knows nothing of trade: the worst grade, a quarter of a store of timber, give or take the roll.
     expect(played.result.gain.timber).toBe(Math.round(0.25 * city.economy.caps.timber));
     expect(city.state.resources.timber).toBeCloseTo(20 + played.result.gain.timber, 5);
     expect(city.state.resources.food).toBeCloseTo(city.economy.caps.food - (price.food ?? 0), 5);
     expect(city.state.fortune.hand).toBeNull();
-    expect(city.state.fortune.chronicle).toEqual([{ day: 2, card: 'cedar-rafts', option: 0, grade: 0, how: 'chosen' }]);
-    expect(city.state.fortune.played['cedar-rafts']).toBe(2);
+    expect(city.state.fortune.chronicle).toEqual([{ day: 1, card: 'cedar-rafts', option: 0, grade: 0, how: 'chosen' }]);
+    expect(city.state.fortune.played['cedar-rafts']).toBe(1);
     // Played, it rests.
-    expect(inDeck(city, card('cedar-rafts'), 3)).toBe(false);
-    expect(inDeck(city, card('cedar-rafts'), 2 + 6)).toBe(true);
+    expect(inDeck(city, card('cedar-rafts'), 2)).toBe(false);
+    expect(inDeck(city, card('cedar-rafts'), 1 + 6)).toBe(true);
   });
 
   it('is refused when the city cannot pay, or there is no such card', () => {
     const city = new City(H);
-    run(city, FIRST_DAWN);
     give(city, 'cedar-rafts');
     city.state.resources.food = 3;
     expect(city.playCard(0, 0).ok).toBe(false);
@@ -121,9 +151,19 @@ describe('playing a card', () => {
     expect(city.passHand().ok).toBe(false);
   });
 
+  // New with the round: the day's choices are over once the city has met its neighbour.
+  it('is refused once the day is done', () => {
+    const city = new City(H);
+    expect(city.passHand().ok).toBe(true);
+    expect(city.contend('yield').ok).toBe(true);
+    give(city, 'soft-rains');
+    const late = city.playCard(0, 0);
+    expect(late.ok ? '' : late.reason).toMatch(/day is done/i);
+    expect(city.passHand().ok).toBe(false);
+  });
+
   it('never fills a store past what it can hold', () => {
     const city = new City(H);
-    run(city, FIRST_DAWN);
     refill(city);
     give(city, 'cedar-rafts');
     city.playCard(0, 0);
@@ -134,7 +174,7 @@ describe('playing a card', () => {
     // Ready for a flood means the works: everything in that field and what the card names, and little else.
     const flood = card('river-in-flood');
     const works = [...TECH_LIST.filter((t) => t.tree === ASPECT_INFO.works.tree).map((t) => t.id), ...(flood.options[0].judge?.techs ?? [])];
-    const plain = new City(H), ready = know(new City(H), ...works);
+    const plain = plainFor(flood.options[0]), ready = know(new City(H), ...works);
     expect(judge(plain, flood, flood.options[0])?.grade).toBe(0);
     expect(judge(ready, flood, flood.options[0])?.grade).toBe(2);
     expect(aspects(plain).works).toBe(0);
@@ -145,15 +185,26 @@ describe('playing a card', () => {
     expect(v.techs.every((t) => t.known)).toBe(true);
   });
 
-  it('raises the bar as the city grows, so that its shape is what tells', () => {
-    const flood = card('river-in-flood'), option = flood.options[0];
+  it('sets the bar by the size of the city, rising as it grows, so that its shape is what tells', () => {
+    const flood = card('river-in-flood'), option = flood.options[0], j = option.judge!;
     const small = new City(H), great = know(new City(H), ...ALL_TECHS);
     const low = judge(small, flood, option)!, high = judge(great, flood, option)!;
-    // The marks as written hold for a young city, and climb with a grown one, both together.
-    expect(low.marks).toEqual(option.judge!.marks);
-    expect(high.marks[0]).toBeGreaterThan(low.marks[0] + 5);
-    expect(high.marks[1] - high.marks[0]).toBeCloseTo(low.marks[1] - low.marks[0], 6);
+    // The marks as written hold for a city of the ordinary size for the card's epoch.
+    expect(marksFor(flood, j, markRef(firstEpoch(flood)))).toEqual(j.marks);
+    // A smaller city finds them lower, though never below nothing; a larger one, higher, both together.
+    expect(low.marks[0]).toBeLessThan(j.marks[0]);
+    expect(low.marks[1]).toBeLessThan(j.marks[1]);
+    expect(Math.min(...low.marks)).toBeGreaterThanOrEqual(0);
+    expect(high.marks[0]).toBeGreaterThan(j.marks[0] + 5);
+    expect(high.marks[1] - high.marks[0]).toBeCloseTo(j.marks[1] - j.marks[0], 6);
     expect(standingOf(aspects(great))).toBeGreaterThan(standingOf(aspects(small)) + 5);
+    // And they rise with every discovery the city makes, whatever its field.
+    let last = -1;
+    for (let k = 0; k <= ALL_TECHS.length; k += 8) {
+      const top = judge(know(new City(H), ...ALL_TECHS.slice(0, k)), flood, option)!.marks[1];
+      expect(top, `${k} discoveries`).toBeGreaterThan(last);
+      last = top;
+    }
     // A city that knows everything is ready for a flood, but no more than it is for anything else.
     const works = TECH_LIST.filter((t) => t.tree === ASPECT_INFO.works.tree).map((t) => t.id);
     const keen = judge(know(new City(H), ...works), flood, option)!;
@@ -163,14 +214,14 @@ describe('playing a card', () => {
 
 describe('what looms', () => {
   it('comes by itself two dawns after it was passed over', () => {
-    const city = new City(H);
-    run(city, FIRST_DAWN);
+    // A city plainly below the flood's marks, so that what strikes is the worst of it.
+    const city = plainFor(card('river-in-flood').options[0]);
     give(city, 'river-in-flood', 'soft-rains');
     expect(city.passHand().ok).toBe(true);
-    expect(of(city.drain(), 'looms')).toEqual([{ type: 'looms', card: 'river-in-flood', due: 4 }]);
+    expect(of(city.drain(), 'looms')).toEqual([{ type: 'looms', card: 'river-in-flood', due: 1 + LOOM_DAYS }]);
     // It cannot be dealt again while it is on its way.
-    expect(inDeck(city, card('river-in-flood'), 3)).toBe(false);
-    city.passHand();
+    expect(inDeck(city, card('river-in-flood'), 2)).toBe(false);
+    expect(city.passHand().ok).toBe(false);
     expect(of(toDawn(city), 'card').length).toBe(0);
     city.passHand();
     city.state.resources.food = 100;
@@ -179,12 +230,11 @@ describe('what looms', () => {
     expect(struck[0]).toMatchObject({ card: 'river-in-flood', how: 'struck', grade: 0 });
     expect(struck[0]!.result.lose.food).toBeGreaterThan(20);
     expect(city.state.fortune.looming).toEqual([]);
-    expect(city.state.fortune.chronicle.at(-1)).toMatchObject({ card: 'river-in-flood', how: 'struck', day: 4 });
+    expect(city.state.fortune.chronicle.at(-1)).toMatchObject({ card: 'river-in-flood', how: 'struck', day: 1 + LOOM_DAYS });
   });
 
   it('pays a little on top when it is faced by choice', () => {
     const city = new City(H);
-    run(city, FIRST_DAWN);
     give(city, 'river-in-flood');
     city.state.resources.timber = 0;
     city.playCard(0, 0);
@@ -194,17 +244,20 @@ describe('what looms', () => {
   });
 
   it('sets the city back for a while, and then is over', () => {
-    const city = new City(H);
-    run(city, FIRST_DAWN);
+    const city = plainFor(card('river-in-flood').options[0]);
     give(city, 'river-in-flood');
     expect(city.mods.output.farm).toBe(0);
     city.playCard(0, 0);
     city.drain();
     expect(city.mods.output.farm).toBeCloseTo(-0.4, 5);
     expect(city.state.fortune.effects.length).toBe(1);
+    // It is set to last two rounds, from the one it was played in.
+    expect(city.state.fortune.effects[0]!.until).toBe(1 + 2);
     // While it runs it is not dealt again.
     expect(inDeck(city, card('river-in-flood'), 20)).toBe(false);
-    const events = run(city, 2 * DAY_SECONDS + 1);
+    expect(of(toDawn(city), 'ended')).toEqual([]);
+    expect(city.mods.output.farm).toBeCloseTo(-0.4, 5);
+    const events = toDawn(city);
     expect(of(events, 'ended').map((e) => e.card)).toEqual(['river-in-flood']);
     expect(city.mods.output.farm).toBe(0);
     expect(city.state.fortune.effects).toEqual([]);
@@ -212,7 +265,7 @@ describe('what looms', () => {
 
   it('cannot stop a city working altogether, however much goes wrong at once', () => {
     const city = new City(H);
-    city.state.plots['field-1'] = { building: 'farm', level: 1, job: null };
+    city.state.plots['field-1'] = { building: 'farm', level: 1 };
     city.load(city.state);
     const before = city.economy.gross.food;
     const f = city.state.fortune;
@@ -227,30 +280,32 @@ describe('what looms', () => {
 describe('stories', () => {
   it('go on the next morning, down the road that was chosen', () => {
     const city = new City(H);
-    run(city, FIRST_DAWN + DAY_SECONDS);
+    at(city, roundOfDay(3)); // the stranger comes on the third day of the old reckoning, which is round 7
+    const start = city.state.round.no;
     refill(city);
     give(city, 'stranger-at-the-edge', 'soft-rains');
     expect(city.playCard(0, 0).ok).toBe(true);
-    expect(city.state.fortune.flags).toEqual({ 'stranger-nursed': 3 });
-    // Not the same day…
-    expect(inDeck(city, card('stranger-fever-breaks'), 3)).toBe(false);
+    expect(city.state.fortune.flags).toEqual({ 'stranger-nursed': start });
+    // Not the same round…
+    expect(inDeck(city, card('stranger-fever-breaks'), start)).toBe(false);
     toDawn(city);
     // …but first thing the next.
     expect(city.hand.map((h) => h.card.id)).toContain('stranger-fever-breaks');
     expect(city.hand.map((h) => h.card.id)).not.toContain('stranger-asked-after');
-    const at = city.hand.findIndex((h) => h.card.id === 'stranger-fever-breaks');
-    city.playCard(at, 0);
+    const slot = city.hand.findIndex((h) => h.card.id === 'stranger-fever-breaks');
+    city.playCard(slot, 0);
     expect(Object.keys(city.state.fortune.flags)).toEqual(['stranger-debt']);
-    // The debt is remembered three dawns later, not before.
-    expect(inDeck(city, card('stranger-returns'), 5)).toBe(false);
-    expect(inDeck(city, card('stranger-returns'), 7)).toBe(true);
+    // The debt is remembered three dawns after it was made, not before.
+    expect(city.state.fortune.flags['stranger-debt']).toBe(start + 1);
+    expect(inDeck(city, card('stranger-returns'), start + 3)).toBe(false);
+    expect(inDeck(city, card('stranger-returns'), start + 4)).toBe(true);
     // An opening is told once.
-    expect(inDeck(city, card('stranger-at-the-edge'), 30)).toBe(false);
+    expect(inDeck(city, card('stranger-at-the-edge'), start + 30)).toBe(false);
   });
 
   it('keep coming back until they are answered', () => {
     const city = new City(H);
-    run(city, FIRST_DAWN + DAY_SECONDS);
+    at(city, roundOfDay(3));
     give(city, 'stranger-at-the-edge');
     city.playCard(0, 1);
     for (let i = 0; i < 2; i++) toDawn(city);
@@ -281,7 +336,7 @@ describe('legends', () => {
     expect(city.build(lot, 'garden').ok).toBe(true);
   });
 
-  it('change the whole city while they stand, bring cards of their own, and earn a hand when finished', () => {
+  it('change the whole city while they stand, bring cards of their own, and earn a hand when raised', () => {
     const city = know(new City(H), ...ALL_TECHS);
     city.state.epoch = 2;
     city.state.fortune.legends = ['garden'];
@@ -289,18 +344,17 @@ describe('legends', () => {
     city.load(city.state);
     const eat = city.mods.eat;
     expect(inDeck(city, card('garden-in-flower'), 30)).toBe(false);
-    expect(city.build(lot, 'garden').ok).toBe(true);
+    // Nothing is on the table, so the hand it earns can be dealt at once.
     city.state.fortune.hand = null;
-    const events: CityEvent[] = [];
-    for (let i = 0; i < 400 && city.plot(lot)?.level !== 1; i++) {
-      events.push(...run(city, 1));
-      if (city.plot(lot)?.level !== 1) city.state.fortune.hand = null;
-    }
+    expect(city.build(lot, 'garden').ok).toBe(true);
+    const events = city.drain();
+    // A building stands the moment it is ordered (brief 3), so everything it does is done at once.
     expect(city.plot(lot)?.level).toBe(1);
     expect(city.mods.eat).toBeCloseTo(eat - 0.08, 5);
     expect(inDeck(city, card('garden-in-flower'), 30)).toBe(true);
     // Finishing it earned a hand over and above the dawn's, with no trouble in it.
     expect(of(events, 'hand').some((e) => e.extra)).toBe(true);
+    expect(city.state.fortune.hand).toMatchObject({ extra: true });
     expect(city.hand.length).toBeGreaterThan(0);
     for (const h of city.hand) expect(h.card.looms).toBeFalsy();
     // There is only ever one, and it stands for good.
@@ -310,7 +364,6 @@ describe('legends', () => {
 
   it('are owed, not lost, when a hand is already on the table', () => {
     const city = know(new City(H), ...ALL_TECHS);
-    run(city, FIRST_DAWN);
     expect(city.state.fortune.hand).not.toBeNull();
     const open = city.masteryOpen()[0]!;
     expect(city.chooseMastery(open.tree, open.tier, 0).ok).toBe(true);
@@ -318,14 +371,14 @@ describe('legends', () => {
     expect(city.state.fortune.hand?.extra).toBe(false);
     city.passHand();
     expect(city.state.fortune.owed).toBe(0);
-    expect(city.state.fortune.hand?.extra).toBe(true);
+    expect(city.state.fortune.hand).toMatchObject({ extra: true });
   });
 });
 
 describe('saving the deck', () => {
   it('comes back exactly as it was', () => {
     const city = new City(H);
-    run(city, FIRST_DAWN + DAY_SECONDS);
+    at(city, roundOfDay(3));
     refill(city);
     give(city, 'stranger-at-the-edge', 'river-in-flood', 'cedar-rafts');
     city.playCard(0, 0);
@@ -352,10 +405,12 @@ describe('saving the deck', () => {
 
   it('gives a city saved before there was a deck a fresh one', () => {
     const city = new City(H);
-    run(city, FIRST_DAWN + 3 * DAY_SECONDS);
+    rounds(city, 4);
     const file = JSON.parse(serialize(city.state, 'then'));
     file.version = 2;
     delete file.city.fortune;
+    // A save from before the round told its time in seconds: a day was 300 of them, and the first dawn came 262 in.
+    file.city.time = 262 + 3 * 300;
     const loaded = parseSave(JSON.stringify(file));
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
@@ -367,7 +422,7 @@ describe('saving the deck', () => {
 
   it('throws away whatever it does not recognise', () => {
     const city = new City(H);
-    run(city, FIRST_DAWN);
+    toDawn(city);
     const file = JSON.parse(serialize(city.state, 'then'));
     file.city.fortune = {
       day: 99, draws: -4, owed: 40,
@@ -393,6 +448,6 @@ describe('saving the deck', () => {
     expect(f.legends).toEqual(['garden']);
     expect(f.chronicle).toEqual([{ day: 2, card: 'soft-rains', option: 0, grade: 1, how: 'chosen' }]);
     // A city can be run from it.
-    expect(() => run(new City(H, loaded.state), 2 * DAY_SECONDS)).not.toThrow();
+    expect(() => rounds(new City(H, loaded.state), 2)).not.toThrow();
   });
 });

@@ -48,6 +48,11 @@ function zeroPose(): Pose {
   return { bob: 0, pitch: 0, rootPitch: 0, headPitch: 0, headYaw: 0, armLx: 0, armLz: 0, armRx: 0, armRz: 0, legL: 0, legR: 0, spearPitch: 0, spearSlide: 0, shieldFwd: 0 };
 }
 
+/** Metres covered by one step at a walk. */
+export const WALK_STEP = 0.74;
+/** The longest step at a flat-out run. */
+export const RUN_STEP = 1.6;
+
 export class Puppet {
   x = 0;
   y = 0;
@@ -79,15 +84,19 @@ export class Puppet {
     }
   }
 
-  /** Move toward a point at a speed; returns true on arrival. Turns to face the way it walks. */
-  stepToward(tx: number, tz: number, speed: number, dt: number): boolean {
+  /**
+   * Move toward a point at a speed; returns true on arrival. Turns to face the way it walks.
+   *
+   * @param stepLength metres covered by one step: longer at a run, so the legs keep up without whirring.
+   */
+  stepToward(tx: number, tz: number, speed: number, dt: number, stepLength = WALK_STEP): boolean {
     const dx = tx - this.x, dz = tz - this.z;
     const dist = Math.hypot(dx, dz);
     if (dist < 0.05) return true;
     const step = Math.min(dist, speed * dt);
     this.x += (dx / dist) * step;
     this.z += (dz / dist) * step;
-    this.stride += step * (Math.PI / 0.74);
+    this.stride += step * (Math.PI / stepLength);
     this.turnToward(Math.atan2(dx, dz), dt, 9);
     return dist - step < 0.05;
   }
@@ -338,6 +347,11 @@ function targetPose(p: Puppet, time: number, out: Pose): void {
       out.armRx = -0.95;
       out.spearPitch = 1.28;
       out.shieldFwd = 0.1;
+      // With nothing to level, the arms pump against the legs: a run.
+      if (!armed) {
+        out.armLx = 0.8 * s;
+        out.armRx = -0.8 * s;
+      }
       break;
     }
     case 'brace':

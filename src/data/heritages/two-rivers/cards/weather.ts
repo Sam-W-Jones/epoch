@@ -123,7 +123,7 @@ export const WEATHER: readonly CardDef[] = [
       },
       {
         label: 'Light fires along the bank', price: { timber: 0.06 },
-        judge: { aspects: ['might'], techs: ['watch', 'levy'], marks: [3, 7] },
+        judge: { aspects: ['might'], techs: ['watch', 'levy'], marks: [2, 4] },
         outcomes: [
           { text: 'The bank was too long to watch. Only a few strays found the fires, and one of them stayed.', people: 0.04 },
           { text: 'Horns and fires brought in boatmen lost on the river, and some of them asked for a roof.', people: 0.06 },

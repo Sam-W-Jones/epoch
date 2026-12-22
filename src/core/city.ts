@@ -1,30 +1,35 @@
 import type { BuildingId, LegendId, LevelDef } from '../data/buildings';
-import type { CardDef, Grade, Outcome } from '../data/cards/types';
+import type { AspectId, CardDef, Grade, Outcome } from '../data/cards/types';
 import { EPOCHS, LAST_PLAYABLE_EPOCH, epochDef, type EpochDef } from '../data/epochs';
 import type { Heritage, HeritageId } from '../data/heritage';
 import type { MapDef, PlotDef } from '../data/map';
 import { BASE_STORAGE, RESOURCES, emptyBundle, type Bundle, type ResourceId } from '../data/resources';
+import type { BandDef, RivalDef, Tier, Way } from '../data/rivals';
 import { TREES, masteryKey, techCost, type MasteryKey, type TechId, type TreeId } from '../data/techs';
 import { STANCES, WINGS, rankOf, type FoeDef, type Sector, type Stance, type UnitId, type Wing } from '../data/units';
-import { ARMY_REST, MEND_SECONDS, MIN_CIVILIANS, REPEAT_PRIZE, battleSeed, canStand, companyName, fieldArmy, firstPost, foeArmy, isReady, newArmy, nextNo, roomIn, soldiersOf, type ArmyState, type BattleRecord, type Company } from './army';
+import { MEND_SHARE, MIN_CIVILIANS, battleSeed, canMarch, canStand, companyName, fieldArmy, firstPost, isReady, newArmy, nextNo, roomIn, soldiersOf, type ArmyState, type BattleRecord, type Company } from './army';
 import { simulate } from './battle/sim';
-import type { BattleLog, BattleSetup, Verdict } from './battle/types';
-import { DAY_SECONDS, dayAt } from './clock';
-import { CHRONICLE_MAX, FIRST_HAND_AT, LOOM_DAYS, OWED_MAX, deal, effectMods, judge, newFortune, outcomeAt, priceOf, realise, strikeRoll, type FortuneState, type Realised } from './fortune';
+import type { BattleLog, BattleSetup, SquadSetup } from './battle/types';
+import { ANNALS_MAX, FIRST_DAMAGE_ROUND, TRIALS, aweFavour, damageRoll, forecastOf, lossesOf, planContest, settlersOf, spoilsOf, type Annal, type Beat, type ContestRecord, type Forecast, type Plan } from './contest';
+import { CHRONICLE_MAX, LOOM_DAYS, OWED_MAX, aspects, deal, effectMods, judge, newFortune, outcomeAt, priceOf, realise, strikeRoll, type FortuneState, type Realised } from './fortune';
+import {
+  FEAR_NEEDS, FEAR_SHAKEN, FEAR_SLIP, GROW_DAYS, MAX_GROWN, driftOf, figuresOf, hostOf, lentBy, lost as lostTo, newRegion, nudge, regardOf, themOf, tierOf, tributeOf,
+  won as wonOver, worthOf, type RegionState, type RivalState, type Shift,
+} from './region';
+import { CHOICES, RECENT_MATTERS, ROUND_MINUTES, arrivalOf, crewDays, isKnown, openMeetings, pickMeeting, type Choice, type DawnReport, type RoundState } from './round';
 import { addMods, totalMods, type Totals } from './tech';
 
 /**
  * The city simulation: plots, buildings, people and stores.
  *
- * Pure and deterministic. It knows nothing about rendering or the browser; the
- * game advances it in fixed steps and reads back events to animate. The same
- * actions applied at the same times always give the same city.
+ * Pure and deterministic. It knows nothing about rendering or the browser. It
+ * is played in rounds (`core/round.ts`): at each dawn the round's yield comes
+ * in and fortune deals; in the day the player builds, learns and musters;
+ * then the city contends with one neighbour (`core/contest.ts`), and in the
+ * reckoning waits for the next dawn. Nothing takes time. The game reads back
+ * events to animate. The same actions in the same order always give the same
+ * city.
  */
-
-/** Seconds of game time in a minute. Production is quoted per minute. */
-export const MINUTE = 60;
-/** The step the game advances the city by. */
-export const STEP = 0.1;
 
 /** Food each person eats per minute. */
 export const EAT = 1.2;
@@ -45,11 +50,11 @@ export const REFUND = 0.5;
 export const BASE_KNOWLEDGE = 24;
 /** …and from every person in the city. */
 export const KNOWLEDGE_PER_HEAD = 0.2;
-/** Unspent knowledge a city can keep before it learns to keep more. */
-export const BASE_INSIGHT = 40;
-/** What the founders arrive knowing: enough for a first discovery at once. */
-export const START_INSIGHT = 15;
-/** How many discoveries can be lined up behind the one in hand. */
+/** Knowledge a city can keep before it learns to keep more: the dearest discovery at its last rank. */
+export const BASE_INSIGHT = 160;
+/** What the founders arrive knowing: about what one dawn would have brought. */
+export const START_INSIGHT = 45;
+/** How many discoveries the city can want at once. */
 export const QUEUE_MAX = 5;
 /** Discounts never take more than half off. */
 const MIN_COST = 0.5;
@@ -67,23 +72,15 @@ const MIN_STORE = 100;
 /** Surcharges never add more than half. */
 const MAX_COST = 1.5;
 
-export interface Job {
-  /** The level being built. */
-  level: number;
-  /** Seconds of work done, of `total`. */
-  done: number;
-  total: number;
-  /** Order in which jobs were queued. */
-  seq: number;
-  /** A crew is on site. */
-  active: boolean;
-}
-
 export interface PlotState {
   building: BuildingId | null;
-  /** The level that stands, 0 if nothing is finished yet. */
+  /** The level that stands, 0 if nothing does. */
   level: number;
-  job: Job | null;
+  /**
+   * Damaged by a rout: it yields nothing and employs nobody, but still houses,
+   * stores and counts toward aspects. A crew mends it at the next dawn.
+   */
+  damaged?: true;
 }
 
 export interface CityState {
@@ -91,35 +88,75 @@ export interface CityState {
   heritage: HeritageId;
   map: string;
   seed: number;
-  /** Game seconds since the founding. */
-  time: number;
   epoch: number;
   population: number;
   resources: Record<ResourceId, number>;
   plots: Record<string, PlotState>;
-  seq: number;
   starving: boolean;
   /** Discoveries made, and the rank reached in each. */
   techs: Partial<Record<TechId, number>>;
   /** Which of the two perks was taken for each mastered tier of a tree. */
   mastery: Partial<Record<MasteryKey, 0 | 1>>;
-  /** The discovery being worked on, and the knowledge put into it so far. */
-  research: { tech: TechId; done: number } | null;
-  /** Discoveries to take up next, in order. */
+  /** Discoveries the city wants, in order: bought at each dawn while it can pay. */
   queue: TechId[];
-  /** Knowledge gathered while nothing was being worked on. */
+  /** The city's store of knowledge. */
   insight: number;
   /** The deck: the hand in play, what is still running, what looms, and what has been. */
   fortune: FortuneState;
   /** The companies under arms, and what they have done. */
   army: ArmyState;
+  /** The neighbours, and where each rival city stands toward this one. */
+  region: RegionState;
+  /** Where the city is in its day. */
+  round: RoundState;
+  /** Every contest, newest last, at most ANNALS_MAX. */
+  annals: Annal[];
+}
+
+/** A neighbour as the city sees it now. */
+export interface NeighbourView {
+  id: string;
+  /** The host it sends. */
+  foe: FoeDef;
+  kind: 'city' | 'band';
+  /** The city's name, or the foe's. */
+  name: string;
+  /** How it is named inside a sentence. */
+  them: string;
+  rival: RivalDef | null;
+  band: BandDef | null;
+  /** Cities only. */
+  state: RivalState | null;
+  tier: Tier | null;
+  /** It has shown itself, and can come to the city. */
+  known: boolean;
+  /** The round it shows itself; 0 for a foe of an earlier epoch; null if its epoch has not come. */
+  arrives: number | null;
+  grown: number;
+  weight: number;
+  strengths: Record<AspectId, number>;
+  ear: { awe: number; terms: number };
+  tally: { met: number; won: number; lost: number };
+  /** Cities: how far its standing will move at the next dawn by what the city is. 0 for bands. */
+  drift: number;
+  /** Cities: how great this city looks to it. 0 for bands. */
+  regard: number;
+  /** Cities: what it sends each dawn while in the city's orbit. */
+  tribute: Bundle | null;
+  /** Cities: the city's host is strong enough to keep it afraid. It matters only to a city held by fear. */
+  cowed: boolean;
 }
 
 export type CityEvent =
-  | { type: 'queued'; plot: string; building: BuildingId; level: number }
-  | { type: 'started'; plot: string; building: BuildingId; level: number; from: number; rebuild: boolean }
-  | { type: 'built'; plot: string; building: BuildingId; level: number }
+  /** A new round has begun. Everything its dawn brings comes after this. */
+  | { type: 'dawn'; round: number }
+  /** A building or a new level of one stands. `from` is the level that stood before. */
+  | { type: 'built'; plot: string; building: BuildingId; level: number; from: number; rebuild: boolean }
   | { type: 'demolished'; plot: string; building: BuildingId }
+  /** A rout has left a building damaged. */
+  | { type: 'damaged'; plot: string; building: BuildingId }
+  /** A crew mended a damaged building at dawn. */
+  | { type: 'mended'; plot: string; building: BuildingId }
   | { type: 'epoch'; epoch: number }
   | { type: 'researched'; tech: TechId; rank: number }
   | { type: 'mastery'; tree: TreeId; tier: number; pick: 0 | 1 }
@@ -136,24 +173,36 @@ export type CityEvent =
   /** The right to raise a legendary building. */
   | { type: 'legend'; building: LegendId }
   | { type: 'mustered'; company: number; unit: UnitId }
-  /** A company has finished its drill and can take the field. */
-  | { type: 'drilled'; company: number; unit: UnitId }
   | { type: 'disbanded'; unit: UnitId }
   /** Soldiers have gone home because the city could not keep them. */
   | { type: 'deserted'; men: number }
-  | { type: 'battle'; foe: string; winner: 0 | 1 | -1; verdict: Verdict; first: boolean };
+  /** The city has met its neighbour. The record is in `state.round.contest`. */
+  | { type: 'contest'; foe: string; matter: string; choice: Choice; result: ContestRecord['result'] }
+  /** A rival city has come into the city's orbit, or has left it. */
+  | { type: 'orbit'; rival: string; hold: Way }
+  | { type: 'broke'; rival: string }
+  /** What the cities in the city's orbit sent at dawn. */
+  | { type: 'tribute'; from: string[]; goods: Bundle }
+  /** A rival left alone has grown stronger. */
+  | { type: 'grew'; rival: string; grown: number }
+  /** Every rival city is in the city's orbit. */
+  | { type: 'hegemony' };
 
 /** `tech` names the discovery that would lift the refusal, when there is one. */
 export type Result = { ok: true } | { ok: false; reason: string; tech?: TechId };
 const OK: Result = { ok: true };
 const no = (reason: string, tech?: TechId): Result => (tech ? { ok: false, reason, tech } : { ok: false, reason });
+const DAY_DONE = 'The day is done.';
 
 export interface Staffing {
   assigned: number;
   needed: number;
 }
 
-/** Everything about the city's economy at this instant. Rates are per minute. */
+/**
+ * Everything about the city's economy now. Rates are per minute; anything
+ * shown to the player is multiplied by ROUND_MINUTES and called "a round".
+ */
 export interface Economy {
   housing: number;
   /** People free to work: everyone who is not under arms. */
@@ -171,19 +220,21 @@ export interface Economy {
   growth: number;
   /** Units received per unit given at the market; 0 with no market. */
   barter: number;
-  /** Building crews the city can field at once. */
+  /** Building crews the city can field. */
   crews: number;
-  /** How fast crews work: 1.2 is a fifth faster than a new city's. */
+  /** How much a crew does in a day: 1.2 is a fifth more than a new city's. */
   buildSpeed: number;
+  /** Crew-days left today: each build, upgrade or mending takes one. */
+  crewsLeft: number;
   /** Knowledge gained a minute. */
   knowledge: number;
-  /** Unspent knowledge the city can keep. */
+  /** Knowledge the city can keep. */
   insightCap: number;
 }
 
-/** How many jobs can be worked on at once. */
+/** How many crews a city of an epoch fields. */
 export function crewsFor(epoch: number): number {
-  return 1 + epoch;
+  return 2 + epoch;
 }
 
 export function hasAll(have: Record<ResourceId, number>, cost: Bundle): boolean {
@@ -197,6 +248,16 @@ export function shortfall(have: Record<ResourceId, number>, cost: Bundle): Resou
   return null;
 }
 
+/** What a city in the player's orbit sends at a dawn: the old tribute, scaled to a round. */
+function tributeToday(foe: FoeDef, hold: Way): Bundle {
+  const out: Bundle = {};
+  for (const [r, n] of Object.entries(tributeOf(foe, hold)) as [ResourceId, number][]) {
+    const k = Math.round((n * ROUND_MINUTES) / 5);
+    if (k > 0) out[r] = k;
+  }
+  return out;
+}
+
 export class City {
   readonly heritage: Heritage;
   readonly map: MapDef;
@@ -205,6 +266,9 @@ export class City {
   private events: CityEvent[] = [];
   private cached: Economy | null = null;
   private totals: Totals | null = null;
+  /** Contests as they would be fought, and their forecasts, by way, day and trials. Thrown away on every change. */
+  private readonly plans = new Map<string, Plan>();
+  private readonly forecasts = new Map<string, Forecast>();
 
   constructor(heritage: Heritage, state?: CityState) {
     this.heritage = heritage;
@@ -214,31 +278,41 @@ export class City {
     this.state = state ?? City.found(heritage);
   }
 
-  /** A newly founded city of a heritage, on its home ground. */
+  /**
+   * A newly founded city of a heritage, on its home ground: round 1, in the
+   * day, with a hand already dealt and its first neighbour at the door.
+   */
   static found(heritage: Heritage, seed = 1): CityState {
     const map = heritage.map;
     const plots: Record<string, PlotState> = {};
-    for (const p of map.plots) plots[p.id] = { building: null, level: 0, job: null };
-    for (const b of map.start.buildings) plots[b.plot] = { building: b.building, level: b.level, job: null };
-    return {
+    for (const p of map.plots) plots[p.id] = { building: null, level: 0 };
+    for (const b of map.start.buildings) plots[b.plot] = { building: b.building, level: b.level };
+    const blank = { foe: '', matter: '' };
+    const state: CityState = {
       heritage: heritage.id,
       map: map.id,
       seed,
-      time: 0,
       epoch: 1,
       population: map.start.population,
       resources: { ...map.start.resources },
       plots,
-      seq: 0,
       starving: false,
       techs: {},
       mastery: {},
-      research: null,
       queue: [],
       insight: START_INSIGHT,
-      fortune: newFortune(dayAt(0)),
+      fortune: newFortune(1),
       army: newArmy(),
+      region: newRegion(heritage, 1),
+      round: { no: 1, phase: 'day', built: 0, carry: 0, epochAt: 1, meets: blank, next: blank, recent: [], dawn: null, contest: null },
+      annals: [],
     };
+    const city = new City(heritage, state);
+    city.arrive(new Set());
+    // A new city does not wait to learn what fortune is.
+    city.dealHand(false);
+    openMeetings(heritage, state);
+    return state;
   }
 
   // ---------------------------------------------------------------- queries
@@ -257,21 +331,21 @@ export class City {
     return !!def && def.epoch <= this.state.epoch;
   }
 
-  /** The level of the highest finished building of a kind, 0 if none. */
+  /** The level of the highest building of a kind, 0 if none. */
   highest(building: BuildingId): number {
     let best = 0;
     for (const p of Object.values(this.state.plots)) if (p.building === building && p.level > best) best = p.level;
     return best;
   }
 
-  /** How many plots hold (or are raising) a building of this kind. */
+  /** How many plots hold a building of this kind. */
   count(building: BuildingId): number {
     let n = 0;
     for (const p of Object.values(this.state.plots)) if (p.building === building) n++;
     return n;
   }
 
-  /** How many finished buildings of a kind stand at `level` or above. */
+  /** How many buildings of a kind stand at `level` or above. */
   finished(building: BuildingId, level = 1): number {
     let n = 0;
     for (const p of Object.values(this.state.plots)) if (p.building === building && p.level >= level) n++;
@@ -310,7 +384,7 @@ export class City {
     let knowledge = BASE_KNOWLEDGE + KNOWLEDGE_PER_HEAD * s.population + mods.forage.knowledge;
     for (const r of RESOURCES) gross[r] += (FORAGE[r] ?? 0) + mods.forage[r];
 
-    // Who works where: the most vital trades are staffed first.
+    // Who works where: the most vital trades are staffed first. A damaged building houses and stores, and nobody works in it.
     const working: { id: string; building: BuildingId; def: LevelDef; order: number; index: number }[] = [];
     this.map.plots.forEach((p, index) => {
       const ps = s.plots[p.id];
@@ -322,7 +396,7 @@ export class City {
       caps.favour += def.favourCap ?? 0;
       growth += def.growth ?? 0;
       barter = Math.max(barter, def.barter ?? 0);
-      working.push({ id: p.id, building: ps.building, def, order: this.heritage.buildings[ps.building].staffOrder, index });
+      if (!ps.damaged) working.push({ id: p.id, building: ps.building, def, order: this.heritage.buildings[ps.building].staffOrder, index });
     });
     working.sort((a, b) => a.order - b.order || a.index - b.index);
 
@@ -346,15 +420,21 @@ export class City {
     const eaten = s.population * EAT * Math.min(1.5, Math.max(0.5, 1 + mods.eat));
     const net = { ...gross };
     net.food -= eaten;
+    const crews = Math.max(1, crewsFor(s.epoch) + mods.crews), buildSpeed = Math.max(MIN_BUILD_SPEED, 1 + mods.buildSpeed);
     return {
       housing, workforce, soldiers, employed: workforce - free, wanted, staff, gross, eaten, net, caps,
       growth: Math.max(MIN_GROWTH, growth),
       barter: barter > 0 ? Math.min(MAX_BARTER, Math.max(MIN_BARTER, barter + mods.barter)) : 0,
-      crews: Math.max(1, crewsFor(s.epoch) + mods.crews),
-      buildSpeed: Math.max(MIN_BUILD_SPEED, 1 + mods.buildSpeed),
+      crews, buildSpeed,
+      crewsLeft: Math.max(0, crewDays(s.round.carry, crews, buildSpeed) - s.round.built),
       knowledge: Math.max(0, knowledge) * Math.max(MIN_OUTPUT, 1 + mods.knowledgePct),
       insightCap: Math.max(0, BASE_INSIGHT + mods.insight),
     };
+  }
+
+  /** In the reckoning nothing more can be done today. */
+  private closed(): Result | null {
+    return this.state.round.phase === 'reckoning' ? no(DAY_DONE) : null;
   }
 
   /** What a level of a building costs this city, after whatever it has learned. */
@@ -372,6 +452,8 @@ export class City {
 
   /** What stands in the way of founding a building on a plot, or OK. */
   canBuild(plotId: string, building: BuildingId): Result {
+    const closed = this.closed();
+    if (closed) return closed;
     const def = this.plotDefs.get(plotId), ps = this.state.plots[plotId];
     if (!def || !ps) return no('There is no such plot.');
     if (!this.unlocked(plotId)) return no(`This ground opens in the ${epochDef(def.epoch).name} epoch.`);
@@ -386,9 +468,11 @@ export class City {
 
   /** What stands in the way of raising a plot's building one level, or OK. */
   canUpgrade(plotId: string): Result {
+    const closed = this.closed();
+    if (closed) return closed;
     const ps = this.state.plots[plotId];
     if (!ps || !ps.building) return no('Nothing stands here.');
-    if (ps.job) return no('Builders are already at work here.');
+    if (ps.damaged) return no('It must be mended first.');
     if (ps.level >= this.heritage.maxLevel(ps.building)) return no('This is as far as it goes for now.');
     return this.canRaise(ps.building, ps.level + 1);
   }
@@ -399,6 +483,7 @@ export class City {
     if (def.epoch > this.state.epoch) return no(`Needs the ${epochDef(def.epoch).name} epoch.`);
     const gate = this.heritage.gateOf(building, level);
     if (gate && !this.knows(gate)) return no(`Needs the discovery of ${this.heritage.techs[gate].name}.`, gate);
+    if (this.economy.crewsLeft <= 0) return no("The crews have done their day's work.");
     return this.canPay(this.cost(building, level));
   }
 
@@ -414,9 +499,11 @@ export class City {
   }
 
   canDemolish(plotId: string): Result {
+    const closed = this.closed();
+    if (closed) return closed;
     const ps = this.state.plots[plotId];
     if (!ps || !ps.building) return no('Nothing stands here.');
-    if (ps.job) return no('Builders are at work here.');
+    if (ps.damaged) return no('It must be mended first.');
     if (this.heritage.buildings[ps.building].unique && ps.building !== 'market') return no('This cannot be pulled down.');
     return OK;
   }
@@ -451,6 +538,8 @@ export class City {
   }
 
   canAdvance(): Result {
+    const closed = this.closed();
+    if (closed) return closed;
     const next = this.nextEpoch;
     if (!next) return no('The city stands at the end of history.');
     if (next.id > LAST_PLAYABLE_EPOCH || !next.playable || !next.gate) return no(`The ${next.name} epoch is not built yet.`);
@@ -460,6 +549,8 @@ export class City {
   }
 
   canBarter(give: ResourceId, get: ResourceId, amount: number): Result {
+    const closed = this.closed();
+    if (closed) return closed;
     const rate = this.economy.barter;
     if (rate <= 0) return no('The city has no market.');
     if (give === get) return no('Choose two different goods.');
@@ -472,30 +563,36 @@ export class City {
 
   // ---------------------------------------------------------------- actions
 
+  /** Found a building. It stands at once, and takes one crew-day. */
   build(plotId: string, building: BuildingId): Result {
     const check = this.canBuild(plotId, building);
     if (!check.ok) return check;
-    this.queue(plotId, building, 1);
-    return OK;
+    this.raise(plotId, building, 1);
+    return this.ok();
   }
 
+  /** Raise a building one level. It stands at once, and takes one crew-day. */
   upgrade(plotId: string): Result {
     const check = this.canUpgrade(plotId);
     if (!check.ok) return check;
     const ps = this.state.plots[plotId] as PlotState;
-    this.queue(plotId, ps.building as BuildingId, ps.level + 1);
-    return OK;
+    this.raise(plotId, ps.building as BuildingId, ps.level + 1);
+    return this.ok();
   }
 
-  private queue(plotId: string, building: BuildingId, level: number): void {
+  private raise(plotId: string, building: BuildingId, level: number): void {
     const def = this.heritage.level(building, level) as LevelDef;
     this.pay(this.cost(building, level));
     const ps = this.state.plots[plotId] as PlotState;
+    const from = ps.level;
     ps.building = building;
-    ps.job = { level, done: 0, total: def.seconds, seq: this.state.seq++, active: false };
-    this.cached = null;
-    this.events.push({ type: 'queued', plot: plotId, building, level });
-    this.assignCrews();
+    ps.level = level;
+    this.state.round.built += 1;
+    this.changed();
+    this.events.push({ type: 'built', plot: plotId, building, level, from, rebuild: !!def.rebuild && from > 0 });
+    // Finishing something great earns a hand.
+    const b = this.heritage.buildings[building];
+    if (b && (b.kind === 'monument' || b.legend)) this.earnDraw();
   }
 
   demolish(plotId: string): Result {
@@ -513,27 +610,29 @@ export class City {
     }
     ps.building = null;
     ps.level = 0;
-    ps.job = null;
+    delete ps.damaged;
     this.changed();
     this.clampToCaps();
     this.events.push({ type: 'demolished', plot: plotId, building });
-    return OK;
+    return this.ok();
   }
 
   advanceEpoch(): Result {
     const check = this.canAdvance();
     if (!check.ok) return check;
     const next = this.nextEpoch as EpochDef;
+    const known = this.knownCities();
     this.pay(next.gate?.cost ?? {});
     this.state.epoch = next.id;
+    this.state.round.epochAt = this.state.round.no;
     this.cached = null;
     this.events.push({ type: 'epoch', epoch: next.id });
-    this.assignCrews();
+    this.arrive(known);
     this.earnDraw();
-    return OK;
+    return this.ok();
   }
 
-  // --------------------------------------------------------------- research
+  // ------------------------------------------------------------ discoveries
 
   /** The rank reached in a discovery, 0 if it has not been made. */
   techRank(id: TechId): number {
@@ -544,9 +643,9 @@ export class City {
     return this.techRank(id) > 0;
   }
 
-  /** Is a discovery in hand or lined up? */
+  /** Is a discovery in the list of those wanted? */
   planned(id: TechId): boolean {
-    return this.state.research?.tech === id || this.state.queue.includes(id);
+    return this.state.queue.includes(id);
   }
 
   /** How many discoveries the city has made, and across how many fields. */
@@ -561,66 +660,89 @@ export class City {
     return { count, trees: trees.size };
   }
 
-  /** What stands in the way of taking up a discovery (or lining it up), or OK. */
-  canResearch(id: TechId): Result {
-    const def = this.heritage.techs[id], s = this.state;
+  /** The checks a discovery's next rank must pass to be learned or wanted at all. */
+  private canLearn(id: TechId): Result {
+    const def = this.heritage.techs[id];
     // A discovery of some other people, or of none: this city has never heard of it.
     if (!def) return no('Not something these people could discover.');
-    if (def.tier > s.epoch) return no(`Belongs to the ${epochDef(def.tier).name} epoch.`);
-    const rank = this.techRank(id);
-    if (rank >= def.ranks) return no('Already known.');
-    if (this.planned(id)) return no('Already being worked on.');
-    for (const need of def.needs) {
-      if (!this.knows(need) && !this.planned(need)) return no(`Needs ${this.heritage.techs[need].name} first.`, need);
-    }
-    if (s.research || s.queue.length > 0) {
-      return s.queue.length >= QUEUE_MAX ? no(`Only ${QUEUE_MAX} discoveries can be lined up at once.`) : OK;
-    }
-    return this.canPay(techCost(def, rank + 1).cost);
-  }
-
-  /** Take up a discovery now, or line it up behind the one in hand. */
-  research(id: TechId): Result {
-    const check = this.canResearch(id);
-    if (!check.ok) return check;
-    if (this.state.research || this.state.queue.length > 0) this.state.queue.push(id);
-    else this.beginResearch(id);
+    if (def.tier > this.state.epoch) return no(`Belongs to the ${epochDef(def.tier).name} epoch.`);
+    if (this.techRank(id) >= def.ranks) return no('Already known.');
     return OK;
   }
 
-  /** Drop a discovery that is in hand or lined up, and anything that was waiting on it. */
-  cancelResearch(id: TechId): Result {
+  /** What stands in the way of buying a discovery now, with knowledge and goods, or OK. */
+  canResearch(id: TechId): Result {
+    const closed = this.closed();
+    if (closed) return closed;
+    const check = this.canLearn(id);
+    if (!check.ok) return check;
+    const def = this.heritage.techs[id];
+    for (const need of def.needs) if (!this.knows(need)) return no(`Needs ${this.heritage.techs[need].name} first.`, need);
+    const { knowledge, cost } = techCost(def, this.techRank(id) + 1);
+    if (this.state.insight + 1e-9 < knowledge) return no(`Needs ${knowledge} knowledge. The city has ${Math.floor(this.state.insight)}.`);
+    return this.canPay(cost);
+  }
+
+  /** Buy a discovery outright. It is known at once, and takes no crew. */
+  research(id: TechId): Result {
+    const check = this.canResearch(id);
+    if (!check.ok) return check;
+    this.learn(id);
+    return this.ok();
+  }
+
+  private learn(id: TechId): void {
+    const s = this.state, rank = this.techRank(id) + 1;
+    const { knowledge, cost } = techCost(this.heritage.techs[id], rank);
+    this.pay(cost);
+    s.insight = Math.max(0, s.insight - knowledge);
+    s.techs[id] = rank;
+    s.queue = s.queue.filter((q) => q !== id);
+    this.changed();
+    this.events.push({ type: 'researched', tech: id, rank });
+  }
+
+  /** What stands in the way of adding a discovery to the list of those wanted, or OK. */
+  canWant(id: TechId): Result {
+    const closed = this.closed();
+    if (closed) return closed;
+    const check = this.canLearn(id);
+    if (!check.ok) return check;
     const s = this.state;
-    if (s.research?.tech === id) {
-      const { cost } = techCost(this.heritage.techs[id], this.techRank(id) + 1);
-      const caps = this.economy.caps;
-      for (const r of RESOURCES) s.resources[r] = Math.min(caps[r], s.resources[r] + (cost[r] ?? 0));
-      s.insight = Math.min(this.economy.insightCap, s.insight + s.research.done);
-      s.research = null;
-    } else if (s.queue.includes(id)) {
-      s.queue = s.queue.filter((q) => q !== id);
-    } else {
-      return no('That is not being worked on.');
+    if (s.queue.includes(id)) return no('Already wanted.');
+    for (const need of this.heritage.techs[id].needs) {
+      if (!this.knows(need) && !s.queue.includes(need)) return no(`Needs ${this.heritage.techs[need].name} first.`, need);
     }
-    // Whatever was waiting on it has nothing to wait for now.
+    if (s.queue.length >= QUEUE_MAX) return no(`Only ${QUEUE_MAX} discoveries can be wanted at once.`);
+    return OK;
+  }
+
+  /** Want a discovery: it is bought at a dawn, in its turn, once the city can pay for it. */
+  want(id: TechId): Result {
+    const check = this.canWant(id);
+    if (!check.ok) return check;
+    this.state.queue.push(id);
+    return this.ok();
+  }
+
+  /** Stop wanting a discovery, and everything in the list that needed it. */
+  unwant(id: TechId): Result {
+    const closed = this.closed();
+    if (closed) return closed;
+    const s = this.state;
+    if (!s.queue.includes(id)) return no('That is not wanted.');
+    s.queue = s.queue.filter((q) => q !== id);
     for (let again = true; again; ) {
       again = false;
-      for (const q of s.queue) {
-        if (this.heritage.techs[q].needs.every((n) => this.knows(n) || this.planned(n))) continue;
+      for (const [i, q] of s.queue.entries()) {
+        const earlier = s.queue.slice(0, i);
+        if (this.heritage.techs[q].needs.every((n) => this.knows(n) || earlier.includes(n))) continue;
         s.queue = s.queue.filter((x) => x !== q);
         again = true;
         break;
       }
     }
-    this.startQueued();
-    return OK;
-  }
-
-  /** The good the next discovery in line is waiting for, if it is waiting. */
-  get researchWaiting(): ResourceId | null {
-    const s = this.state, head = s.queue[0];
-    if (s.research || !head) return null;
-    return shortfall(s.resources, techCost(this.heritage.techs[head], this.techRank(head) + 1).cost);
+    return this.ok();
   }
 
   /** Has the city learned everything in a tree's tier? */
@@ -644,6 +766,8 @@ export class City {
   }
 
   chooseMastery(tree: TreeId, tier: number, pick: 0 | 1): Result {
+    const closed = this.closed();
+    if (closed) return closed;
     const key = masteryKey(tree, tier);
     if (!(key in this.heritage.mastery)) return no('There is nothing to master there.');
     if (!this.mastered(tree, tier)) return no('Learn every discovery of the tier first.');
@@ -652,61 +776,24 @@ export class City {
     this.changed();
     this.events.push({ type: 'mastery', tree, tier, pick });
     this.earnDraw();
-    return OK;
+    return this.ok();
   }
 
-  private beginResearch(id: TechId): void {
-    const s = this.state;
-    const { knowledge, cost } = techCost(this.heritage.techs[id], this.techRank(id) + 1);
-    this.pay(cost);
-    const head = Math.min(knowledge, s.insight);
-    s.insight -= head;
-    s.research = { tech: id, done: head };
-  }
-
-  /** Take up the next discovery in line, if the city can pay for it. */
-  private startQueued(): void {
-    const s = this.state;
-    while (!s.research && s.queue.length > 0) {
-      const id = s.queue[0] as TechId, def = this.heritage.techs[id];
-      const stale = this.techRank(id) >= def.ranks || def.tier > s.epoch || def.needs.some((n) => !this.knows(n));
-      if (stale) {
-        s.queue.shift();
-        continue;
-      }
-      if (!hasAll(s.resources, techCost(def, this.techRank(id) + 1).cost)) return;
-      s.queue.shift();
-      this.beginResearch(id);
-    }
-  }
-
-  /** Put a stretch of thinking into the discovery in hand, or keep it for later. */
-  private learn(amount: number): void {
-    const s = this.state;
-    if (!s.research) this.startQueued();
-    const r = s.research;
-    if (!r) {
-      s.insight = Math.min(this.economy.insightCap, s.insight + amount);
-      return;
-    }
-    r.done += amount;
-    const rank = this.techRank(r.tech) + 1;
-    const need = techCost(this.heritage.techs[r.tech], rank).knowledge;
-    if (r.done < need - 1e-9) return;
-    const over = Math.max(0, r.done - need);
-    s.techs[r.tech] = rank;
-    s.research = null;
-    this.changed();
-    this.events.push({ type: 'researched', tech: r.tech, rank });
-    s.insight = Math.min(this.economy.insightCap, s.insight + over);
-    this.assignCrews();
-    this.startQueued();
-  }
-
-  /** What the city knows has changed: everything worked out from it is stale. */
+  /** What the city knows or has has changed: everything worked out from it is stale. */
   private changed(): void {
     this.totals = null;
     this.cached = null;
+  }
+
+  /** Anything the player does throws away every forecast. */
+  private fresh(): void {
+    this.plans.clear();
+    this.forecasts.clear();
+  }
+
+  private ok(): Result {
+    this.fresh();
+    return OK;
   }
 
   /** Give `amount` of one good at the market and receive the going rate of another. */
@@ -719,7 +806,7 @@ export class City {
     const given = Math.min(amount, room / eco.barter);
     this.state.resources[give] -= given;
     this.state.resources[get] += given * eco.barter;
-    return OK;
+    return this.ok();
   }
 
   private pay(cost: Bundle): void {
@@ -733,7 +820,7 @@ export class City {
 
   // -------------------------------------------------------------------- war
 
-  /** People under arms, fit or mending. */
+  /** People under arms, fit or wounded. */
   get soldiers(): number {
     return soldiersOf(this.state.army);
   }
@@ -758,6 +845,8 @@ export class City {
   }
 
   canMuster(unit: UnitId): Result {
+    const closed = this.closed();
+    if (closed) return closed;
     const def = this.heritage.units[unit];
     for (const need of def.needs) if (!this.knows(need)) return no(`Needs the discovery of ${this.heritage.techs[need].name}.`, need);
     if (!firstPost(this.state.army, unit)) return no('The army has no room for another company.');
@@ -765,20 +854,17 @@ export class City {
     return this.canPay(def.cost);
   }
 
-  /** Raise a new company. Its men leave their work at once and drill before they can fight. */
+  /** Raise a new company. Its men leave their work at once, and it is ready to march. */
   muster(unit: UnitId): Result {
     const check = this.canMuster(unit);
     if (!check.ok) return check;
     const def = this.heritage.units[unit], army = this.state.army;
     this.pay(def.cost);
-    const c: Company = {
-      id: army.seq++, unit, no: nextNo(army, unit), men: def.stats.men, wounded: 0, xp: 0,
-      sector: firstPost(army, unit) as Sector, drill: def.drill, battles: 0, kills: 0, mend: 0,
-    };
+    const c: Company = { id: army.seq++, unit, no: nextNo(army, unit), men: def.stats.men, wounded: 0, xp: 0, sector: firstPost(army, unit) as Sector, battles: 0, kills: 0 };
     army.companies.push(c);
     this.cached = null;
     this.events.push({ type: 'mustered', company: c.id, unit });
-    return OK;
+    return this.ok();
   }
 
   /** Men a company is short of, counting its wounded as present. */
@@ -795,6 +881,8 @@ export class City {
   }
 
   canReinforce(id: number): Result {
+    const closed = this.closed();
+    if (closed) return closed;
     const c = this.company(id);
     if (!c) return no('There is no such company.');
     const short = this.missing(c);
@@ -807,28 +895,31 @@ export class City {
   reinforce(id: number): Result {
     const check = this.canReinforce(id);
     if (!check.ok) return check;
-    const c = this.company(id) as Company, def = this.heritage.units[c.unit];
+    const c = this.company(id) as Company;
     const short = this.missing(c), had = c.men + c.wounded;
     this.pay(this.reinforceCost(c));
     c.xp *= had / (had + short);
     c.men += short;
-    c.drill = Math.max(c.drill, (def.drill * short) / def.stats.men / 2);
     this.cached = null;
-    return OK;
+    return this.ok();
   }
 
   /** Send a company home. Its people go back to work; what was spent on them is spent. */
   disband(id: number): Result {
+    const closed = this.closed();
+    if (closed) return closed;
     const army = this.state.army;
     const c = this.company(id);
     if (!c) return no('There is no such company.');
     army.companies = army.companies.filter((x) => x !== c);
     this.cached = null;
     this.events.push({ type: 'disbanded', unit: c.unit });
-    return OK;
+    return this.ok();
   }
 
   canPost(id: number, sector: Sector): Result {
+    const closed = this.closed();
+    if (closed) return closed;
     const c = this.company(id);
     if (!c) return no('There is no such company.');
     if (c.sector === sector) return OK;
@@ -842,129 +933,65 @@ export class City {
     const check = this.canPost(id, sector);
     if (!check.ok) return check;
     (this.company(id) as Company).sector = sector;
-    return OK;
+    return this.ok();
   }
 
   setStance(wing: Wing, stance: Stance): Result {
+    const closed = this.closed();
+    if (closed) return closed;
     if (!WINGS.includes(wing) || !STANCES.includes(stance)) return no('There is no such order.');
     if (wing === 'centre' && stance === 'flank') return no('The centre cannot go round: it is what the others go round.');
     this.state.army.stances[wing] = stance;
-    return OK;
-  }
-
-  /** The foes in the order they must be met, and where the city stands with each. */
-  foes(): { foe: FoeDef; beaten: number; open: boolean }[] {
-    const list = this.heritage.foeList, beaten = this.state.army.beaten;
-    return list.map((foe, i) => ({
-      foe, beaten: beaten[foe.id] ?? 0,
-      open: foe.epoch <= this.state.epoch && (i === 0 || (beaten[(list[i - 1] as FoeDef).id] ?? 0) > 0),
-    }));
-  }
-
-  canFight(foeId: string): Result {
-    const entry = this.foes().find((f) => f.foe.id === foeId);
-    if (!entry) return no('There is no such enemy.');
-    if (entry.foe.epoch > this.state.epoch) return no(`They will not trouble a city until the ${epochDef(entry.foe.epoch).name} epoch.`);
-    if (!entry.open) return no('Nearer enemies must be dealt with first.');
-    const army = this.state.army;
-    if (!army.companies.some(isReady)) return no(army.companies.length ? 'No company is ready to march.' : 'The city has no soldiers.');
-    if (this.state.time < army.restUntil) return no('The army is resting after its last battle.');
-    return OK;
-  }
-
-  /** Seconds until the army can march again, 0 if it can now. */
-  get resting(): number {
-    return Math.max(0, this.state.army.restUntil - this.state.time);
-  }
-
-  /** The battle that would be fought against a foe if the army marched now. */
-  battleSetup(foeId: string): BattleSetup | null {
-    const index = this.heritage.foeList.findIndex((f) => f.id === foeId);
-    if (index < 0) return null;
-    const army = this.state.army;
-    return {
-      seed: battleSeed(this.state.seed, army.fought, index),
-      sides: [fieldArmy(this.heritage, army, this.arms), foeArmy(this.heritage.foeList[index] as FoeDef)],
-    };
+    return this.ok();
   }
 
   /**
-   * March out and fight. The battle is decided here, at once: the city gets
-   * the result and the log, and whoever wants to watch plays the log back.
+   * What stands behind the city's host that is not on the field: how much the
+   * city believes, and how well it is ruled. These are two of its aspects,
+   * and they decide how well its singers and envoys are heard.
    */
-  fight(foeId: string): { ok: true; log: BattleLog; record: BattleRecord } | { ok: false; reason: string } {
-    const check = this.canFight(foeId);
-    if (!check.ok) return check;
-    const s = this.state, army = s.army;
-    const foe = this.heritage.foes[foeId] as FoeDef;
-    const setup = this.battleSetup(foeId) as BattleSetup;
-    const log = simulate(setup);
-    const res = log.result;
-
-    const promoted: [number, number][] = [], lost: string[] = [];
-    let dead = 0;
-    log.squads.forEach((info, i) => {
-      const c = info.side === 0 && info.company !== undefined ? this.company(info.company) : undefined;
-      const r = res.squads[i];
-      if (!c || !r) return;
-      const before = rankOf(c.xp);
-      c.men = r.standing;
-      c.wounded += r.wounded;
-      c.xp += r.xp;
-      c.battles += 1;
-      c.kills += r.kills;
-      dead += r.dead;
-      if (c.men + c.wounded <= 0) lost.push(companyName(this.heritage, c));
-      else if (rankOf(c.xp) > before) promoted.push([c.id, rankOf(c.xp)]);
-    });
-    army.companies = army.companies.filter((c) => c.men + c.wounded > 0);
-    // The dead were people of the city.
-    s.population = Math.max(Math.min(s.population, MIN_POPULATION), s.population - dead);
-    this.cached = null;
-
-    const won = res.winner === 0;
-    const first = won && !army.beaten[foe.id];
-    const spoils: Bundle = {};
-    if (won) {
-      const caps = this.economy.caps;
-      for (const r of RESOURCES) {
-        const gain = Math.round((foe.prize[r] ?? 0) * (first ? 1 : REPEAT_PRIZE));
-        if (gain <= 0) continue;
-        spoils[r] = gain;
-        s.resources[r] = Math.min(Math.max(caps[r], s.resources[r]), s.resources[r] + gain);
-      }
-      army.beaten[foe.id] = (army.beaten[foe.id] ?? 0) + 1;
-    }
-    const renown = first ? foe.renown : 0;
-    army.renown += renown;
-    army.fought += 1;
-    army.restUntil = s.time + ARMY_REST;
-    const record: BattleRecord = { setup, foe: foe.id, day: dayAt(s.time), winner: res.winner, verdict: res.verdict, first, spoils, renown, promoted, lost };
-    army.last = record;
-    this.events.push({ type: 'battle', foe: foe.id, winner: res.winner, verdict: res.verdict, first });
-    return { ok: true, log, record };
+  get temper(): { faith: number; order: number } {
+    const all = aspects(this);
+    return { faith: all.faith, order: all.order };
   }
 
-  /** Drill, mending, and men going home when the city can no longer hold them. */
-  private stepArmy(dt: number): void {
-    const army = this.state.army;
-    if (!army.companies.length) return;
-    for (const c of army.companies) {
-      if (c.drill > 0) {
-        c.drill = Math.max(0, c.drill - dt);
-        if (c.drill === 0) this.events.push({ type: 'drilled', company: c.id, unit: c.unit });
-      }
-      if (c.wounded > 0) {
-        c.mend += dt;
-        while (c.mend >= MEND_SECONDS && c.wounded > 0) {
-          c.mend -= MEND_SECONDS;
-          c.wounded -= 1;
-          c.men += 1;
-        }
-      } else {
-        c.mend = 0;
-      }
+  /** The battle that would be fought against a neighbour's host as it stands today. */
+  battleSetup(foeId: string): BattleSetup | null {
+    const index = this.heritage.foeList.findIndex((f) => f.id === foeId);
+    if (index < 0) return null;
+    const army = this.state.army, temper = this.temper;
+    const grown = figuresOf(this.heritage, this.state.region, foeId, this.state.round.no).grown;
+    return {
+      seed: battleSeed(this.state.seed, army.fought, index),
+      sides: [fieldArmy(this.heritage, army, this.arms, temper.faith, temper.order, this.allies(foeId)), hostOf(this.heritage, foeId, grown)],
+    };
+  }
+
+  /** What the companies that could march now are worth, counted as the battle counts a host. */
+  get hostWorth(): number {
+    return worthOf(fieldArmy(this.heritage, this.state.army, this.arms, 0, 0));
+  }
+
+  /**
+   * The companies that cities in this one's orbit would lend to a host
+   * marching now. It takes heralds to call them: a host without a company
+   * of heralds ready marches alone.
+   */
+  allies(against?: string): Omit<SquadSetup, 'sector'>[] {
+    if (!this.state.army.companies.some((c) => isReady(c) && this.heritage.units[c.unit].stats.parley > 0)) return [];
+    const out: Omit<SquadSetup, 'sector'>[] = [];
+    for (const def of this.heritage.rivalList) {
+      const st = this.state.region.rivals[def.id];
+      if (!st?.hold || def.id === against) continue;
+      const q = lentBy(this.heritage, def, st);
+      if (q) out.push(q);
     }
+    return out;
+  }
+
+  /** Soldiers go home when the city can no longer hold them. */
+  private desert(): void {
+    const army = this.state.army;
     let over = soldiersOf(army) - Math.floor(this.state.population);
     if (over <= 0) return;
     const gone = over;
@@ -979,69 +1006,423 @@ export class City {
     this.events.push({ type: 'deserted', men: gone });
   }
 
-  // ------------------------------------------------------------------- time
+  // ------------------------------------------------------------- neighbours
 
-  /** Advance the city by dt seconds of game time. Call with small, fixed steps. */
-  step(dt: number): void {
-    const s = this.state;
-    const eco = this.economy;
-    const minutes = dt / MINUTE;
-    s.time += dt;
+  /** Does the city know this neighbour by a round (today, unless it says)? */
+  knowsNeighbour(foeId: string, round = this.state.round.no): boolean {
+    return isKnown(this.heritage, foeId, this.state.epoch, this.state.round.epochAt, round);
+  }
 
-    // Stores fill and people eat.
-    for (const r of RESOURCES) s.resources[r] = Math.max(0, Math.min(eco.caps[r], s.resources[r] + eco.gross[r] * minutes));
-    const hunger = eco.eaten * minutes;
-    const fed = s.resources.food >= hunger;
-    s.resources.food = Math.max(0, s.resources.food - hunger);
+  /** Every neighbour, cities and bands, in the order the pack lists them, and where each stands with this city. */
+  neighbours(): NeighbourView[] {
+    const s = this.state, h = this.heritage, all = aspects(this), mine = this.hostWorth;
+    return h.foeList.map((foe): NeighbourView => {
+      const rival = h.rivals[foe.id] ?? null, band = h.bands[foe.id] ?? null;
+      const state = rival ? (s.region.rivals[foe.id] ?? null) : null;
+      const fig = figuresOf(h, s.region, foe.id, s.round.no);
+      const arrives = arrivalOf(h, foe.id, s.epoch, s.round.epochAt);
+      const known = arrives !== null && arrives <= s.round.no;
+      const tally = s.region.tally[foe.id];
+      return {
+        id: foe.id, foe, kind: fig.kind, name: rival ? rival.city : foe.name, them: themOf(h, foe.id), rival, band, state, tier: state ? tierOf(state) : null,
+        known, arrives, grown: fig.grown, weight: fig.weight, strengths: fig.strengths, ear: fig.ear,
+        tally: tally ? { ...tally } : { met: 0, won: 0, lost: 0 },
+        drift: rival && state && known ? driftOf(rival, state, all) : 0,
+        regard: rival ? regardOf(rival, all) : 0,
+        tribute: state?.hold ? tributeToday(foe, state.hold) : null,
+        cowed: !!state && mine >= FEAR_NEEDS * worthOf(hostOf(h, foe.id, fig.grown)),
+      };
+    });
+  }
 
-    const before = Math.floor(s.population);
-    if (!fed && eco.net.food < 0) {
+  /** One neighbour, as `neighbours()` lists it. */
+  neighbour(id: string): NeighbourView | undefined {
+    return this.neighbours().find((n) => n.id === id);
+  }
+
+  /** The rival cities the city knows now. */
+  private knownCities(): Set<string> {
+    return new Set(this.heritage.rivalList.filter((d) => this.knowsNeighbour(d.id)).map((d) => d.id));
+  }
+
+  /** Cities that have shown themselves since `before` was taken start to grow from now. */
+  private arrive(before: ReadonlySet<string>): void {
+    for (const id of this.knownCities()) {
+      const st = this.state.region.rivals[id];
+      if (st && !before.has(id)) st.growAt = this.state.round.no + GROW_DAYS;
+    }
+  }
+
+  private told(def: RivalDef, shift: Shift, st: RivalState): void {
+    if (shift.entered && st.hold) this.events.push({ type: 'orbit', rival: def.id, hold: st.hold });
+    if (shift.left) this.events.push({ type: 'broke', rival: def.id });
+  }
+
+  /** A host that has been beaten is feared less, by every city it holds that way. */
+  private shakeFear(except?: string): void {
+    for (const def of this.heritage.rivalList) {
+      const st = this.state.region.rivals[def.id];
+      if (!st || st.hold !== 'arms' || def.id === except) continue;
+      this.told(def, nudge(st, FEAR_SHAKEN), st);
+    }
+  }
+
+  private checkHegemony(): void {
+    const region = this.state.region, list = this.heritage.rivalList;
+    if (region.hegemony || !list.length || !list.every((d) => region.rivals[d.id]?.hold)) return;
+    region.hegemony = true;
+    this.events.push({ type: 'hegemony' });
+  }
+
+  /**
+   * The region's share of a dawn. Every rival city the city knows grows,
+   * drifts, slips if held by fear and no longer feared, and pays tribute if in
+   * orbit. Returns what the tribute put into the stores.
+   */
+  private turnRegion(before: ReadonlySet<string>): Bundle {
+    const s = this.state, region = s.region, day = s.round.no;
+    region.day = day;
+    this.arrive(before);
+    const all = aspects(this), mine = this.hostWorth;
+    const sent = emptyBundle(), from: string[] = [];
+    for (const def of this.heritage.rivalList) {
+      const foe = this.heritage.foes[def.id] as FoeDef, st = region.rivals[def.id];
+      if (!st || !this.knowsNeighbour(def.id)) continue;
+      if (st.hold) st.growAt = day + GROW_DAYS;
+      else if (st.grown < MAX_GROWN && day >= st.growAt) {
+        st.grown += 1;
+        st.growAt = day + GROW_DAYS;
+        this.events.push({ type: 'grew', rival: def.id, grown: st.grown });
+      }
+      const drift = driftOf(def, st, all);
+      if (drift !== 0) this.told(def, nudge(st, drift), st);
+      if (st.hold === 'arms' && mine < FEAR_NEEDS * worthOf(hostOf(this.heritage, def.id, st.grown))) this.told(def, nudge(st, -FEAR_SLIP), st);
+      if (st.hold) {
+        const goods = tributeToday(foe, st.hold);
+        for (const r of RESOURCES) sent[r] += goods[r] ?? 0;
+        from.push(def.id);
+      }
+    }
+    const put: Bundle = {};
+    if (from.length) {
+      const caps = this.economy.caps, goods: Bundle = {};
+      for (const r of RESOURCES) {
+        if (sent[r] <= 0) continue;
+        goods[r] = sent[r];
+        const had = s.resources[r];
+        s.resources[r] = Math.min(Math.max(caps[r], had), had + sent[r]);
+        if (s.resources[r] > had) put[r] = s.resources[r] - had;
+      }
+      this.events.push({ type: 'tribute', from, goods });
+    }
+    this.checkHegemony();
+    return put;
+  }
+
+  // ------------------------------------------------------------------ round
+
+  /** Move on to the next round. Only in the reckoning: the city must have met its neighbour first. */
+  nextRound(): Result {
+    if (this.state.round.phase === 'day') return no('The city has not yet met its neighbour.');
+    this.dawn();
+    return OK;
+  }
+
+  /**
+   * The dawn of the next round (section 2.1 of the round brief). The game
+   * reaches it through `nextRound()`; it does not check the phase. One
+   * economy, taken before anything changes, is what the yield, knowledge and
+   * crews are reckoned on.
+   */
+  dawn(): void {
+    const s = this.state, r = s.round, h = this.heritage;
+    const eco = this.economy, known = this.knownCities();
+
+    // 1. The new round.
+    r.no += 1;
+    r.phase = 'day';
+    r.contest = null;
+    s.fortune.day = r.no;
+    s.region.day = r.no;
+    this.events.push({ type: 'dawn', round: r.no });
+    const stores = { ...s.resources }, people = Math.floor(s.population), insight = s.insight;
+    const m = ROUND_MINUTES;
+
+    // 2. The yield. Food is settled net: what is eaten comes out of what comes in.
+    for (const res of RESOURCES) {
+      if (res === 'food') continue;
+      const have = s.resources[res];
+      s.resources[res] = Math.max(0, Math.min(Math.max(eco.caps[res], have), have + eco.gross[res] * m));
+    }
+    const food = s.resources.food, f = food + (eco.gross.food - eco.eaten) * m;
+    s.resources.food = f <= food ? Math.max(0, f) : Math.min(Math.max(eco.caps.food, food), f);
+    if (f < 0) {
       // No food and none coming: people drift away until the city can feed itself.
       if (!s.starving) {
         s.starving = true;
         this.events.push({ type: 'starving' });
       }
-      s.population = Math.max(MIN_POPULATION, s.population - (1 + STARVE_RATE * s.population) * minutes);
+      s.population = Math.max(MIN_POPULATION, s.population - (1 + STARVE_RATE * s.population) * m);
     } else {
-      if (s.starving && s.resources.food > 0) {
+      if (s.starving) {
         s.starving = false;
         this.events.push({ type: 'fed' });
       }
-      if (s.population < eco.housing && !s.starving) {
-        s.population = Math.min(eco.housing, s.population + (GROW_BASE + GROW_RATE * s.population) * eco.growth * minutes);
-      } else if (s.population > eco.housing) {
-        // More people than roofs: the surplus moves on.
-        s.population = Math.max(eco.housing, s.population - (1 + 0.1 * s.population) * minutes);
-      }
+      if (s.population < eco.housing) s.population = Math.min(eco.housing, s.population + (GROW_BASE + GROW_RATE * s.population) * eco.growth * m);
+      // More people than roofs: the surplus moves on.
+      else if (s.population > eco.housing) s.population = Math.max(eco.housing, s.population - (1 + 0.1 * s.population) * m);
     }
-    if (Math.floor(s.population) !== before) this.cached = null;
-    this.stepArmy(dt);
+    if (Math.floor(s.population) !== people) this.cached = null;
 
-    this.learn(eco.knowledge * minutes);
+    // 3. The army: half the wounded come back, and soldiers the city cannot hold go home.
+    let back = 0;
+    for (const c of s.army.companies) {
+      const n = Math.ceil(c.wounded * MEND_SHARE);
+      c.wounded -= n;
+      c.men += n;
+      back += n;
+    }
+    this.desert();
 
-    // Building crews work the oldest jobs first.
-    const work = dt * eco.buildSpeed;
-    let finished = false, great = false;
+    // 4. Knowledge, and the discoveries wanted, bought in order while the city can.
+    s.insight = Math.min(eco.insightCap, s.insight + eco.knowledge * m);
+    const knowledge = s.insight - insight;
+    const learned: TechId[] = [], spent: Bundle = {};
+    while (s.queue.length > 0) {
+      const id = s.queue[0] as TechId;
+      if (!this.canResearch(id).ok) break;
+      // Priced at the rank it is bought at, before learning it moves the rank on.
+      const { cost } = techCost(this.heritage.techs[id], this.techRank(id) + 1);
+      for (const res of RESOURCES) if ((cost[res] ?? 0) > 0) spent[res] = (spent[res] ?? 0) + (cost[res] ?? 0);
+      this.learn(id);
+      learned.push(id);
+    }
+
+    // 5. Crews: yesterday's fraction of a crew-day is carried, and damaged buildings are mended first.
+    const x = r.carry + eco.crews * eco.buildSpeed, n = Math.floor(x + 1e-9);
+    r.carry = Math.max(0, x - n);
+    r.built = 0;
+    const today = crewDays(r.carry, eco.crews, eco.buildSpeed), mended: string[] = [];
     for (const p of this.map.plots) {
       const ps = s.plots[p.id];
-      const job = ps?.job;
-      if (!ps || !job || !job.active) continue;
-      job.done += work;
-      if (job.done >= job.total) {
-        ps.level = job.level;
-        ps.job = null;
-        finished = true;
-        great ||= this.heritage.buildings[ps.building as BuildingId].kind === 'monument' || !!this.heritage.buildings[ps.building as BuildingId].legend;
-        this.events.push({ type: 'built', plot: p.id, building: ps.building as BuildingId, level: ps.level });
+      if (!ps?.damaged || !ps.building) continue;
+      if (r.built >= today) break;
+      delete ps.damaged;
+      r.built += 1;
+      mended.push(p.id);
+      this.events.push({ type: 'mended', plot: p.id, building: ps.building });
+    }
+    // The crew-days just changed, and so may the buildings at work: nothing worked out before this holds.
+    this.changed();
+    const changes = emptyBundle();
+    for (const res of RESOURCES) changes[res] = s.resources[res] - stores[res];
+    const grew = Math.floor(s.population) - people;
+
+    // 6. Fortune.
+    this.turnFortune();
+
+    // 7. The region.
+    const tribute = this.turnRegion(known);
+    for (const res of RESOURCES) changes[res] += tribute[res] ?? 0;
+
+    // 8. Tidings: today's neighbour was named yesterday, unless it has since come into the city's orbit.
+    let meets = r.next;
+    if (h.rivals[meets.foe] && s.region.rivals[meets.foe]?.hold) meets = pickMeeting(h, s, r.no);
+    r.meets = meets;
+    r.recent = [...r.recent, meets.matter].slice(-RECENT_MATTERS);
+    r.next = pickMeeting(h, s, r.no + 1);
+
+    // 9. What the dawn brought.
+    r.dawn = { stores: changes, tribute, knowledge, people: grew, learned, spent, mended, back } satisfies DawnReport;
+    this.changed();
+    this.fresh();
+  }
+
+  // ---------------------------------------------------------------- contest
+
+  /** What stands in the way of meeting today's neighbour this way, or OK. Giving way is never refused but in the reckoning. */
+  canContend(choice: Choice): Result {
+    const closed = this.closed();
+    if (closed) return closed;
+    if (!CHOICES.includes(choice)) return no('There is no such way.');
+    if (this.state.fortune.hand) return no("Fortune's hand is still on the table.");
+    if (choice === 'arms' && !canMarch(this.state.army)) return no('The city has no soldiers fit to march.');
+    return OK;
+  }
+
+  /** Today's contest (or tomorrow's, against the city as it stands now) as it would be fought. */
+  private plan(choice: Choice, when: 'today' | 'tomorrow', trials: number): Plan {
+    const key = `${choice}:${when}:${trials}`;
+    let plan = this.plans.get(key);
+    if (!plan) {
+      const r = this.state.round;
+      plan = planContest(this, when === 'today' ? r.meets : r.next, choice, when === 'today' ? r.no : r.no + 1, trials);
+      this.plans.set(key, plan);
+    }
+    return plan;
+  }
+
+  /**
+   * The beats a contest would have and the chances of each result, worked
+   * through every way the beats can fall. By arms it rests on trial battles.
+   * It changes nothing.
+   */
+  forecast(way: Choice, when: 'today' | 'tomorrow' = 'today', trials = TRIALS): Forecast {
+    const key = `${way}:${when}:${trials}`;
+    let f = this.forecasts.get(key);
+    if (!f) {
+      f = forecastOf(this, this.plan(way, when, trials));
+      this.forecasts.set(key, f);
+    }
+    return f;
+  }
+
+  /**
+   * Meet today's neighbour. The beats are rolled (by arms, the battle is
+   * fought), the result is reckoned, and the round moves to the reckoning.
+   */
+  contend(choice: Choice): { ok: true; record: ContestRecord; log: BattleLog | null } | { ok: false; reason: string } {
+    const check = this.canContend(choice);
+    if (!check.ok) return check;
+    const s = this.state, r = s.round, army = s.army, h = this.heritage;
+    const plan = this.plan(choice, 'today', TRIALS);
+    const foe = h.foes[plan.meeting.foe] as FoeDef, matter = plan.matter, w = plan.figures.weight;
+    const rival = h.rivals[foe.id], st = rival ? s.region.rivals[foe.id] : undefined;
+
+    // The beats.
+    let log: BattleLog | null = null, battle: BattleRecord | null = null;
+    const beats: Beat[] = [];
+    for (const b of plan.beats) {
+      if (b.decisive && choice === 'arms') {
+        const fought = this.fight(foe, plan.setup as BattleSetup);
+        log = fought.log;
+        battle = fought.record;
+        beats.push({ ...b, result: battle.winner === 0 ? 'won' : battle.winner === 1 ? 'lost' : 'held' });
+      } else {
+        beats.push({ ...b, result: b.roll < b.chance ? 'won' : 'lost' });
       }
     }
-    if (finished) {
-      this.changed();
-      this.assignCrews();
-      if (great) this.earnDraw();
+    const points: [number, number] = [0, 0];
+    for (const b of beats) {
+      if (b.result === 'won') points[0] += b.weight;
+      else if (b.result === 'lost') points[1] += b.weight;
     }
+    const result: ContestRecord['result'] = choice === 'yield' ? 'yielded' : points[0] > points[1] ? 'won' : points[0] < points[1] ? 'lost' : 'even';
+    const sweep = beats.length > 0 && beats.every((b) => b.result === 'won');
+    const rout = beats.length > 0 && beats.every((b) => b.result === 'lost');
+    let how: Way | null = null;
+    if (result === 'won') how = choice === 'arms' && battle?.winner === 0 && (battle.ending === 'awe' || battle.ending === 'terms') ? battle.ending : (choice as Way);
+    this.events.push({ type: 'contest', foe: foe.id, matter: matter.id, choice, result });
 
-    this.turnFortune();
+    // What changes hands.
+    const spoils: Bundle = {}, spilt: Bundle = {};
+    let losses: Bundle = {}, favour = 0, settlers = 0, renown = 0, first = false, damaged: string | null = null, standing: Shift | null = null;
+    if (how) {
+      first = !army.beaten[foe.id];
+      const gain = spoilsOf(matter, w, how, sweep), extra = how === 'awe' ? aweFavour(w) : 0;
+      if (extra > 0) gain.favour = (gain.favour ?? 0) + extra;
+      const caps = this.economy.caps;
+      for (const res of RESOURCES) {
+        const got = gain[res] ?? 0;
+        if (got <= 0) continue;
+        // Spoils fill a store to its cap and no further.
+        const put = Math.min(got, Math.max(0, Math.floor(caps[res] - s.resources[res] + 1e-9)));
+        if (put > 0) {
+          s.resources[res] += put;
+          spoils[res] = put;
+        }
+        if (got > put) spilt[res] = got - put;
+      }
+      favour = Math.min(extra, spoils.favour ?? 0);
+      if (how === 'awe') {
+        settlers = settlersOf(w, Math.floor(this.economy.housing - s.population));
+        s.population += settlers;
+        this.cached = null;
+      }
+      if (first) {
+        renown = foe.renown;
+        army.renown += renown;
+      }
+      army.beaten[foe.id] = (army.beaten[foe.id] ?? 0) + 1;
+      army.how[foe.id] = how;
+      if (rival && st) standing = wonOver(rival, st, how, r.no);
+    } else if (result === 'lost' || result === 'yielded') {
+      losses = lossesOf(matter, w, s.resources);
+      for (const res of RESOURCES) s.resources[res] = Math.max(0, s.resources[res] - (losses[res] ?? 0));
+      if (rout && r.no >= FIRST_DAMAGE_ROUND) damaged = this.damage();
+      if (rival && st) standing = lostTo(st);
+    }
+    if (rival && st && standing) this.told(rival, standing, st);
+    // A battle lost shakes every city held by fear.
+    if (battle?.winner === 1) this.shakeFear(foe.id);
+    this.checkHegemony();
+
+    const tally = (s.region.tally[foe.id] ??= { met: 0, won: 0, lost: 0 });
+    tally.met += 1;
+    if (result === 'won') tally.won += 1;
+    else if (result === 'lost' || result === 'yielded') tally.lost += 1;
+
+    const record: ContestRecord = {
+      round: r.no, foe: foe.id, matter: matter.id, choice, how, beats, points, result, sweep, rout, first,
+      spoils, spilt, losses, favour, settlers, renown, damaged, standing, battle, seed: s.seed,
+    };
+    r.contest = record;
+    r.phase = 'reckoning';
+    s.annals.push({ round: r.no, foe: foe.id, matter: matter.id, choice, result, points: [points[0], points[1]] });
+    if (s.annals.length > ANNALS_MAX) s.annals.splice(0, s.annals.length - ANNALS_MAX);
+    this.fresh();
+    return { ok: true, record, log };
+  }
+
+  /**
+   * The decisive beat by arms. The battle is decided here, at once; whoever
+   * wants to watch plays the log back. What it does to the companies and the
+   * dead is what any battle does.
+   */
+  private fight(foe: FoeDef, setup: BattleSetup): { log: BattleLog; record: BattleRecord } {
+    const s = this.state, army = s.army;
+    const log = simulate(setup);
+    const res = log.result;
+    const promoted: [number, number][] = [], lost: string[] = [];
+    let dead = 0;
+    log.squads.forEach((info, i) => {
+      const c = info.side === 0 && info.company !== undefined ? this.company(info.company) : undefined;
+      const q = res.squads[i];
+      if (!c || !q) return;
+      const before = rankOf(c.xp);
+      c.men = q.standing;
+      c.wounded += q.wounded;
+      c.xp += q.xp;
+      c.battles += 1;
+      c.kills += q.kills;
+      dead += q.dead;
+      if (c.men + c.wounded <= 0) lost.push(companyName(this.heritage, c));
+      else if (rankOf(c.xp) > before) promoted.push([c.id, rankOf(c.xp)]);
+    });
+    army.companies = army.companies.filter((c) => c.men + c.wounded > 0);
+    // The dead were people of the city.
+    s.population = Math.max(Math.min(s.population, MIN_POPULATION), s.population - dead);
+    army.fought += 1;
+    this.cached = null;
+    return { log, record: { setup, foe: foe.id, round: s.round.no, winner: res.winner, verdict: res.verdict, ending: res.ending, promoted, lost } };
+  }
+
+  /** A rout leaves one ordinary building damaged, chosen by the round's roll. */
+  private damage(): string | null {
+    const s = this.state, list: string[] = [];
+    for (const p of this.map.plots) {
+      const ps = s.plots[p.id];
+      if (!ps?.building || ps.level < 1 || ps.damaged) continue;
+      const def = this.heritage.buildings[ps.building];
+      if (!def || def.unique || def.legend) continue;
+      list.push(p.id);
+    }
+    if (!list.length) return null;
+    const id = list[damageRoll(s.seed, s.round.no, list.length)] as string, ps = s.plots[id] as PlotState;
+    ps.damaged = true;
+    this.changed();
+    this.events.push({ type: 'damaged', plot: id, building: ps.building as BuildingId });
+    return id;
   }
 
   // ---------------------------------------------------------------- fortune
@@ -1058,6 +1439,8 @@ export class City {
 
   /** What stands in the way of answering the hand with a card's option, or OK. */
   canPlay(index: number, option: number): Result {
+    const closed = this.closed();
+    if (closed) return closed;
     const held = this.hand[index];
     if (!held) return no('That card is not in the hand.');
     const opt = held.card.options[option];
@@ -1080,17 +1463,19 @@ export class City {
     hand.forEach((h, i) => i !== index && this.passOver(h.card));
     this.apply(card, option, grade, outcomeAt(opt, grade), roll, 'chosen');
     this.dealOwed();
-    return OK;
+    return this.ok();
   }
 
   /** Answer the hand by playing nothing. */
   passHand(): Result {
+    const closed = this.closed();
+    if (closed) return closed;
     const hand = this.hand;
     if (!this.state.fortune.hand) return no('There is no hand to pass.');
     this.state.fortune.hand = null;
     for (const h of hand) this.passOver(h.card);
     this.dealOwed();
-    return OK;
+    return this.ok();
   }
 
   /** A card left on the table. Most go back into the deck; one that looms is now on its way. */
@@ -1109,7 +1494,7 @@ export class City {
     const result = realise(this, outcome, roll, how === 'chosen' && card.looms ? card.braved : undefined);
     if (outcome.mods || outcome.sky) {
       f.effects = f.effects.filter((e) => e.card !== card.id);
-      if ((outcome.days ?? 0) > 0) f.effects.push({ card: card.id, option, grade, until: s.time + (outcome.days as number) * DAY_SECONDS });
+      if ((outcome.days ?? 0) > 0) f.effects.push({ card: card.id, option, grade, until: s.round.no + (outcome.days as number) });
     }
     for (const flag of outcome.clears ?? []) delete f.flags[flag];
     for (const flag of outcome.sets ?? []) f.flags[flag] = f.day;
@@ -1127,9 +1512,8 @@ export class City {
     if (result.people !== 0) s.population = Math.max(MIN_POPULATION, s.population + result.people);
     this.changed();
     this.clampToCaps();
+    if (result.knowledge > 0) s.insight = Math.min(this.economy.insightCap, s.insight + result.knowledge);
     this.events.push({ type: 'card', card: card.id, option, grade, how, result });
-    if (result.knowledge > 0) this.learn(result.knowledge);
-    this.assignCrews();
   }
 
   /** Finishing something great earns a hand over and above the one at dawn. */
@@ -1156,19 +1540,15 @@ export class City {
     this.events.push({ type: 'hand', extra });
   }
 
-  /** The deck's share of a step: what has run its course ends, and each dawn brings what was due and a new hand. */
+  /** The deck's share of a dawn: what has run its course ends, a hand left lying is passed, what was due strikes, and a new hand is dealt. */
   private turnFortune(): void {
-    const s = this.state, f = s.fortune;
-    if (f.effects.length > 0 && f.effects.some((e) => e.until <= s.time)) {
-      for (const e of f.effects) if (e.until <= s.time) this.events.push({ type: 'ended', card: e.card });
-      f.effects = f.effects.filter((e) => e.until > s.time);
+    const s = this.state, f = s.fortune, day = s.round.no;
+    if (f.effects.some((e) => e.until <= day)) {
+      for (const e of f.effects) if (e.until <= day) this.events.push({ type: 'ended', card: e.card });
+      f.effects = f.effects.filter((e) => e.until > day);
       this.changed();
       this.clampToCaps();
     }
-    const day = dayAt(s.time);
-    // A new city does not wait for its first dawn to learn what fortune is.
-    if (f.draws === 0 && f.day === dayAt(0) && day === f.day && s.time >= FIRST_HAND_AT) this.dealHand(false);
-    if (day <= f.day) return;
     // A hand nobody answered has been passed, on the day it was dealt.
     if (f.hand) {
       const left = this.hand;
@@ -1188,25 +1568,6 @@ export class City {
     this.dealHand(false);
   }
 
-  /** Put free crews on the longest-waiting jobs. */
-  private assignCrews(): void {
-    const jobs: { id: string; ps: PlotState; job: Job }[] = [];
-    for (const p of this.map.plots) {
-      const ps = this.state.plots[p.id];
-      if (ps?.job) jobs.push({ id: p.id, ps, job: ps.job });
-    }
-    jobs.sort((a, b) => a.job.seq - b.job.seq);
-    let free = Math.max(1, crewsFor(this.state.epoch) + this.mods.crews) - jobs.filter((j) => j.job.active).length;
-    for (const j of jobs) {
-      if (free <= 0) break;
-      if (j.job.active) continue;
-      j.job.active = true;
-      free--;
-      const building = j.ps.building as BuildingId;
-      this.events.push({ type: 'started', plot: j.id, building, level: j.job.level, from: j.ps.level, rebuild: !!this.heritage.level(building, j.job.level)?.rebuild && j.ps.level > 0 });
-    }
-  }
-
   /** Events since the last call, oldest first. */
   drain(): CityEvent[] {
     const out = this.events;
@@ -1218,6 +1579,7 @@ export class City {
   load(state: CityState): void {
     this.state = state;
     this.changed();
+    this.fresh();
     this.events = [];
   }
 }

@@ -1,8 +1,11 @@
 import { createStore } from 'zustand/vanilla';
 import type { BattleRecord } from '../core/army';
 import type { BattleLog } from '../core/battle/types';
+import type { Economy } from '../core/city';
+import type { ContestRecord, Telling } from '../core/contest';
 import type { Realised } from '../core/fortune';
 import type { Grade } from '../data/cards/types';
+import type { ResourceId } from '../data/resources';
 import type { TechId } from '../data/techs';
 
 export interface Toast {
@@ -14,6 +17,7 @@ export interface Toast {
 /** Something a card has done, waiting to be read. */
 export interface Report {
   id: number;
+  /** The round it happened in. */
   day: number;
   card: string;
   option: number;
@@ -22,40 +26,73 @@ export interface Report {
   result: Realised;
 }
 
-/** A battle being watched. It is over, and its cost paid, before it is shown. */
+/** A battle being watched: the one fought in today's contest. It is over, and its cost paid, before it is shown. */
 export interface BattleShow {
   /** Counts up, so the field is laid out afresh even for the same battle. */
   id: number;
   log: BattleLog;
   record: BattleRecord;
-  /** An old battle, watched again: nothing came of it this time. */
-  again: boolean;
+}
+
+/**
+ * The city's figures as they stood just before a contest was fought. A
+ * contest changes them at once; the screens show these instead until the
+ * telling is done, so that nothing gives the result away.
+ */
+export interface Before {
+  resources: Record<ResourceId, number>;
+  population: number;
+  soldiers: number;
+  renown: number;
+  /** The economy as it was: the city builds a new one whenever it changes, so this one stays as it stood. */
+  economy: Economy;
+}
+
+/** Today's contest, once fought: what the telling and the reckoning read. */
+export interface ContestShow {
+  /** Counts up, so a screen can tell one contest from the next. */
+  id: number;
+  record: ContestRecord;
+  /** The contest in words, as `tell` gives it. */
+  telling: Telling;
+  /**
+   * The battle, by arms, to play back. Null by any other way, and for a
+   * battle loaded from a save that could not be fought again.
+   */
+  log: BattleLog | null;
+  /** How many beats the telling has reached: `record.beats.length` when it is all told. */
+  shown: number;
+  /** The city as it stood before the contest; null for a contest restored from a save, which is shown all told. */
+  before: Before | null;
 }
 
 /**
  * What the interface needs that the city itself does not hold. `tick` changes
- * whenever the city has moved on enough to be worth redrawing; components read
- * the city directly when it does.
+ * whenever the city has changed; components read the city directly when it
+ * does.
  */
 export interface UiState {
   tick: number;
   selected: string | null;
   hover: string | null;
-  /** `found` is the founding screen: whose city the next one will be. */
-  panel: 'none' | 'epoch' | 'menu' | 'tech' | 'hand' | 'chronicle' | 'found' | 'war';
+  /**
+   * The sheet on screen. `found` is the founding screen: whose city the next
+   * one will be. `tidings` is where today's neighbour is met; `contest` is the
+   * telling and the reckoning, and is only ever open with `contest` set.
+   */
+  panel: 'none' | 'epoch' | 'menu' | 'tech' | 'hand' | 'chronicle' | 'found' | 'war' | 'tidings' | 'contest';
   /** The discovery in focus on the discoveries screen. */
   tech: TechId | null;
   toasts: Toast[];
   /** What the cards have done that the player has not yet read, oldest first. */
   reports: Report[];
-  /** Stop the clock and lay out the hand whenever one is dealt at dawn. */
-  pauseAtDawn: boolean;
-  /** A line shown large across the screen for a few seconds. */
-  banner: { title: string; text: string } | null;
-  speed: number;
+  /** A line shown large across the screen for a few seconds, under a small heading (`kicker`) that says what kind of news it is. */
+  banner: { kicker: string; title: string; text: string } | null;
   fps: number;
   /** The battle on screen, if there is one. */
   battle: BattleShow | null;
+  /** Today's contest, once fought: what the telling and the reckoning read. */
+  contest: ContestShow | null;
 }
 
 export const ui = createStore<UiState>(() => ({
@@ -66,11 +103,10 @@ export const ui = createStore<UiState>(() => ({
   tech: null,
   toasts: [],
   reports: [],
-  pauseAtDawn: true,
   banner: null,
-  speed: 1,
   fps: 0,
   battle: null,
+  contest: null,
 }));
 
 export type FieldRate = 0 | 1 | 2 | 4;

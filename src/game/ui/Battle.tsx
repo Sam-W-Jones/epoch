@@ -1,11 +1,9 @@
 import { useMemo, type ReactNode } from 'react';
 import { useStore } from 'zustand';
-import { FRAME, S, type BattleLog, type SquadInfo } from '../../core/battle/types';
-import { RESOURCES, RESOURCE_INFO } from '../../data/resources';
+import { FRAME, PHASE_NAME, S, type BattleLog, type SquadInfo } from '../../core/battle/types';
 import { VETERANCY } from '../../data/units';
 import type { Game } from '../game';
 import { field, type BattleShow, type FieldRate } from '../store';
-import { ICON } from './icons';
 import { UNIT_ICON } from './War';
 
 const RATES: { rate: FieldRate; label: string; title: string }[] = [
@@ -21,26 +19,50 @@ function frameAt(log: BattleLog, time: number): Float32Array {
   return log.frames[Math.max(0, Math.min(log.frames.length - 1, Math.floor(time / log.frameTime)))] as Float32Array;
 }
 
-/** Men of a side still with their standards in a frame. */
+/** A company that is out of the fight, one way or another: run, gone, dead, on its knees or going home. */
+const out = (state: number): boolean => state === S.rout || state === S.off || state === S.dead || state === S.kneel || state === S.depart;
+
+/** Men of a side still in the fight in a frame. */
 function standing(log: BattleLog, frame: Float32Array, side: 0 | 1): number {
   let n = 0;
   log.squads.forEach((q, i) => {
-    const state = frame[i * FRAME.size + FRAME.state] as number;
-    if (q.side === side && state !== S.rout && state !== S.off && state !== S.dead) n += frame[i * FRAME.size + FRAME.men] as number;
+    if (q.side === side && !out(frame[i * FRAME.size + FRAME.state] as number)) n += frame[i * FRAME.size + FRAME.men] as number;
   });
   return n;
 }
 
 const DOING: Record<number, string> = {
   [S.march]: 'Advancing', [S.charge]: 'Charging', [S.melee]: 'Fighting', [S.shoot]: 'Shooting', [S.evade]: 'Giving ground',
-  [S.wheel]: 'Wheeling', [S.rout]: 'Running', [S.off]: 'Fled the field', [S.dead]: 'Destroyed', [S.cheer]: 'Victorious',
+  [S.wheel]: 'Wheeling', [S.rout]: 'Running', [S.off]: 'Left the field', [S.dead]: 'Destroyed', [S.cheer]: 'Victorious',
+  [S.chant]: 'Singing', [S.kneel]: 'On their knees', [S.parley]: 'In parley', [S.depart]: 'Going home',
 };
+
+/** A neighbour by its own name: a city by its city's, a band by what the pack calls its host. Never by its soldiers ("The village upriver"). */
+function neighbourName(game: Game, id: string): string | undefined {
+  return game.heritage.rivals[id]?.city ?? game.heritage.foes[id]?.name;
+}
+
+/**
+ * What a battle cost the city's own people. Companies lent by allies fight on
+ * the city's side but are not its people: only those that are one of the
+ * city's own companies count.
+ */
+function ownToll(log: BattleLog): { dead: number; wounded: number } {
+  let dead = 0, wounded = 0;
+  log.squads.forEach((q, i) => {
+    const r = log.result.squads[i];
+    if (q.side !== 0 || q.company === undefined || !r) return;
+    dead += r.dead;
+    wounded += r.wounded;
+  });
+  return { dead, wounded };
+}
 
 /** Everything drawn over a battle: who is winning, the clock, and at the end the report. */
 export function BattleHud({ game, show }: { game: Game; show: BattleShow }): ReactNode {
   const f = useStore(field);
   const { log } = show;
-  const foe = game.heritage.foes[show.record.foe];
+  const them = neighbourName(game, show.record.foe) ?? log.setup.sides[1].name;
   const frame = frameAt(log, f.time);
   const total: [number, number] = [log.result.sides[0].men, log.result.sides[1].men];
   const now: [number, number] = [standing(log, frame, 0), standing(log, frame, 1)];
@@ -62,7 +84,7 @@ export function BattleHud({ game, show }: { game: Game; show: BattleShow }): Rea
           <i className="theirs" style={{ width: `${(now[1] / Math.max(1, total[1])) * 50}%` }} />
         </div>
         <div className="field-side-name theirs">
-          <b>{foe?.name ?? log.setup.sides[1].name}</b>
+          <b>{them}</b>
           <small>
             {now[1]} of {total[1]}
           </small>
@@ -89,8 +111,8 @@ export function BattleHud({ game, show }: { game: Game; show: BattleShow }): Rea
           </div>
           <span className="field-time">{mmss(f.time)}</span>
           <div className="field-scrub">
-            {marks.map((e) => (
-              <i key={e.t} style={{ left: `${(e.t / Math.max(1, f.duration)) * 100}%` }} title={e.type === 'phase' ? e.phase : ''} />
+            {marks.map((e, i) => (
+              <i key={i} style={{ left: `${(e.t / Math.max(1, f.duration)) * 100}%` }} title={e.type === 'phase' ? PHASE_NAME[e.phase] : ''} />
             ))}
             <input
               type="range"
@@ -129,9 +151,11 @@ function Plates({ log, frame, side }: { log: BattleLog; frame: Float32Array; sid
         if (q.side !== side) return null;
         const o = i * FRAME.size;
         const men = frame[o + FRAME.men] as number, morale = frame[o + FRAME.morale] as number, state = frame[o + FRAME.state] as number;
+        // Those who knelt or went home are out of it too, but nobody beat them: their plates fade without the strike-through.
         const gone = state === S.rout || state === S.off || state === S.dead;
+        const swayed = state === S.kneel || state === S.depart;
         return (
-          <div key={i} className={`plate${gone ? ' gone' : ''}`}>
+          <div key={i} className={`plate${gone ? ' gone' : ''}${swayed ? ' swayed' : ''}`}>
             <span className="unit-glyph">{UNIT_ICON[q.unit]}</span>
             <b>{q.name}</b>
             <small>{DOING[state] ?? ''}</small>
@@ -158,8 +182,17 @@ function toll(dead: number, wounded: number): string {
 }
 
 function headline(show: BattleShow): { title: string; tone: string } {
-  const { winner, verdict } = show.record;
+  const { winner, verdict, ending } = show.record;
   if (winner === -1) return { title: 'Night ends it', tone: '' };
+  // Whether it was won without a blow is for the whole of the city's side: a lent company's dead count here, though not in the toll.
+  // And no blow was struck by it either: slingers and archers may have felled men before the rest knelt.
+  const side = show.log.result.sides[0];
+  const unhurt = side.dead + side.wounded === 0;
+  const bloodless = unhurt && show.log.squads.every((q, i) => q.side !== 0 || (show.log.result.squads[i]?.kills ?? 0) === 0);
+  if (winner === 0 && ending === 'awe') return { title: bloodless ? 'Won over without a blow' : verdict === 'pyrrhic' ? 'Won over, at a price' : 'They are won over', tone: 'good' };
+  if (winner === 0 && ending === 'terms') return { title: verdict === 'pyrrhic' ? 'Terms, dearly bought' : 'A truce on your terms', tone: 'good' };
+  if (winner === 1 && ending === 'awe') return { title: 'Your host kneels', tone: 'bad' };
+  if (winner === 1 && ending === 'terms') return { title: 'You take their terms', tone: 'bad' };
   if (winner === 0) {
     if (verdict === 'crushing') return { title: 'A crushing victory', tone: 'good' };
     if (verdict === 'pyrrhic') return { title: 'Victory, at a price', tone: 'good' };
@@ -171,55 +204,50 @@ function headline(show: BattleShow): { title: string; tone: string } {
   return { title: 'Defeat, and they paid for it', tone: 'bad' };
 }
 
-/** How it went: who is left, what it cost, what it won. */
+/** How the day ended, in a sentence. */
+function closing(show: BattleShow): string {
+  const { winner, ending } = show.record;
+  if (winner === -1) return 'Neither side holds the field.';
+  if (winner === 0) {
+    if (ending === 'awe') return 'Their host laid down its arms to your singers.';
+    if (ending === 'terms') return 'Your heralds named the terms, and they took them and went home.';
+    return 'The field is yours.';
+  }
+  if (ending === 'awe') return 'Your host laid down its arms to their singers.';
+  if (ending === 'terms') return 'Their heralds named the terms, and your captains took them.';
+  return 'The field is theirs.';
+}
+
+/**
+ * How it went: who is left and what it cost. What the contest as a whole won
+ * or lost is told at the reckoning, not here.
+ */
 function Report({ game, show }: { game: Game; show: BattleShow }): ReactNode {
   const { log, record } = show;
-  const foe = game.heritage.foes[record.foe];
+  const against = neighbourName(game, record.foe) ?? log.setup.sides[1].name;
   const head = headline(show);
-  const ours = log.result.sides[0], theirs = log.result.sides[1];
+  const cost = ownToll(log);
   const nameOf = (id: number): string => log.squads.find((q) => q.company === id)?.name ?? 'A company';
-  const spoils = RESOURCES.filter((r) => (record.spoils[r] ?? 0) > 0);
   return (
     <div className="report-veil">
       <section className={`report ${head.tone}`} aria-label="The battle report">
         <small className="eyebrow">
-          Day {record.day} · against {foe?.name ?? 'the enemy'}
-          {show.again && ' · watched again'}
+          Round {record.round} · against {against}
         </small>
         <h2>{head.title}</h2>
         <p className="report-sum">
-          {record.winner === 0 ? 'The field is yours.' : record.winner === 1 ? 'The field is theirs.' : 'Neither side holds the field.'} {toll(ours.dead, ours.wounded)}
+          {closing(show)} {toll(cost.dead, cost.wounded)}
         </p>
 
         <Graph log={log} />
 
         <div className="report-tables">
-          <Roll log={log} side={0} title={log.setup.sides[0].name} total={ours} />
-          <Roll log={log} side={1} title={foe?.name ?? log.setup.sides[1].name} total={theirs} />
+          <Roll log={log} side={0} title={log.setup.sides[0].name} />
+          <Roll log={log} side={1} title={against} />
         </div>
 
-        {!show.again && (
+        {(record.promoted.length > 0 || record.lost.length > 0) && (
           <div className="report-gains">
-            {spoils.length > 0 && (
-              <div>
-                <small>{record.first ? 'Spoils' : 'What little they had left'}</small>
-                <div className="cost">
-                  {spoils.map((r) => (
-                    <span key={r} className={`chip res-${r}`} title={RESOURCE_INFO[r].name}>
-                      {ICON[r]}+{Math.round(record.spoils[r] as number)}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-            {record.renown > 0 && (
-              <div>
-                <small>Renown</small>
-                <div className="cost">
-                  <span className="chip renown">★ +{record.renown}</span>
-                </div>
-              </div>
-            )}
             {record.promoted.length > 0 && (
               <div>
                 <small>Risen in rank</small>
@@ -244,12 +272,12 @@ function Report({ game, show }: { game: Game; show: BattleShow }): ReactNode {
             )}
           </div>
         )}
-        {show.again && <p className="note">This battle is over and its dead are buried: nothing more comes of watching it again.</p>}
+        <p className="note">This battle was the heart of the day's contest. The reckoning tells how the whole of it came out.</p>
 
         <div className="report-acts">
           <button onClick={() => field.getState().transport?.replay()}>Watch it again</button>
           <button className="primary" onClick={() => game.leaveBattle()}>
-            Back to the city
+            Back to the reckoning
           </button>
         </div>
       </section>
@@ -257,8 +285,25 @@ function Report({ game, show }: { game: Game; show: BattleShow }): ReactNode {
   );
 }
 
+const FATE_NAME: Record<string, string> = { routed: 'broke', destroyed: 'destroyed', knelt: 'knelt', withdrew: 'went home', stood: '' };
+
 /** One army's companies, and what became of each. */
-function Roll({ log, side, title, total }: { log: BattleLog; side: 0 | 1; title: string; total: { men: number; standing: number; dead: number; wounded: number } }): ReactNode {
+function Roll({ log, side, title }: { log: BattleLog; side: 0 | 1; title: string }): ReactNode {
+  // Only a host with singers or heralds in it has anything to show in the last column.
+  const turned = log.squads.some((q, i) => q.side === side && (log.result.squads[i]?.turned ?? 0) > 0);
+  // The city's own companies are counted together; whoever an ally lent is listed but is not the city's people.
+  let men = 0, dead = 0, wounded = 0, lent = false;
+  log.squads.forEach((q, i) => {
+    const r = log.result.squads[i];
+    if (q.side !== side || !r) return;
+    if (side === 0 && q.company === undefined) {
+      lent = true;
+      return;
+    }
+    men += r.men;
+    dead += r.dead;
+    wounded += r.wounded;
+  });
   return (
     <table className={`roll ${side === 0 ? 'ours' : 'theirs'}`}>
       <caption>{title}</caption>
@@ -269,6 +314,7 @@ function Roll({ log, side, title, total }: { log: BattleLog; side: 0 | 1; title:
           <th scope="col" title="Dead">Dead</th>
           <th scope="col" title="Wounded: they return in time">Hurt</th>
           <th scope="col" title="Enemies struck down">Struck</th>
+          {turned && <th scope="col" title="Enemies sung or talked out of the fight">Turned</th>}
         </tr>
       </thead>
       <tbody>
@@ -277,29 +323,31 @@ function Roll({ log, side, title, total }: { log: BattleLog; side: 0 | 1; title:
           const r = log.result.squads[i];
           if (!r) return null;
           return (
-            <tr key={i} className={r.routed ? 'routed' : ''}>
+            <tr key={i} className={r.routed ? 'routed' : r.fate === 'knelt' || r.fate === 'withdrew' ? 'swayed' : ''}>
               <th scope="row">
                 <span className="roll-who">
                   <span className="unit-glyph">{UNIT_ICON[q.unit]}</span>
                   {q.name}
-                  {r.routed && <em>{r.standing > 0 ? 'broke' : 'destroyed'}</em>}
+                  {r.fate !== 'stood' && <em>{FATE_NAME[r.fate]}</em>}
                 </span>
               </th>
               <td>{r.men}</td>
               <td>{r.dead || '·'}</td>
               <td>{r.wounded || '·'}</td>
               <td>{r.kills || '·'}</td>
+              {turned && <td>{r.turned || '·'}</td>}
             </tr>
           );
         })}
       </tbody>
       <tfoot>
         <tr>
-          <th scope="row">All</th>
-          <td>{total.men}</td>
-          <td>{total.dead}</td>
-          <td>{total.wounded}</td>
+          <th scope="row">{lent ? 'Your own' : 'All'}</th>
+          <td>{men}</td>
+          <td>{dead}</td>
+          <td>{wounded}</td>
           <td />
+          {turned && <td />}
         </tr>
       </tfoot>
     </table>
@@ -326,15 +374,15 @@ function Graph({ log }: { log: BattleLog }): ReactNode {
     <figure className="report-graph">
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Men still fighting on each side through the battle">
         <path className="axis" d={`M${PAD} ${H - PAD}H${W - PAD}`} />
-        {log.events.map((e) =>
-          e.type === 'phase' && e.t > 0.5 ? <path key={e.t} className="mark" d={`M${(PAD + (e.t / data.span) * (W - PAD * 2)).toFixed(1)} ${PAD}V${H - PAD}`} /> : null,
+        {log.events.map((e, i) =>
+          e.type === 'phase' && e.t > 0.5 ? <path key={i} className="mark" d={`M${(PAD + (e.t / data.span) * (W - PAD * 2)).toFixed(1)} ${PAD}V${H - PAD}`} /> : null,
         )}
         <path className="theirs" d={path(data.b)} />
         <path className="ours" d={path(data.a)} />
       </svg>
       <figcaption>
         <span className="ours">
-          Your men still fighting: {data.a[0]} at the start, {data.a[data.a.length - 1]} at the end
+          Your side still fighting: {data.a[0]} at the start, {data.a[data.a.length - 1]} at the end
         </span>
         <span className="theirs">
           Theirs: {data.b[0]}, then {data.b[data.b.length - 1]}

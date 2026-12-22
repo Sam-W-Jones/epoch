@@ -149,7 +149,7 @@ export const WEATHER: readonly CardDef[] = [
     braved: { timber: 0.1 },
     options: [{
       label: 'Cut a firebreak',
-      judge: { aspects: ['might'], techs: ['levy', 'watch', 'springs'], marks: [4, 9] },
+      judge: { aspects: ['might'], techs: ['levy', 'watch', 'springs'], marks: [4, 7] },
       outcomes: [
         { text: 'The flames ran faster than the axes. A whole hillside of pine went up, and two woodcutters with it.', lose: { timber: 0.3, food: 0.1 }, people: -0.04, mods: { output: { woodcutter: -0.3 } }, days: 2, sky: 'fire' },
         { text: 'The break held the lower slope. The upper grove was lost, and the sky was orange for three nights.', lose: { timber: 0.15 }, days: 1, sky: 'fire' },

@@ -2,7 +2,7 @@ import { Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, type BufferGeom
 import { fbm2, smoothstep } from '../core/noise';
 import type { TechId } from '../data/techs';
 import type { UnitId } from '../data/units';
-import { staticKitMaterial } from './material';
+import { staticKitMaterial, type KitMaterial } from './material';
 import { BODY_PARTS, RIG, bodyGeometries, type BodyPart } from './puppet';
 
 /**
@@ -43,8 +43,13 @@ export interface GearDef {
   sided?: boolean;
 }
 
-/** What is in the right hand decides how a man stands, marches and fights. */
-export type Weapon = 'spear' | 'blade' | 'bow' | 'sling' | 'javelin' | 'none';
+/**
+ * What is in the right hand decides how a man stands, marches and fights.
+ * A `staff` is carried upright like a spear and never levelled: a herald's.
+ * Singers carry `none`: what they have in either hand is an instrument, and
+ * the `chant` clip plays whatever is there.
+ */
+export type Weapon = 'spear' | 'blade' | 'bow' | 'sling' | 'javelin' | 'staff' | 'none';
 
 export interface SoldierLook {
   skin: Color;
@@ -129,9 +134,9 @@ export interface WarKit {
    * Whatever stands round the field: trees, rocks, walls, scrub. One mesh, the
    * same for the same seed. The armies fight on the flat ground inside
    * |x| < 58, |z| < 44, where nothing may stand; outside it, things stand on
-   * `fieldHeight`.
+   * `fieldHeight`. Drawn with `km`, or the shared kit material if none is given.
    */
-  dressing(seed: number): Mesh;
+  dressing(seed: number, km?: KitMaterial): Mesh;
 }
 
 // ------------------------------------------------------------------ soldiers
@@ -141,6 +146,12 @@ export type WarClip =
   /** Missile troops between shots, and the shot itself: `loose` plays once and settles into `ready`. */
   | 'ready' | 'loose'
   | 'flee' | 'fall' | 'cheer'
+  /** Singing at the enemy: beating or plucking whatever is in the hands, or with both arms raised. */
+  | 'chant'
+  /** Down on the knees with arms laid on the ground: a company that has lost its nerve to the singers. */
+  | 'kneel'
+  /** A herald saying his piece, and soldiers stopped to hear it. */
+  | 'talk' | 'listen'
   /** Aboard a cart. */
   | 'ride';
 
@@ -169,7 +180,7 @@ const POSE_KEYS: (keyof Pose)[] = ['bob', 'pitch', 'rootPitch', 'headPitch', 'he
 const zeroPose = (): Pose => ({ bob: 0, pitch: 0, rootPitch: 0, headPitch: 0, headYaw: 0, armLx: 0, armLz: 0, armRx: 0, armRz: 0, legL: 0, legR: 0, item: 0, slide: 0, itemL: 0, shield: 0 });
 
 /** Seconds a `loose` takes, by weapon. */
-export const LOOSE_TIME: Readonly<Record<Weapon, number>> = { bow: 1.1, sling: 1.2, javelin: 0.9, spear: 0.9, blade: 0.9, none: 0.9 };
+export const LOOSE_TIME: Readonly<Record<Weapon, number>> = { bow: 1.1, sling: 1.2, javelin: 0.9, spear: 0.9, blade: 0.9, staff: 0.9, none: 0.9 };
 /** The moment in a `loose` at which the missile leaves the hand, as a share of it. */
 export const LOOSE_AT = 0.56;
 
@@ -190,11 +201,16 @@ export class Soldier {
   fallDir: 1 | -1;
   readonly pose = zeroPose();
   readonly shielded: boolean;
+  /** Has something in the left hand, and in the right. */
+  readonly leftHand: boolean;
+  readonly rightHand: boolean;
   /** Filled in when the band is finished. */
   readonly pieces: { mesh: InstancedMesh; index: number; anchor: Anchor }[] = [];
 
   constructor(readonly index: number, readonly kit: WarKit, readonly look: SoldierLook, readonly side: SideColours, readonly phase: number) {
     this.shielded = look.gear.some((id) => kit.gear[id]?.anchor === 'shield');
+    this.leftHand = look.gear.some((id) => kit.gear[id]?.anchor === 'handL');
+    this.rightHand = look.gear.some((id) => kit.gear[id]?.anchor === 'handR');
     this.fallDir = phase < 0.62 ? -1 : 1;
   }
 
@@ -216,8 +232,7 @@ export class Soldier {
 
 const WHITE = new Color(1, 1, 1);
 
-function instanced(geo: BufferGeometry, capacity: number): InstancedMesh {
-  const km = staticKitMaterial();
+function instanced(geo: BufferGeometry, capacity: number, km: KitMaterial): InstancedMesh {
   const mesh = new InstancedMesh(geo, km.material, Math.max(1, capacity));
   mesh.customDepthMaterial = km.depthMaterial;
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -228,13 +243,20 @@ function instanced(geo: BufferGeometry, capacity: number): InstancedMesh {
   return mesh;
 }
 
-/** Every soldier on the field, of both armies. Add them all, then `finish`. */
+/**
+ * Every soldier on the field, of both armies. Add them all, then `finish`.
+ *
+ * @param km what they are drawn with. A battlefield brings its own, so that
+ *   disposing the field never touches the city's shared kit material.
+ */
 export class Warband {
   readonly group = new Group();
   readonly soldiers: Soldier[] = [];
   private body: Record<BodyPart, InstancedMesh> | null = null;
   private gear: InstancedMesh[] = [];
   private owned: BufferGeometry[] = [];
+
+  constructor(private readonly km: KitMaterial = staticKitMaterial()) {}
 
   add(kit: WarKit, look: SoldierLook, side: SideColours, phase: number): Soldier {
     if (this.body) throw new Error('This band is finished: nobody else can join it');
@@ -251,7 +273,7 @@ export class Warband {
     const body = {} as Record<BodyPart, InstancedMesh>;
     for (const part of BODY_PARTS) {
       this.owned.push(geos[part]);
-      body[part] = instanced(geos[part], n);
+      body[part] = instanced(geos[part], n, this.km);
       this.group.add(body[part]);
     }
     for (const s of this.soldiers) {
@@ -276,7 +298,7 @@ export class Warband {
       }
     }
     for (const [def, list] of users) {
-      const mesh = instanced(def.geo, list.length);
+      const mesh = instanced(def.geo, list.length, this.km);
       list.forEach((s, i) => {
         mesh.setColorAt(i, def.sided ? s.side.main : WHITE);
         s.pieces.push({ mesh, index: i, anchor: def.anchor });
@@ -399,6 +421,7 @@ function targetPose(s: Soldier, time: number, out: Pose): void {
   // How he carries what he has when nothing is happening.
   switch (weapon) {
     case 'spear': out.armRx = -0.28; out.item = 0.05; break;
+    case 'staff': out.armRx = -0.34; out.item = 0.03; break;
     case 'javelin': out.armRx = -0.3; out.item = 0.12; break;
     case 'blade': out.armRx = -0.4; out.item = 0.55; break;
     case 'bow': out.armLx = -0.45; out.itemL = 0.12; break;
@@ -550,7 +573,7 @@ function targetPose(s: Soldier, time: number, out: Pose): void {
       out.armLx = 0.8 * st;
       out.armRx = weapon === 'none' || weapon === 'sling' ? -0.8 * st : -0.5 - 0.2 * st;
       // Whatever he still has trails behind him.
-      if (weapon === 'spear' || weapon === 'javelin') out.item = 1.9;
+      if (weapon === 'spear' || weapon === 'javelin' || weapon === 'staff') out.item = 1.9;
       if (weapon === 'blade') out.item = 1.2;
       out.headYaw = 0.9 * Math.max(0, Math.sin(w * 0.9));
       break;
@@ -587,6 +610,84 @@ function targetPose(s: Soldier, time: number, out: Pose): void {
         out.itemL = 0;
         out.armRx = -2.6 - 0.2 * Math.sin(w * 9);
       }
+      break;
+    }
+    case 'chant': {
+      // The whole body keeps the time.
+      const beat = Math.sin(w * 6.2);
+      out.bob = 0.02 * Math.abs(Math.sin(w * 3.1));
+      out.pitch = 0.07 * Math.sin(w * 1.55);
+      out.headPitch = -0.28 + 0.06 * Math.sin(w * 1.55);
+      out.headYaw = 0.12 * Math.sin(w * 0.8);
+      out.legL = -0.06;
+      out.legR = 0.06;
+      if (s.leftHand) {
+        // A drum or a lyre held out at the chest, and the other hand working it.
+        out.armLx = -1.05;
+        out.itemL = 0;
+        out.armRx = -0.95 + 0.3 * beat;
+        out.armRz = -0.55;
+        out.item = 0.5 + 0.5 * beat;
+      } else if (s.rightHand) {
+        // A rattle or a censer held high and shaken, the empty hand open to the sky.
+        out.armRx = -2.3 + 0.28 * beat;
+        out.item = 0.25 * Math.sin(w * 12.4);
+        out.armLx = -1.5 + 0.1 * Math.sin(w * 1.55);
+        out.armLz = -0.5;
+      } else {
+        // Nothing but a voice: both arms up, and swaying.
+        out.armLx = -2.55 + 0.2 * Math.sin(w * 1.55);
+        out.armRx = -2.55 + 0.2 * Math.sin(w * 1.55 + 0.6);
+        out.armLz = -0.3;
+        out.armRz = 0.3;
+      }
+      break;
+    }
+    case 'kneel': {
+      // Down in two movements: the knees, then the head. With one joint to a leg, kneeling is sitting back on the
+      // heels; the back stays straight, or from across a field he is one more body on the ground.
+      const k = Math.min(1, t / 0.8);
+      const e = k * k * (3 - 2 * k);
+      const low = Math.min(1, Math.max(0, (t - 0.5) / 0.9));
+      out.bob = -(RIG.hip - 0.11) * e;
+      out.legL = 1.46 * e;
+      out.legR = 1.46 * e;
+      out.pitch = 0.1 * e + 0.12 * low + 0.02 * Math.sin(w * 1.3);
+      out.headPitch = 0.25 * e + 0.4 * low;
+      // Hands on the thighs.
+      out.armLx = -0.55 * e;
+      out.armRx = -0.55 * e;
+      out.armLz = 0.12 * e;
+      out.armRz = -0.12 * e;
+      // Whatever he was carrying is laid down in front of him, pointing away.
+      out.item = 1.52 * e;
+      out.itemL = 1.45 * e;
+      out.slide = -0.15 * e;
+      out.shield = -0.12 * e;
+      break;
+    }
+    case 'talk': {
+      // The staff planted, the free hand making the argument.
+      out.bob = 0.008 * Math.sin(w * 2.1);
+      out.legL = -0.08;
+      out.legR = 0.08;
+      out.pitch = 0.05 + 0.04 * Math.sin(w * 0.9);
+      out.headPitch = 0.05 * Math.sin(w * 1.9);
+      out.headYaw = 0.35 * Math.sin(w * 0.6);
+      out.armLx = -1.05 + 0.45 * Math.sin(w * 1.3) * Math.max(0, Math.sin(w * 0.37 + 1));
+      out.armLz = -0.35 - 0.2 * Math.sin(w * 0.8);
+      out.armRx = -0.5;
+      out.item = 0;
+      break;
+    }
+    case 'listen': {
+      // Stood at ease to hear them out: weight on one leg, weapon grounded, heads together.
+      out.bob = 0.008 * Math.sin(w * 2.1);
+      out.legL = -0.1;
+      out.legR = 0.06;
+      out.headYaw = 0.5 * Math.sin(w * 0.35 + s.phase * 6);
+      out.headPitch = 0.08;
+      out.shield = -0.06;
       break;
     }
     case 'ride': {
@@ -649,12 +750,12 @@ export class CartRig {
   private readonly beasts: InstancedMesh;
   private readonly legs: InstancedMesh;
 
-  constructor(private readonly def: CartDef, private readonly capacity: number) {
-    this.body = instanced(def.body, capacity);
-    this.trim = def.trim ? instanced(def.trim, capacity) : null;
-    this.wheels = instanced(def.wheel, capacity * def.hubs.length);
-    this.beasts = instanced(def.beast.body, capacity * def.team.length);
-    this.legs = instanced(def.beast.leg, capacity * def.team.length * 4);
+  constructor(private readonly def: CartDef, private readonly capacity: number, km: KitMaterial = staticKitMaterial()) {
+    this.body = instanced(def.body, capacity, km);
+    this.trim = def.trim ? instanced(def.trim, capacity, km) : null;
+    this.wheels = instanced(def.wheel, capacity * def.hubs.length, km);
+    this.beasts = instanced(def.beast.body, capacity * def.team.length, km);
+    this.legs = instanced(def.beast.leg, capacity * def.team.length * 4, km);
     this.group.add(this.body, this.wheels, this.beasts, this.legs);
     if (this.trim) this.group.add(this.trim);
     for (const m of this.meshes()) m.count = 0;
@@ -753,9 +854,9 @@ export class StandardRig {
   private readonly pole: InstancedMesh;
   private readonly cloth: InstancedMesh;
 
-  constructor(def: StandardDef, private readonly capacity: number) {
-    this.pole = instanced(def.pole, capacity);
-    this.cloth = instanced(def.cloth, capacity);
+  constructor(def: StandardDef, private readonly capacity: number, km: KitMaterial = staticKitMaterial()) {
+    this.pole = instanced(def.pole, capacity, km);
+    this.cloth = instanced(def.cloth, capacity, km);
     this.pole.count = 0;
     this.cloth.count = 0;
     this.group.add(this.pole, this.cloth);

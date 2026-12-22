@@ -5,7 +5,7 @@ import { Rng } from '../../core/rng';
 import type { HeritageId } from '../../data/heritage';
 import type { MissileKind } from '../../data/units';
 import { Geo, Surf } from '../../kit/geo';
-import { staticKitMaterial } from '../../kit/material';
+import { createKitMaterial, type KitMaterial } from '../../kit/material';
 import { Pal, blend, tint } from '../../kit/palette';
 import { CartRig, LOOSE_AT, LOOSE_TIME, StandardRig, Warband, type Cart, type SideColours, type Soldier, type Standard, type WarClip, type WarKit } from '../../kit/warband';
 import type { Particles } from '../../render/particles';
@@ -27,6 +27,9 @@ export const SIDE_COLOURS: readonly [SideColours, SideColours] = [
   { main: new Color(0xb53d2c), dark: new Color(0x76231a), pale: new Color(0xe8b3a4) },
 ];
 
+/** The colour of a hymn, when it has to have one. */
+const VOICE = new Color(0xffe9a8);
+
 /** What is known about a company at one moment. */
 export interface Sample {
   x: number;
@@ -42,6 +45,8 @@ export interface Sample {
   count: number;
   /** Seconds since it broke, or -1 if it has not. */
   broken: number;
+  /** Seconds since it knelt, or -1 if it has not. */
+  knelt: number;
   /** Someone is coming at it at the run. */
   threatened: boolean;
 }
@@ -56,6 +61,8 @@ interface Track {
   count: Uint16Array;
   /** When the rout it is in began, for each frame; -1 when it is not running. */
   broke: Float32Array;
+  /** When it knelt, for each frame; -1 when it has not. */
+  knelt: Float32Array;
   threatened: Uint8Array;
   /** When each figure falls: Infinity if it never does. */
   death: Float32Array;
@@ -127,7 +134,7 @@ export class Playback {
   private readonly log: BattleLog;
   private readonly tracks: Track[];
   private readonly figures: Figure[] = [];
-  private readonly band = new Warband();
+  private readonly band: Warband;
   private readonly carts = new Map<HeritageId, CartRig>();
   private readonly flags = new Map<HeritageId, StandardRig>();
   private readonly standards: Standard[] = [];
@@ -136,18 +143,26 @@ export class Playback {
   private readonly shadows: InstancedMesh;
   private readonly samples: Sample[];
   private readonly dust: Color[];
+  /** The colour of each side's singing: gold, with a little of the army in it. */
+  private readonly voices = SIDE_COLOURS.map((c) => VOICE.clone().lerp(c.pale, 0.35));
   private readonly rng = new Rng(77);
   private cursor = 0;
   private dustClock = 0;
 
-  constructor(log: BattleLog, kits: Readonly<Record<HeritageId, WarKit>>, private readonly particles: Particles) {
+  /**
+   * @param km what everyone and everything on the field is drawn with: the
+   *   field's own, never the city's shared kit material, which the field's
+   *   stage would otherwise free when it goes. A new one if none is given.
+   */
+  constructor(log: BattleLog, kits: Readonly<Record<HeritageId, WarKit>>, private readonly particles: Particles, km: KitMaterial = createKitMaterial()) {
     this.log = log;
+    this.band = new Warband(km);
     this.duration = (log.frames.length - 1) * log.frameTime;
-    const turn = log.events.find((e) => e.type === 'phase' && e.phase === 'break');
+    const turn = log.events.find((e) => e.type === 'phase' && (e.phase === 'break' || e.phase === 'kneel' || e.phase === 'terms'));
     this.decisive = turn ? turn.t : -1;
     const rng = new Rng((log.setup.seed ^ 0x5eed1e55) >>> 0);
     this.tracks = log.squads.map((_, i) => buildTrack(log, i, rng.fork(i + 1)));
-    this.samples = log.squads.map(() => ({ x: 0, z: 0, hx: 1, hz: 0, men: 0, morale: 0, state: 0, target: -1, count: 0, broken: -1, threatened: false }));
+    this.samples = log.squads.map(() => ({ x: 0, z: 0, hx: 1, hz: 0, men: 0, morale: 0, state: 0, target: -1, count: 0, broken: -1, knelt: -1, threatened: false }));
     this.dust = log.squads.map((q) => kits[q.heritage].dust);
 
     // Carts and standards: one rig for each people on the field.
@@ -157,12 +172,12 @@ export class Playback {
       if (tr.info.crew > 1) cartsOf.set(tr.info.heritage, (cartsOf.get(tr.info.heritage) ?? 0) + tr.n);
     }
     for (const [h, n] of cartsOf) {
-      const rig = new CartRig(kits[h].cart, n);
+      const rig = new CartRig(kits[h].cart, n, km);
       this.carts.set(h, rig);
       this.group.add(rig.group);
     }
     for (const [h, n] of flagsOf) {
-      const rig = new StandardRig(kits[h].standard, n);
+      const rig = new StandardRig(kits[h].standard, n, km);
       this.flags.set(h, rig);
       this.group.add(rig.group);
     }
@@ -216,7 +231,7 @@ export class Playback {
       }
     }
     this.missiles.sort((a, b) => a.t0 - b.t0);
-    this.missileMesh = { arrow: missileMesh('arrow', counts.arrow), javelin: missileMesh('javelin', counts.javelin), stone: missileMesh('stone', counts.stone) };
+    this.missileMesh = { arrow: missileMesh('arrow', counts.arrow, km), javelin: missileMesh('javelin', counts.javelin, km), stone: missileMesh('stone', counts.stone, km) };
     this.group.add(this.missileMesh.arrow, this.missileMesh.javelin, this.missileMesh.stone);
     const blob = new PlaneGeometry(0.9, 0.22);
     blob.rotateX(-Math.PI / 2);
@@ -259,6 +274,8 @@ export class Playback {
     out.count = tr.count[f] as number;
     const broke = tr.broke[f] as number;
     out.broken = broke < 0 ? -1 : Math.max(0, t - broke);
+    const knelt = tr.knelt[f] as number;
+    out.knelt = knelt < 0 ? -1 : Math.max(0, t - knelt);
     out.threatened = tr.threatened[f] === 1;
     return out;
   }
@@ -309,7 +326,10 @@ export class Playback {
     const events = this.log.events;
     while (this.cursor < events.length && (events[this.cursor] as BattleEvent).t <= this.time) this.happen(events[this.cursor++] as BattleEvent);
     this.pose(step, false);
-    if (step > 0) this.raiseDust(step);
+    if (step > 0) {
+      this.raiseDust(step);
+      this.raiseVoices(step);
+    }
     this.band.update(step, this.clock, Math.max(step, real));
     this.finish();
   }
@@ -322,6 +342,20 @@ export class Playback {
 
   /** Something the log records, as it happens in front of the player. */
   private happen(e: BattleEvent): void {
+    if (e.type === 'kneel') {
+      // Whatever it was that left them goes up out of the company like breath on a cold morning.
+      const q = this.samples[e.squad] as Sample, info = (this.tracks[e.squad] as Track).info;
+      const wide = frontage(info, q.men) / 2, far = deep(info, q.men) / 2;
+      for (let k = 0; k < 26; k++) {
+        const fwd = this.rng.range(-far, far), right = this.rng.range(-wide, wide);
+        this.particles.emit({
+          x: q.x + q.hx * fwd - q.hz * right, y: this.rng.range(0.6, 1.5), z: q.z + q.hz * fwd + q.hx * right,
+          vx: this.rng.range(-0.15, 0.15), vy: this.rng.range(0.5, 1.3), vz: this.rng.range(-0.15, 0.15),
+          life: this.rng.range(1.6, 2.8), size: this.rng.range(0.16, 0.3), sizeEnd: 0.05, color: VOICE, alpha: 0.75, lift: 0.2, glow: 0.9,
+        });
+      }
+      return;
+    }
     if (e.type !== 'impact') return;
     const a = this.samples[e.from] as Sample, b = this.samples[e.to] as Sample;
     const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
@@ -355,7 +389,7 @@ export class Playback {
       }
       st.visible = smp.state !== S.off;
       // A broken company throws its standard down, and nobody picks up a dead one's.
-      const down = smp.broken >= 0 || smp.count === 0 ? 1 : 0;
+      const down = smp.broken >= 0 || smp.count === 0 ? 1 : smp.state === S.kneel ? 0.42 : 0;
       st.down = snap ? down : st.down + (down - st.down) * Math.min(1, dt * 3.5);
     });
 
@@ -434,7 +468,7 @@ export class Playback {
       }
       const pace = dt > 0 ? moved / dt : 0;
       const row = Math.floor(at / info.files);
-      const clip = clipFor(smp, pace, row);
+      const clip = clipFor(smp, pace, row, info.unit);
 
       if (fig.cart) {
         const c = fig.cart;
@@ -444,7 +478,7 @@ export class Playback {
         c.visible = true;
         c.wrecked = -1;
         c.rolled += moved;
-        c.pace = snap ? (smp.state === S.stand || smp.state === S.melee || smp.state === S.cheer ? 0 : 4) : pace;
+        c.pace = snap ? (smp.state === S.stand || smp.state === S.melee || smp.state === S.cheer || smp.state === S.kneel || smp.state === S.parley ? 0 : 4) : pace;
         if (snap) c.rolled = time * 3 + fig.phase * 5;
         const crew = (fig.men[0] as Soldier).kit.cart.crew;
         fig.men.forEach((m, j) => {
@@ -487,7 +521,11 @@ export class Playback {
           break;
         }
       }
-      if (!loosing) {
+      if (clip === 'kneel') {
+        // They go down raggedly, the front rank first, and stay down.
+        m.clip = 'kneel';
+        m.clipTime = Math.max(0, smp.knelt - row * 0.25 - fig.phase * 0.7);
+      } else if (!loosing) {
         if (m.clip === 'loose') m.clip = 'ready';
         m.play(clip);
       }
@@ -502,6 +540,36 @@ export class Playback {
     m.clipTime = since;
   }
 
+  /**
+   * A hymn cannot be seen, so it is drawn: motes of light that leave the
+   * singers and cross the field to whoever they are singing at.
+   */
+  private raiseVoices(dt: number): void {
+    for (const tr of this.tracks) {
+      const smp = this.samples[tr.i] as Sample;
+      if (smp.state !== S.chant || smp.count === 0 || smp.target < 0) continue;
+      const to = this.samples[smp.target] as Sample;
+      const d = Math.hypot(to.x - smp.x, to.z - smp.z);
+      if (d < 1) continue;
+      const rate = smp.count * 1.1 * dt;
+      let n = Math.floor(rate);
+      if (this.rng.next() < rate - n) n++;
+      const wide = frontage(tr.info, smp.men) / 2, there = frontage((this.tracks[smp.target] as Track).info, to.men) / 2;
+      const colour = this.voices[tr.info.side] as Color;
+      for (let k = 0; k < n; k++) {
+        const right = this.rng.range(-wide, wide), aim = this.rng.range(-there, there);
+        const x0 = smp.x - smp.hz * right, z0 = smp.z + smp.hx * right;
+        const x1 = to.x - to.hz * aim, z1 = to.z + to.hx * aim;
+        const flight = Math.hypot(x1 - x0, z1 - z0) / this.rng.range(6.5, 9);
+        this.particles.emit({
+          x: x0, y: this.rng.range(1.5, 1.9), z: z0,
+          vx: (x1 - x0) / flight, vy: this.rng.range(0.25, 0.7), vz: (z1 - z0) / flight,
+          life: flight, size: this.rng.range(0.2, 0.34), sizeEnd: 0.1, color: colour, alpha: 0.7, lift: -0.35, glow: 0.9,
+        });
+      }
+    }
+  }
+
   /** Feet and wheels raise dust: more of it the faster and the heavier they go. */
   private raiseDust(dt: number): void {
     this.dustClock += dt;
@@ -511,7 +579,7 @@ export class Playback {
     for (const tr of this.tracks) {
       const smp = this.samples[tr.i] as Sample;
       const st = smp.state;
-      if (smp.count === 0 || st === S.off || st === S.stand || st === S.shoot || st === S.cheer || st === S.dead) continue;
+      if (smp.count === 0 || st === S.off || st === S.stand || st === S.shoot || st === S.cheer || st === S.dead || st === S.chant || st === S.kneel || st === S.parley) continue;
       const cart = tr.info.crew > 1;
       const fast = st === S.charge || st === S.rout || st === S.evade || st === S.wheel;
       let rate = smp.count * (cart ? 3.2 : 0.22) * (fast ? 1.7 : st === S.melee ? 0.35 : 0.7);
@@ -583,10 +651,10 @@ export class Playback {
   }
 }
 
-const _then: Sample = { x: 0, z: 0, hx: 1, hz: 0, men: 0, morale: 0, state: 0, target: -1, count: 0, broken: -1, threatened: false };
+const _then: Sample = { x: 0, z: 0, hx: 1, hz: 0, men: 0, morale: 0, state: 0, target: -1, count: 0, broken: -1, knelt: -1, threatened: false };
 
 /** What a man on foot is doing, from what his company is doing and how fast he himself is moving. */
-function clipFor(smp: Sample, pace: number, row: number): WarClip {
+function clipFor(smp: Sample, pace: number, row: number, unit: SquadInfo['unit']): WarClip {
   switch (smp.state) {
     case S.march: return 'march';
     case S.charge: return 'charge';
@@ -596,6 +664,10 @@ function clipFor(smp: Sample, pace: number, row: number): WarClip {
     case S.wheel: return 'run';
     case S.rout: return 'flee';
     case S.cheer: return 'cheer';
+    case S.chant: return pace > 0.7 ? 'march' : 'chant';
+    case S.kneel: return 'kneel';
+    case S.parley: return pace > 0.7 ? 'march' : unit === 'envoy' ? 'talk' : 'listen';
+    case S.depart: return 'march';
     default: return pace > 0.7 ? 'march' : smp.threatened ? 'brace' : 'stand';
   }
 }
@@ -617,13 +689,13 @@ function buildTrack(log: BattleLog, i: number, rng: Rng): Track {
   const n = bodies(info, info.men), frames = log.frames.length, o = i * FRAME.size;
   const tr: Track = {
     i, info, n,
-    count: new Uint16Array(frames), broke: new Float32Array(frames).fill(-1), threatened: new Uint8Array(frames),
+    count: new Uint16Array(frames), broke: new Float32Array(frames).fill(-1), knelt: new Float32Array(frames).fill(-1), threatened: new Uint8Array(frames),
     death: new Float32Array(n).fill(Infinity), deathSlot: new Uint16Array(n), deathCount: new Uint16Array(n),
     moves: Array.from({ length: n }, (_, k) => [0, k]), volleys: [],
     loose: info.crew > 1 ? 0.25 : info.gap > 1.5 ? 0.42 : info.gap > 1.2 ? 0.2 : 0.07,
   };
   const holds = Array.from({ length: n }, (_, k) => k);
-  let c = n, broke = -1;
+  let c = n, broke = -1, knelt = -1;
   for (let f = 0; f < frames; f++) {
     const frame = log.frames[f] as Float32Array;
     const state = frame[o + FRAME.state] as number;
@@ -649,6 +721,10 @@ function buildTrack(log: BattleLog, i: number, rng: Rng): Track {
       if (broke < 0) broke = f * log.frameTime;
     } else broke = -1;
     tr.broke[f] = broke;
+    if (state === S.kneel) {
+      if (knelt < 0) knelt = f * log.frameTime;
+    } else knelt = -1;
+    tr.knelt[f] = knelt;
     // Is anyone coming at it at the run?
     if (state === S.stand) {
       for (let j = 0; j < log.squads.length; j++) {
@@ -662,7 +738,7 @@ function buildTrack(log: BattleLog, i: number, rng: Rng): Track {
 }
 
 /** One kind of missile: modelled pointing along +z, its middle at the origin. Bigger than life, or nobody would see it. */
-function missileMesh(kind: MissileKind, count: number): InstancedMesh {
+function missileMesh(kind: MissileKind, count: number, km: KitMaterial): InstancedMesh {
   const g = new Geo();
   if (kind === 'arrow') {
     g.strut([0, 0, -0.55], [0, 0, 0.5], 0.05, Pal.reed);
@@ -676,7 +752,6 @@ function missileMesh(kind: MissileKind, count: number): InstancedMesh {
     g.box(0, -0.07, 0, 0.14, 0.14, 0.2, blend(Pal.limestone, Pal.fieldstoneDark, 0.4));
     g.box(0, -0.03, -0.3, 0.06, 0.06, 0.5, tint(Pal.limestone, 1.05));
   }
-  const km = staticKitMaterial();
   const mesh = new InstancedMesh(g.build(), km.material, Math.max(1, count));
   mesh.customDepthMaterial = km.depthMaterial;
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);

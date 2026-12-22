@@ -1,11 +1,20 @@
 import type { City } from '../core/city';
-import { DAY_SECONDS } from '../core/clock';
 import { realise, type Realised } from '../core/fortune';
+import { ROUND_MINUTES, type DawnReport } from '../core/round';
 import { GRADE_NAMES, type Grade, type OptionDef, type Outcome } from '../data/cards/types';
 import type { BuildingDef, LevelDef } from '../data/buildings';
 import type { Heritage } from '../data/heritage';
 import { RESOURCES, type Bundle } from '../data/resources';
 import type { GainId, Mods, TechDef } from '../data/techs';
+
+/**
+ * What a rate per minute (the economy's own unit) comes to in a round, as the
+ * player is shown it: to one place, and without a trailing nought.
+ */
+export function perRound(perMinute: number): string {
+  const n = Math.abs(perMinute) * ROUND_MINUTES;
+  return n >= 10 ? Math.round(n).toString() : Number(n.toFixed(1)).toString();
+}
 
 /** What a level gives, as short phrases. */
 export function effects(h: Heritage, def: LevelDef): string[] {
@@ -14,14 +23,14 @@ export function effects(h: Heritage, def: LevelDef): string[] {
   if (def.output) {
     for (const r of RESOURCES) {
       const n = def.output[r];
-      if (n) out.push(`${n} ${h.resources[r].name.toLowerCase()} a minute`);
+      if (n) out.push(`${perRound(n)} ${h.resources[r].name.toLowerCase()} a round`);
     }
   }
   if (def.storage) out.push(`Stores ${def.storage} more of each good`);
   if (def.favourCap) out.push(`Holds ${def.favourCap} more favour`);
   if (def.barter) out.push(`Barter at ${Math.round(def.barter * 100)}%`);
   if (def.growth) out.push(`People arrive ${Math.round(def.growth * 100)}% faster`);
-  if (def.workers) out.push(`${def.workers} workers`);
+  if (def.workers) out.push(`${def.workers} ${def.workers === 1 ? 'worker' : 'workers'}`);
   // What a legendary building does for the whole city while it stands.
   out.push(...modLines(h, def.mods));
   return out;
@@ -32,7 +41,7 @@ export function whole(n: number): string {
   return Math.floor(n + 1e-6).toLocaleString('en-GB');
 }
 
-/** A rate per minute with its sign. */
+/** A change with its sign, to one place when it is small: what a round brings, or took. */
 export function rate(n: number): string {
   const a = Math.abs(n);
   const text = a >= 10 ? Math.round(a).toString() : a.toFixed(1);
@@ -40,11 +49,7 @@ export function rate(n: number): string {
   return `${n < 0 ? '−' : '+'}${text}`;
 }
 
-export function clock(hour: number): string {
-  const h = Math.floor(hour), m = Math.floor((hour - h) * 60);
-  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-}
-
+/** A length of real time, for the battlefield's own clock. */
 export function duration(seconds: number): string {
   if (seconds < 60) return `${Math.round(seconds)}s`;
   const m = Math.floor(seconds / 60), s = Math.round(seconds - m * 60);
@@ -73,12 +78,12 @@ export function modLines(h: Heritage, mods: Mods | undefined, times = 1): string
     if (!gain) continue;
     for (const g of GAIN_ORDER) {
       const n = (gain[g] ?? 0) * times;
-      if (n) out.push(`Every ${one(def)} ${n < 0 ? 'loses' : 'gives'} ${Math.abs(n)} ${gainName(h, g)} a minute`);
+      if (n) out.push(`Every ${one(def)} ${n < 0 ? 'loses' : 'gives'} ${perRound(n)} ${gainName(h, g)} a round`);
     }
   }
   for (const g of GAIN_ORDER) {
     const n = (mods.forage?.[g] ?? 0) * times;
-    if (n) out.push(`${n > 0 ? '+' : '−'}${Math.abs(n)} ${gainName(h, g)} a minute`);
+    if (n) out.push(`${n > 0 ? '+' : '−'}${perRound(n)} ${gainName(h, g)} a round`);
   }
   const k = (key: 'knowledgePct' | 'storage' | 'favourCap' | 'insight' | 'perHouse' | 'growth' | 'crews' | 'buildSpeed' | 'cost' | 'eat' | 'barter'): number => (mods[key] ?? 0) * times;
   if (k('knowledgePct')) out.push(`${pct(k('knowledgePct'))} ${moreOrLess(k('knowledgePct'))} knowledge`);
@@ -88,7 +93,7 @@ export function modLines(h: Heritage, mods: Mods | undefined, times = 1): string
   if (k('perHouse')) out.push(`${Math.abs(k('perHouse'))} ${k('perHouse') < 0 ? 'fewer' : 'more'} ${Math.abs(k('perHouse')) === 1 ? 'person' : 'people'} under every roof`);
   if (k('growth')) out.push(`People settle ${pct(k('growth'))} ${k('growth') < 0 ? 'slower' : 'faster'}`);
   if (k('crews')) out.push(k('crews') === 1 ? 'One more building crew' : k('crews') === -1 ? 'One building crew fewer' : `${Math.abs(k('crews'))} ${k('crews') < 0 ? 'fewer' : 'more'} building crews`);
-  if (k('buildSpeed')) out.push(`Crews build ${pct(k('buildSpeed'))} ${k('buildSpeed') < 0 ? 'slower' : 'faster'}`);
+  if (k('buildSpeed')) out.push(`Crews do ${pct(k('buildSpeed'))} ${moreOrLess(k('buildSpeed'))} work each round`);
   if (k('cost')) out.push(`Everything costs ${pct(k('cost'))} ${k('cost') < 0 ? 'less' : 'more'} to build`);
   for (const def of defs) {
     const n = (mods.costOf?.[def.id] ?? 0) * times;
@@ -140,19 +145,57 @@ export interface EffectLine {
   tone: 'good' | 'bad' | 'plain';
 }
 
-/** How long something lasts, in the words of someone living through it. */
+/**
+ * How long something lasts. A card's "days" are rounds, and nothing lasts less
+ * than the rest of the round it was played in, so a part of a round is a round.
+ */
 export function daysText(days: number): string {
-  if (days < 0.45) return 'a few hours';
-  if (days < 0.8) return 'half a day';
-  if (days === 1) return 'a day';
-  return `${Number.isInteger(days) ? days : days.toFixed(1)} days`;
+  const n = Math.max(1, Math.ceil(days - 1e-9));
+  return n === 1 ? 'a round' : `${n} rounds`;
 }
 
-/** The time left of something that is running, from seconds of game time. */
-export function leftText(seconds: number): string {
-  if (seconds >= DAY_SECONDS) return `${(seconds / DAY_SECONDS).toFixed(1)} days left`;
-  const hours = Math.max(1, Math.round((seconds / DAY_SECONDS) * 24));
-  return hours === 1 ? 'an hour left' : `${hours} hours left`;
+/** What is left of something that is running: `until - round.no`, in rounds. */
+export function leftText(rounds: number): string {
+  const n = Math.max(1, Math.ceil(rounds - 1e-9));
+  return n === 1 ? '1 round left' : `${n} rounds left`;
+}
+
+/** What a dawn brought, as short pieces for one line: the yield, the learning, the people, the tribute, the mending. */
+export function dawnLines(city: City, dawn: DawnReport): EffectLine[] {
+  const h = city.heritage;
+  const out: EffectLine[] = [];
+  const parts: string[] = [];
+  const lost: string[] = [];
+  // The stores changed by the yield, less what the wanted discoveries cost at this dawn, and plus the tribute, which is told on its own line:
+  // put the cost back and take the tribute out, so that "came in" is the yield and nothing else.
+  for (const r of RESOURCES) {
+    const n = Math.round((dawn.stores[r] ?? 0) + (dawn.spent[r] ?? 0) - (dawn.tribute[r] ?? 0));
+    if (n > 0) parts.push(`${whole(n)} ${h.resources[r].name.toLowerCase()}`);
+    if (n < 0) lost.push(`${whole(-n)} ${h.resources[r].name.toLowerCase()}`);
+  }
+  if (dawn.knowledge >= 0.5) parts.push(`${amount(dawn.knowledge)} knowledge`);
+  if (parts.length > 0) out.push({ text: `Came in: ${andList(parts)}`, tone: 'good' });
+  if (lost.length > 0) out.push({ text: `Went: ${andList(lost)}`, tone: 'bad' });
+  // Only what will be printed: a tribute the cap cut to under one unit would read as nought.
+  const tribute = RESOURCES.filter((r) => (dawn.tribute[r] ?? 0) + 1e-6 >= 1).map((r) => `${whole(dawn.tribute[r] ?? 0)} ${h.resources[r].name.toLowerCase()}`);
+  if (tribute.length > 0) out.push({ text: `Tribute paid: ${andList(tribute)}`, tone: 'good' });
+  if (dawn.people > 0) out.push({ text: `${dawn.people} ${dawn.people === 1 ? 'person' : 'people'} arrived`, tone: 'good' });
+  if (dawn.people < 0) out.push({ text: `${-dawn.people} ${dawn.people === -1 ? 'person' : 'people'} left`, tone: 'bad' });
+  const learned = dawn.learned.map((id) => h.techs[id]?.name).filter((n): n is string => !!n);
+  if (learned.length > 0) out.push({ text: `Discovered: ${andList(learned)}`, tone: 'good' });
+  const mended = dawn.mended.map((id) => {
+    const ps = city.plot(id);
+    // A level's name can carry a note after a comma ("Reed house, settled"): the building is what is mended.
+    return ps?.building ? (h.level(ps.building, ps.level)?.name ?? h.buildings[ps.building].name).split(',')[0] ?? null : null;
+  }).filter((n): n is string => !!n);
+  if (mended.length > 0) out.push({ text: `Mended: ${andList(mended)}`, tone: 'good' });
+  if (dawn.back > 0) out.push({ text: `${dawn.back} of the wounded back in the ranks`, tone: 'good' });
+  return out;
+}
+
+/** "a", "a and b", "a, b and c". */
+export function andList(items: readonly string[]): string {
+  return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
 /** Roughly how much a set of modifiers helps (above nought) or harms (below it). */

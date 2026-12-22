@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDING_BONUS, TECH_BONUS, aspectOf, firstEpoch, legendsOf, marksFor } from '../src/core/fortune';
+import { City } from '../src/core/city';
+import { BUILDING_BONUS, TECH_BONUS, aspectOf, firstEpoch, judge, legendsOf, marksFor } from '../src/core/fortune';
 import type { BuildingId } from '../src/data/buildings';
 import { ASPECTS, ASPECT_INFO, EMBLEMS, SKIES, type AspectId, type CardDef, type Outcome } from '../src/data/cards';
 import { LAST_PLAYABLE_EPOCH } from '../src/data/epochs';
@@ -220,11 +221,15 @@ describe('what cards do', () => {
     }
   });
 
-  it('sets marks that a city can reach, and a new one cannot', () => {
+  // The marks move with the size of the city, so a new one, smaller than any card is written for, finds every
+  // middle mark at nothing. What it still cannot do is reach the best grade of a card written for a later epoch.
+  it('sets marks that a city can reach, and a new one cannot reach the best of a later epoch', () => {
+    const fresh = new City(h);
     for (const c of CARD_LIST) {
       for (const o of c.options) {
         const j = o.judge;
         if (!j) continue;
+        if (firstEpoch(c) > 1) expect(judge(fresh, c, o)!.grade, `${c.id} "${o.label}": a new city gets the best grade`).toBeLessThan(2);
         expect(j.marks[0], `${c.id} marks`).toBeGreaterThanOrEqual(2);
         expect(j.marks[1], `${c.id} marks`).toBeGreaterThanOrEqual(j.marks[0] + 2);
         // In every epoch the card can be drawn in, a city that has made this its business gets the best

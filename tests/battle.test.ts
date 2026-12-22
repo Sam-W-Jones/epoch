@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { foeArmy } from '../src/core/army';
+import { canStand, foeArmy, foeTemper } from '../src/core/army';
 import { MAX_TIME, odds, simulate } from '../src/core/battle/sim';
 import { FIELD, FRAME, S, type ArmySetup, type BattleLog, type BattleSetup } from '../src/core/battle/types';
 import { Rng } from '../src/core/rng';
@@ -27,9 +27,9 @@ const T: HeritageId = 'two-rivers', A: HeritageId = 'aegean';
 /** Everything a smith can know by the end of the second epoch. */
 const ALL: TechId[] = ['levy', 'slings', 'shields', 'spearwall', 'bow', 'arms', 'warcarts', 'chariots', 'kingship'];
 
-function army(heritage: HeritageId, list: Line, arms: readonly TechId[] = ALL, stances: Stances = ADVANCE): ArmySetup {
+function army(heritage: HeritageId, list: Line, arms: readonly TechId[] = ALL, stances: Stances = ADVANCE, faith = 3, order = 3): ArmySetup {
   const h = HERITAGES[heritage];
-  return { heritage, name: h.name, arms, stances, squads: list.map(([unit, sector, rank]) => ({ unit, sector, rank: rank ?? 0, men: h.units[unit].stats.men })) };
+  return { heritage, name: h.name, arms, stances, faith, order, squads: list.map(([unit, sector, rank]) => ({ unit, sector, rank: rank ?? 0, men: h.units[unit].stats.men })) };
 }
 
 /** One of everything a second-epoch city can field but its guard: three spears in the line, the strong wing on the right. */
@@ -119,12 +119,12 @@ function anyArmy(rng: Rng): ArmySetup {
     const unit = UNIT_IDS[rng.int(0, UNIT_IDS.length - 1)] as UnitId;
     const sector = SECTORS[rng.int(0, SECTORS.length - 1)] as Sector;
     const full = h.units[unit].stats.men;
-    if (used[sector] >= SECTOR_ROOM[sector] || (sector === 'skirmish' && h.units[unit].stats.range === 0)) continue;
+    if (used[sector] >= SECTOR_ROOM[sector] || (sector === 'skirmish' && h.units[unit].stats.range === 0 && h.units[unit].stats.parley === 0)) continue;
     used[sector]++;
     squads.push({ unit, sector, rank: rng.int(0, VETERANCY.length - 1), men: Math.max(1, Math.round(full * rng.range(0.25, 1))) });
   }
   const stance = (wing: Wing): Stance => (['advance', 'hold', 'flank'] as const)[rng.int(0, wing === 'centre' ? 1 : 2)] as Stance;
-  return { heritage: h.id, name: h.name, squads, stances: { left: stance('left'), centre: stance('centre'), right: stance('right') }, arms: ALL.filter(() => rng.chance(0.6)) };
+  return { heritage: h.id, name: h.name, squads, stances: { left: stance('left'), centre: stance('centre'), right: stance('right') }, arms: ALL.filter(() => rng.chance(0.6)), faith: rng.range(0, 9), order: rng.range(0, 9) };
 }
 
 describe('any battle at all', () => {
@@ -314,16 +314,17 @@ describe('orders', () => {
         expect(t.unfinished).toBe(0);
       }
     }
-  });
+    // Four fights of the full trial count: about five seconds on a quiet machine, so it is given the time the other slow ones have.
+  }, 60000);
 });
 
 describe('the two peoples', () => {
   it('are a match for each other with the same army', () => {
-    const t = note('Two Rivers v Aegean, full armies', fight(army(T, FULL), army(A, FULL), 40));
+    const t = note('Two Rivers v Middle Sea, full armies', fight(army(T, FULL), army(A, FULL), 40));
     expect(t.share).toBeGreaterThan(0.28);
     expect(t.share).toBeLessThan(0.72);
     const early: Line = [['spear', 'centre'], ['spear', 'centre'], ['skirmish', 'skirmish']];
-    const e = note('Two Rivers v Aegean, a first-epoch levy', fight(army(T, early, ['levy', 'slings', 'shields']), army(A, early, ['levy', 'slings', 'shields']), 40));
+    const e = note('Two Rivers v Middle Sea, a first-epoch levy', fight(army(T, early, ['levy', 'slings', 'shields']), army(A, early, ['levy', 'slings', 'shields']), 40));
     expect(e.share).toBeGreaterThan(0.28);
     expect(e.share).toBeLessThan(0.72);
   });
@@ -350,8 +351,10 @@ function stages(h: Heritage): { name: string; army: ArmySetup; men: number }[] {
     ['a line with bronze and shock troops', ['levy', 'slings', 'shields', 'spearwall', 'bow', 'arms'], [['spear', 'left', 2], ['spear', 'centre', 2], ['spear', 'centre', 1], ['shock', 'right'], ['skirmish', 'skirmish', 2], ['skirmish', 'skirmish'], ['archer', 'reserve', 1]]],
     ['everything', ['levy', 'slings', 'shields', 'spearwall', 'bow', 'arms', cart, 'kingship'], [['spear', 'left', 3], ['spear', 'centre', 2], ['guard', 'centre'], ['spear', 'centre', 2], ['shock', 'right', 1], ['cart', 'right'], ['skirmish', 'skirmish', 2], ['archer', 'reserve', 2], ['archer', 'reserve']]],
   ];
-  return list.map(([name, arms, line]) => {
-    const a = army(h.id, line, arms);
+  return list.map(([name, arms, line], i) => {
+    // A city that has put itself into its army believes and is ruled about as well as any other of its age.
+    const temper = foeTemper(i < 3 ? 1 : 2) + (i === 5 ? 1 : 0);
+    const a = army(h.id, line, arms, ADVANCE, temper, temper);
     return { name, army: a, men: a.squads.reduce((n, q) => n + q.men, 0) };
   });
 }
@@ -398,7 +401,7 @@ describe('the ladder of foes', () => {
         const used: Record<Sector, number> = { skirmish: 0, left: 0, centre: 0, right: 0, reserve: 0 };
         for (const [unit, sector] of foe.squads) {
           used[sector]++;
-          if (sector === 'skirmish') expect(theirs.units[unit].stats.range, `${foe.id} ${unit}`).toBeGreaterThan(0);
+          expect(canStand(theirs.units[unit], sector), `${foe.id} ${unit} in ${sector}`).toBe(true);
           // An army fights with what its smiths know how to make.
           for (const need of theirs.units[unit].needs) if (need !== 'levy' && need !== 'slings') expect(foe.arms, `${foe.id} ${unit}`).toContain(need);
         }

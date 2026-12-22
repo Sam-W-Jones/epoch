@@ -1,21 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
-import type { City } from '../../core/city';
+import { shortfall, type City } from '../../core/city';
+import { ROUND_MINUTES } from '../../core/round';
 import { epochDef } from '../../data/epochs';
+import { RESOURCES } from '../../data/resources';
 import { TREES, TREE_INFO, masteryKey, techCost, type TechDef, type TechId, type TreeId } from '../../data/techs';
-import { amount, duration, modLines, numeral, unlockLines, workLine } from '../describe';
+import { amount, modLines, numeral, unlockLines, whole, workLine } from '../describe';
 import type { Heritage } from '../../data/heritage';
 import type { Game } from '../game';
 import { ui } from '../store';
 import { ICON } from './icons';
-import { Bar, Cost } from './parts';
+import { Bar, Cost, closePanel } from './parts';
 
-type NodeState = 'known' | 'now' | 'queued' | 'ready' | 'more' | 'blocked' | 'locked';
+type NodeState = 'known' | 'wanted' | 'ready' | 'more' | 'blocked' | 'locked';
 
 function stateOf(city: City, def: TechDef): NodeState {
   const s = city.state;
-  if (s.research?.tech === def.id) return 'now';
-  if (s.queue.includes(def.id)) return 'queued';
+  if (s.queue.includes(def.id)) return 'wanted';
   const rank = city.techRank(def.id);
   if (rank >= def.ranks) return 'known';
   if (def.tier > s.epoch) return 'locked';
@@ -24,20 +25,41 @@ function stateOf(city: City, def: TechDef): NodeState {
 }
 
 const STATE_WORD: Record<NodeState, string> = {
-  known: 'Known', now: 'In hand', queued: 'Lined up', ready: 'Ready to learn', more: 'Can be taken further', blocked: 'Needs an earlier discovery', locked: 'A later epoch',
+  known: 'Known', wanted: 'Wanted', ready: 'Ready to learn', more: 'Can be taken further', blocked: 'Needs an earlier discovery', locked: 'A later epoch',
 };
 
-/** How long a discovery would take from here, in seconds at normal speed. */
-function eta(city: City, def: TechDef): number {
-  const s = city.state;
-  const { knowledge } = techCost(def, city.techRank(def.id) + 1);
-  const done = s.research?.tech === def.id ? s.research.done : s.research || s.queue.length > 0 ? 0 : Math.min(s.insight, knowledge);
-  return ((knowledge - done) / Math.max(0.1, city.economy.knowledge)) * 60;
+/**
+ * The city's knowledge and stores as the next dawn will hold them when it comes
+ * to buy from the wanted list: the dawn adds the round's yield and knowledge
+ * first (food net of what is eaten, each store and knowledge up to its cap).
+ */
+function atDawn(city: City): { insight: number; resources: City['state']['resources'] } {
+  const s = city.state, eco = city.economy, m = ROUND_MINUTES;
+  const resources = { ...s.resources };
+  for (const r of RESOURCES) {
+    const have = s.resources[r];
+    if (r === 'food') {
+      const f = have + (eco.gross.food - eco.eaten) * m;
+      resources.food = f <= have ? Math.max(0, f) : Math.min(Math.max(eco.caps.food, have), f);
+    } else {
+      resources[r] = Math.max(0, Math.min(Math.max(eco.caps[r], have), have + eco.gross[r] * m));
+    }
+  }
+  return { insight: Math.min(eco.insightCap, s.insight + eco.knowledge * m), resources };
+}
+
+/** What the next dawn will leave a discovery short of, in a few words ("14 knowledge", "6 timber"); null if the dawn will buy it. */
+function lack(city: City, def: TechDef): string | null {
+  const { knowledge, cost } = techCost(def, city.techRank(def.id) + 1);
+  const dawn = atDawn(city);
+  if (dawn.insight + 1e-9 < knowledge) return `${Math.ceil(knowledge - dawn.insight - 1e-9)} knowledge`;
+  const short = shortfall(dawn.resources, cost);
+  return short ? `${Math.ceil((cost[short] ?? 0) - dawn.resources[short] - 1e-9)} ${city.heritage.resources[short].name.toLowerCase()}` : null;
 }
 
 type Focus = { tech: TechId } | { tree: TreeId; tier: number };
 
-/** The discoveries: seven fields, tier above tier, and what the city is working on. */
+/** The discoveries: seven fields, tier above tier, and the list of those the city wants. */
 export function TechTree({ game }: { game: Game }): ReactNode {
   const h = game.heritage;
   const wanted = useStore(ui, (s) => s.tech);
@@ -46,7 +68,7 @@ export function TechTree({ game }: { game: Game }): ReactNode {
   const [hover, setHover] = useState<TechId | null>(null);
   const grid = useRef<HTMLDivElement>(null);
 
-  const fallback = s.research?.tech ?? h.techList.find((t) => stateOf(city, t) === 'ready')?.id ?? (h.techList[0] as TechDef).id;
+  const fallback = s.queue[0] ?? h.techList.find((t) => stateOf(city, t) === 'ready')?.id ?? (h.techList[0] as TechDef).id;
   const focus: Focus = mastery ?? { tech: wanted ?? fallback };
   const focusTech = 'tech' in focus ? focus.tech : null;
   const pick = (tech: TechId): void => {
@@ -71,7 +93,7 @@ export function TechTree({ game }: { game: Game }): ReactNode {
           </p>
         </div>
         <Desk game={game} pick={pick} />
-        <button className="close" onClick={() => ui.setState({ panel: 'none' })} aria-label="Close">
+        <button className="close" onClick={() => closePanel(game)} aria-label="Close">
           ×
         </button>
       </header>
@@ -98,7 +120,7 @@ export function TechTree({ game }: { game: Game }): ReactNode {
                         {numeral(tier)} · {epochDef(tier).name}
                       </small>
                       {h.techsIn(tree, tier).map((def) => (
-                        <Node key={def.id} city={city} def={def} on={focusTech === def.id} pick={pick} hover={setHover} go={(id) => game.research(id)} />
+                        <Node key={def.id} city={city} def={def} on={focusTech === def.id} pick={pick} hover={setHover} go={(id) => (city.canResearch(id).ok ? game.research(id) : game.want(id))} />
                       ))}
                       <MasteryNode city={city} tree={tree} tier={tier} on={!!mastery && mastery.tree === tree && mastery.tier === tier} pick={() => setMastery({ tree, tier })} />
                     </div>
@@ -122,25 +144,27 @@ function Node({ city, def, on, pick, hover, go }: { city: City; def: TechDef; on
   const state = stateOf(city, def);
   const rank = city.techRank(def.id);
   const next = techCost(def, Math.min(def.ranks, rank + 1));
-  const research = city.state.research;
   const place = city.state.queue.indexOf(def.id);
   const missing = def.needs.find((n) => !city.knows(n) && !city.planned(n));
+  const learnable = state === 'ready' || state === 'more';
+  // The city can pay for it now: it is bought outright. Otherwise it can only be wanted.
+  const buy = learnable && city.canResearch(def.id).ok;
   return (
     <button
-      className={`node ${state}${on ? ' on' : ''}`}
+      className={`node ${state}${buy ? ' buy' : ''}${on ? ' on' : ''}`}
       data-tech={def.id}
       onClick={() => pick(def.id)}
-      onDoubleClick={() => (state === 'ready' || state === 'more') && go(def.id)}
+      onDoubleClick={() => learnable && go(def.id)}
       onPointerEnter={() => hover(def.id)}
       onPointerLeave={() => hover(null)}
-      title={`${def.name}. ${STATE_WORD[state]}.${state === 'ready' || state === 'more' ? ' Double-click to begin.' : ''}`}
+      title={`${def.name}. ${buy ? 'The city can pay for it now' : STATE_WORD[state]}.${learnable ? (buy ? ' Double-click to discover it.' : ' Double-click to want it.') : ''}`}
     >
       <span className="node-name">{def.name}</span>
       <span className="node-meta">
         {state === 'known' ? (
           <i className="tick">✓</i>
-        ) : state === 'queued' ? (
-          <i className="place">{place + 1}</i>
+        ) : state === 'wanted' ? (
+          <i className="place" title={`Number ${place + 1} on the wanted list`}>{place + 1}</i>
         ) : (
           <span className="know">
             {ICON.knowledge}
@@ -157,7 +181,6 @@ function Node({ city, def, on, pick, hover, go }: { city: City; def: TechDef; on
         {def.unlocks && <span className="tag key" title="Lets you build something new">{ICON.key}</span>}
         {def.work && <span className="tag city" title="Adds something to the city you can see">{ICON.city}</span>}
       </span>
-      {state === 'now' && research && <Bar value={research.done / next.knowledge} tone="gold" />}
       {state === 'blocked' && missing && <span className="node-needs">after {h.techs[missing].name}</span>}
     </button>
   );
@@ -178,58 +201,47 @@ function MasteryNode({ city, tree, tier, on, pick }: { city: City; tree: TreeId;
   );
 }
 
-/** What the city is working on now, what is lined up, and how fast it learns. */
+/** The knowledge in hand and what a dawn brings, and the list of discoveries wanted, in the order they are bought. */
 function Desk({ game, pick }: { game: Game; pick: (id: TechId) => void }): ReactNode {
   const h = game.heritage;
   const city = game.city, s = city.state, eco = city.economy;
-  const research = s.research;
-  const waiting = city.researchWaiting;
-  const def = research ? h.techs[research.tech] : null;
-  const need = def ? techCost(def, city.techRank(def.id) + 1).knowledge : 1;
+  // What a dawn adds is what there is room for: the store stops at its cap.
+  const brings = Math.min(eco.knowledge * ROUND_MINUTES, Math.max(0, eco.insightCap - s.insight));
+  const full = s.insight >= eco.insightCap - 0.5;
+  const first = s.queue[0] ? h.techs[s.queue[0]] : null;
+  const waits = first ? lack(city, first) : null;
   return (
     <div className="desk">
-      <div className="desk-rate" title="Knowledge comes from the people of the city and what they have built. It is spent on the discovery in hand; with nothing in hand it is kept, up to a limit.">
+      <div className="desk-rate" title="Knowledge comes from the people of the city and what they have built. A dawn adds to what is in hand, up to a limit, and a discovery spends it.">
         <span className="glyph">{ICON.knowledge}</span>
         <div>
-          <b>+{amount(eco.knowledge)}</b>
-          <small>knowledge a minute</small>
+          <b>
+            {whole(s.insight)} <span>/ {whole(eco.insightCap)}</span>
+          </b>
+          <small>{full ? 'knowledge in hand · full' : `knowledge in hand · +${amount(brings)} at dawn`}</small>
         </div>
       </div>
       <div className="desk-now">
-        {def && research ? (
-          <>
-            <div className="desk-line">
-              <button className="link" onClick={() => pick(def.id)}>
-                {def.name}
-              </button>
-              <span>{duration(eta(city, def))} left</span>
-              <button className="x" onClick={() => game.cancelResearch(def.id)} title="Drop this discovery. What was paid comes back." aria-label={`Drop ${def.name}`}>
-                ×
-              </button>
-            </div>
-            <Bar value={research.done / need} tone="gold" />
-          </>
-        ) : (
-          <>
-            <div className="desk-line">
-              <span className={waiting ? 'warn' : ''}>{waiting ? `Waiting for ${waiting} to begin ${h.techs[s.queue[0] as TechId].name}` : 'Nothing in hand. Choose a discovery.'}</span>
-              <span>
-                {amount(s.insight)} / {eco.insightCap} kept
-              </span>
-            </div>
-            <Bar value={s.insight / eco.insightCap} />
-          </>
-        )}
+        <div className="desk-line">
+          <span className={first && waits ? 'warn' : ''}>
+            {first
+              ? waits
+                ? `Next to be bought: ${first.name}. The next dawn leaves it ${waits} short.`
+                : `Next to be bought: ${first.name}. The next dawn will buy it.`
+              : 'Nothing is wanted. A discovery the city cannot yet pay for can be wanted, and is bought at the first dawn that can.'}
+          </span>
+        </div>
+        <Bar value={s.insight / Math.max(1, eco.insightCap)} />
       </div>
       {s.queue.length > 0 && (
-        <ol className="desk-queue" aria-label="Lined up">
+        <ol className="desk-queue" aria-label="Wanted, in the order they are bought">
           {s.queue.map((id, i) => (
             <li key={id}>
               <i>{i + 1}</i>
               <button className="link" onClick={() => pick(id)}>
                 {h.techs[id].name}
               </button>
-              <button className="x" onClick={() => game.cancelResearch(id)} aria-label={`Remove ${h.techs[id].name} from the line`}>
+              <button className="x" onClick={() => game.unwant(id)} title="No longer wanted" aria-label={`${h.techs[id].name} is no longer wanted`}>
                 ×
               </button>
             </li>
@@ -247,7 +259,10 @@ function Detail({ game, def, pick }: { game: Game; def: TechDef; pick: (id: Tech
   const rank = city.techRank(def.id);
   const next = techCost(def, Math.min(def.ranks, rank + 1));
   const can = city.canResearch(def.id);
-  const busy = !!city.state.research || city.state.queue.length > 0;
+  const wantable = city.canWant(def.id);
+  const place = city.state.queue.indexOf(def.id);
+  // Taking a discovery off the list takes with it whatever later in the list waits on it.
+  const holds = place >= 0 && city.state.queue.some((q) => q !== def.id && h.techs[q].needs.includes(def.id));
   const leads = h.techList.filter((t) => t.needs.includes(def.id));
   const gives = [...unlockLines(h, def), ...modLines(h, def.mods)];
   const seen = workLine(h, def);
@@ -303,37 +318,49 @@ function Detail({ game, def, pick }: { game: Game; def: TechDef; pick: (id: Tech
       ) : (
         <section className="card">
           <div className="cost">
-            <span className="chip know" title="Knowledge needed">
+            <span className={`chip know${city.state.insight + 1e-9 < next.knowledge ? ' short' : ''}`} title="Knowledge needed">
               {ICON.knowledge}
               {next.knowledge}
             </span>
-            <span className="chip time" title="Time to learn at the city's present pace, at normal speed">
-              {ICON.time}
-              {duration(eta(city, def))}
-            </span>
           </div>
           <Cost cost={next.cost} city={city} />
-          {state === 'now' || state === 'queued' ? (
-            <>
-              <button className="wide" onClick={() => game.cancelResearch(def.id)}>
-                {state === 'now' ? 'Drop it' : 'Take it out of the line'}
-              </button>
-              <p className="note">{state === 'now' ? 'In hand now. Dropping it gives back the goods and the knowledge.' : 'Lined up behind the discovery in hand.'}</p>
-            </>
-          ) : (
-            <button className="primary" disabled={!can.ok} onClick={() => game.research(def.id)}>
-              {busy ? 'Line it up' : rank > 0 ? 'Take it further' : 'Begin'}
+          {can.ok && (
+            <button className="primary" onClick={() => game.research(def.id)}>
+              Discover
             </button>
           )}
-          {!can.ok && state !== 'now' && state !== 'queued' && (
-            <p className="reason">
-              {can.reason}{' '}
-              {can.tech && (
-                <button className="link" onClick={() => pick(can.tech as TechId)}>
-                  Show it
+          {state === 'wanted' ? (
+            <>
+              <button className="wide" onClick={() => game.unwant(def.id)}>
+                No longer
+              </button>
+              <p className="note">
+                Number {place + 1} on the wanted list. It is bought at the first dawn that can pay for it, after those before it.
+                {holds ? ' Taking it off takes off whatever waits on it.' : ''}
+              </p>
+            </>
+          ) : (
+            !can.ok && (
+              <>
+                <button className="primary" disabled={!wantable.ok} onClick={() => game.want(def.id)}>
+                  Want it
                 </button>
-              )}
-            </p>
+                {wantable.ok ? (
+                  <p className="note">
+                    {can.reason} Want it, and it is bought at the first dawn that can pay for it.
+                  </p>
+                ) : (
+                  <p className="reason">
+                    {wantable.reason}{' '}
+                    {wantable.tech && (
+                      <button className="link" onClick={() => pick(wantable.tech as TechId)}>
+                        Show it
+                      </button>
+                    )}
+                  </p>
+                )}
+              </>
+            )
           )}
         </section>
       )}

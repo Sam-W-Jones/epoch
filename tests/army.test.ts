@@ -1,38 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { ARMY_REST, ARMY_ROOM, MEND_SECONDS, MIN_CIVILIANS, REPEAT_PRIZE, companyName, type Company } from '../src/core/army';
+import { ARMY_ROOM, MIN_CIVILIANS, canMarch, companyName, isReady, type Company } from '../src/core/army';
 import { simulate } from '../src/core/battle/sim';
 import { City } from '../src/core/city';
+import { figuresOf } from '../src/core/region';
+import { spoilsOf } from '../src/core/contest';
 import { SAVE_VERSION, parseSave, serialize } from '../src/core/save';
 import { AEGEAN, HERITAGE_LIST } from '../src/data/heritages';
 import type { TechId } from '../src/data/techs';
 import { SECTOR_ROOM, VETERANCY, rankOf, type UnitId } from '../src/data/units';
-import { H, know, refill, run } from './helpers';
+import { H, calm, contendBy, edit, know, meet, pass, refill, rounds } from './helpers';
 
 /**
  * The army as the city keeps it: soldiers are people taken from work, a
- * company has to drill before it can fight, the dead do not come home and
- * what a company has learned is thinned by recruits.
+ * company is ready the moment it is raised, the dead do not come home, the
+ * wounded come back a share at a time at the dawns that follow, and what a
+ * company has learned is thinned by recruits. A battle is fought as the
+ * decisive beat of a contest by arms, against whoever the day brings.
  */
 
 /** A city big enough to spare soldiers, that knows how to arm the given kinds. */
-function town(people = 60, ...techs: TechId[]): City {
-  const city = know(new City(H), 'levy', 'slings', ...techs);
+function townAt(seed: number, people = 60, ...techs: TechId[]): City {
+  const city = know(new City(H, City.found(H, seed)), 'levy', 'slings', ...techs);
   city.state.population = people;
   // Roofs for everyone, so that nobody drifts away while the tests run.
-  for (const id of ['lot-a1', 'lot-a2', 'lot-a3', 'lot-c1', 'lot-c2', 'lot-c3']) city.state.plots[id] = { building: 'house', level: 4, job: null };
+  for (const id of ['lot-a1', 'lot-a2', 'lot-a3', 'lot-c1', 'lot-c2', 'lot-c3']) city.state.plots[id] = { building: 'house', level: 4 };
   city.load(city.state);
   refill(city);
   return city;
 }
+const town = (people = 60, ...techs: TechId[]): City => townAt(1, people, ...techs);
 
-/** Muster a kind and drill it. */
+/** Muster a kind: it is ready at once. */
 function raise(city: City, unit: UnitId): Company {
   refill(city);
   const done = city.muster(unit);
   expect(done, `muster ${unit}`).toEqual({ ok: true });
-  const c = city.state.army.companies[city.state.army.companies.length - 1] as Company;
-  c.drill = 0;
-  return c;
+  return city.state.army.companies[city.state.army.companies.length - 1] as Company;
 }
 
 describe('mustering', () => {
@@ -87,8 +90,8 @@ describe('mustering', () => {
 
   it('means fewer hands in the fields', () => {
     const city = town(40);
-    city.state.plots['field-1'] = { building: 'farm', level: 1, job: null };
-    city.state.plots['grove-1'] = { building: 'woodcutter', level: 1, job: null };
+    city.state.plots['field-1'] = { building: 'farm', level: 1 };
+    city.state.plots['grove-1'] = { building: 'woodcutter', level: 1 };
     city.state.population = MIN_CIVILIANS + 16;
     city.load(city.state);
     expect(city.economy.employed).toBe(city.economy.wanted);
@@ -98,15 +101,25 @@ describe('mustering', () => {
     expect(city.economy.gross.food + city.economy.gross.timber).toBeLessThan(full);
   });
 
-  it('drills a new company before it can march', () => {
+  // The old test of drilling ("drills a new company before it can march") is gone with drill itself:
+  // a company is ready the day it is raised (section 2.4 of the round brief).
+  it('is ready the moment it is raised, and until then there is nobody to march', () => {
     const city = town(60);
+    pass(city);
+    const none = { ok: false, reason: 'The city has no soldiers fit to march.' };
+    expect(canMarch(city.state.army)).toBe(false);
+    expect(city.canContend('arms')).toEqual(none);
     city.muster('spear');
     const c = city.state.army.companies[0] as Company;
-    expect(c.drill).toBe(H.units.spear.drill);
-    expect(city.canFight('herders')).toMatchObject({ ok: false, reason: 'No company is ready to march.' });
-    const events = run(city, H.units.spear.drill + 1);
-    expect(events.some((e) => e.type === 'drilled' && e.company === c.id)).toBe(true);
-    expect(city.canFight('herders').ok).toBe(true);
+    expect(c.men).toBe(H.units.spear.stats.men);
+    expect(isReady(c)).toBe(true);
+    expect(canMarch(city.state.army)).toBe(true);
+    expect(city.canContend('arms')).toEqual({ ok: true });
+    // A company with nobody fit is not ready, and the host cannot march on it.
+    c.men = 0;
+    c.wounded = 5;
+    expect(isReady(c)).toBe(false);
+    expect(city.canContend('arms')).toEqual(none);
   });
 
   it('numbers its companies and finds each a place in the line', () => {
@@ -136,6 +149,15 @@ describe('mustering', () => {
     expect(city.soldiers).toBe(0);
     expect(city.economy.workforce).toBe(workers);
     expect(city.disband(c.id).ok).toBe(false);
+  });
+
+  it('is raised in the day and not in the reckoning', () => {
+    const city = town(60);
+    pass(city);
+    expect(city.contend('yield').ok).toBe(true);
+    expect(city.muster('spear')).toEqual({ ok: false, reason: 'The day is done.' });
+    expect(city.nextRound()).toEqual({ ok: true });
+    expect(city.muster('spear')).toEqual({ ok: true });
   });
 });
 
@@ -170,141 +192,198 @@ describe('the line of battle', () => {
 });
 
 describe('going to war', () => {
-  it('meets its foes in order, and only those of its own epoch', () => {
+  // The ladder of foes ("meets its foes in order, and only those of its own epoch") is gone: the city meets
+  // whichever neighbour the day brings. What is left of the idea is that a neighbour is known only once it has
+  // arrived, a band first, and that a neighbour of a later epoch cannot come at all (section 3.1).
+  it('knows its neighbours as they arrive, a band first, and none of the next epoch', () => {
     const city = town(60);
-    raise(city, 'spear');
-    const foes = city.foes();
-    expect(foes.map((f) => f.open)).toEqual([true, false, false, false, false, false]);
-    expect(city.canFight('upriver')).toMatchObject({ ok: false, reason: 'Nearer enemies must be dealt with first.' });
-    expect(city.canFight('kesh').ok).toBe(false);
-    expect(city.canFight('nobody').ok).toBe(false);
-    city.state.army.beaten = { herders: 1, upriver: 1, marsh: 1 };
-    expect(city.canFight('kesh')).toMatchObject({ ok: false });
-    city.state.epoch = 2;
-    expect(city.canFight('kesh').ok).toBe(true);
+    const view = (): { id: string; known: boolean; arrives: number | null }[] => city.neighbours().map((n) => ({ id: n.id, known: n.known, arrives: n.arrives }));
+    expect(view().map((n) => n.id)).toEqual(H.foeList.map((f) => f.id));
+    expect(view().map((n) => n.known)).toEqual([true, false, false, false, false, false]);
+    expect(view().map((n) => n.arrives)).toEqual([1, 3, 5, null, null, null]);
+    expect(city.neighbours()[0]!.kind).toBe('band');
+    rounds(city, 2);
+    expect(city.state.round.no).toBe(3);
+    expect(view().map((n) => n.known)).toEqual([true, true, false, false, false, false]);
+    rounds(city, 2);
+    expect(view().map((n) => n.known)).toEqual([true, true, true, false, false, false]);
+    // In the second epoch the first three are old acquaintances, and the rest come two rounds apart.
+    edit(city, (s) => {
+      s.epoch = 2;
+      s.round.epochAt = s.round.no;
+    });
+    const at = city.state.round.no;
+    expect(view().map((n) => n.arrives)).toEqual([0, 0, 0, at, at + 2, at + 4]);
+    expect(view().map((n) => n.known)).toEqual([true, true, true, true, false, false]);
   });
 
   it('cannot march with no soldiers', () => {
-    expect(town(60).canFight('herders')).toMatchObject({ ok: false, reason: 'The city has no soldiers.' });
+    const city = town(60);
+    pass(city);
+    expect(city.canContend('arms')).toMatchObject({ ok: false, reason: 'The city has no soldiers fit to march.' });
+    expect(city.contend('arms')).toMatchObject({ ok: false, reason: 'The city has no soldiers fit to march.' });
+    // It can always meet its neighbour another way.
+    expect(city.canContend('yield')).toEqual({ ok: true });
   });
 
   it('fights the battle it was shown', () => {
     const city = town(60);
     raise(city, 'spear');
+    meet(city, 'herders');
     const setup = city.battleSetup('herders');
     expect(setup?.sides[0].squads.map((q) => [q.unit, q.men, q.sector, q.name])).toEqual([['spear', 16, 'centre', '1st Spearmen']]);
     expect(setup?.sides[1].squads.map((q) => [q.unit, q.men])).toEqual([['spear', 9], ['skirmish', 6]]);
-    const fought = city.fight('herders');
-    expect(fought.ok).toBe(true);
-    if (!fought.ok) return;
-    expect(fought.log.setup).toEqual(setup);
+    const { record, log } = contendBy(city, 'arms');
+    expect(log).not.toBeNull();
+    expect(log!.setup).toEqual(setup);
+    expect(record.battle!.setup).toEqual(setup);
     // Watching it again is fighting it again from the same setup.
-    expect(simulate(city.state.army.last!.setup).result).toEqual(fought.log.result);
-    expect(city.state.army.last).toBe(fought.record);
+    expect(simulate(record.battle!.setup).result).toEqual(log!.result);
+    expect(city.state.round.contest).toBe(record);
+    expect(city.state.round.contest!.battle).toBe(record.battle);
+    expect(record.battle!.winner).toBe(log!.result.winner);
+    expect(record.battle!.round).toBe(1);
   });
 
-  it('leaves out companies that are still drilling or have nobody fit', () => {
+  it('leaves out companies with nobody fit to march', () => {
     const city = town(80);
     const a = raise(city, 'spear');
-    city.muster('spear');
+    const b = raise(city, 'spear');
     const hurt = raise(city, 'skirmish');
     hurt.men = 0;
     hurt.wounded = 5;
-    expect(city.battleSetup('herders')?.sides[0].squads.map((q) => q.company)).toEqual([a.id]);
+    expect(city.battleSetup('herders')?.sides[0].squads.map((q) => q.company)).toEqual([a.id, b.id]);
   });
 
   it('pays for a battle in people, and is paid for a victory in goods and renown', () => {
-    // An army big enough to be sure of winning, so that the test is about the books.
-    const city = town(120, 'shields');
-    for (const u of ['spear', 'spear', 'spear', 'skirmish', 'skirmish'] as UnitId[]) raise(city, u);
-    city.state.resources = { food: 10, timber: 10, brick: 10, favour: 0 };
-    const people = city.state.population, soldiers = city.soldiers;
-    const fought = city.fight('herders');
-    expect(fought.ok).toBe(true);
-    if (!fought.ok) return;
-    const { log, record } = fought;
-    expect(log.result.winner).toBe(0);
-    const mine = log.result.sides[0];
-    expect(city.state.population).toBe(people - mine.dead);
-    expect(city.soldiers).toBe(soldiers - mine.dead);
-    expect(city.state.army.companies.reduce((n, c) => n + c.wounded, 0)).toBe(mine.wounded);
-    const prize = H.foes.herders!.prize;
-    expect(record.spoils).toEqual(prize);
-    expect(city.state.resources.food).toBe(10 + (prize.food ?? 0));
-    expect(city.state.resources.timber).toBe(10 + (prize.timber ?? 0));
-    expect(record.first).toBe(true);
-    expect(record.renown).toBe(H.foes.herders!.renown);
-    expect(city.state.army.renown).toBe(H.foes.herders!.renown);
-    expect(city.state.army.beaten).toEqual({ herders: 1 });
-    expect(city.foes()[1]!.open).toBe(true);
-    expect(city.drain().some((e) => e.type === 'battle' && e.foe === 'herders' && e.winner === 0 && e.first)).toBe(true);
-    for (const c of city.state.army.companies) expect(c.battles).toBe(1);
-    expect(city.state.army.companies.reduce((n, c) => n + c.kills, 0)).toBe(log.result.sides[1].dead + log.result.sides[1].wounded);
+    // An army big enough to be sure of the battle, so that the test is about the books. The contest itself
+    // is won or not by the matter's other beats, so it is played over several cities until it is won.
+    let won = 0, fought = 0;
+    for (let seed = 1; seed <= 40 && won < 3; seed++) {
+      const city = townAt(seed, 120, 'shields');
+      for (const u of ['spear', 'spear', 'spear', 'skirmish', 'skirmish'] as UnitId[]) raise(city, u);
+      city.state.resources = { food: 10, timber: 10, brick: 10, favour: 0 };
+      meet(city, 'herders');
+      const people = city.state.population, soldiers = city.soldiers, before = city.state.army.fought;
+      const { record, log } = contendBy(city, 'arms');
+      fought++;
+      expect(log!.result.winner, `seed ${seed}: the battle`).toBe(0);
+      const mine = log!.result.sides[0];
+      // The dead leave the city, whatever the contest came to; whoever came home with the singers is on top of that.
+      expect(city.state.population).toBeCloseTo(people - mine.dead + record.settlers, 9);
+      expect(city.soldiers).toBe(soldiers - mine.dead);
+      expect(city.state.army.companies.reduce((n, c) => n + c.wounded, 0)).toBe(mine.wounded);
+      expect(city.state.army.fought).toBe(before + 1);
+      expect(record.beats.find((b) => b.decisive)!.result).toBe('won');
+      for (const c of city.state.army.companies) expect(c.battles).toBe(1);
+      expect(city.state.army.companies.reduce((n, c) => n + c.kills, 0)).toBe(log!.result.sides[1].dead + log!.result.sides[1].wounded);
+      expect(city.drain()).toContainEqual({ type: 'contest', foe: 'herders', matter: record.matter, choice: 'arms', result: record.result });
+      // A battle won is never a contest lost.
+      expect(record.result).not.toBe('lost');
+      if (record.result !== 'won') {
+        expect(record.spoils).toEqual({});
+        expect(record.first).toBe(false);
+        expect(city.state.army.beaten).toEqual({});
+        continue;
+      }
+      won++;
+      expect(record.how).toBe('arms');
+      const w = figuresOf(H, city.state.region, 'herders', 1).weight;
+      const gain = spoilsOf(H.matters[record.matter]!, w, 'arms', record.sweep);
+      for (const r of ['food', 'timber', 'brick', 'favour'] as const) {
+        expect((record.spoils[r] ?? 0) + (record.spilt[r] ?? 0), r).toBe(gain[r] ?? 0);
+        expect(city.state.resources[r], r).toBe((r === 'favour' ? 0 : 10) + (record.spoils[r] ?? 0));
+      }
+      expect(record.first).toBe(true);
+      expect(record.renown).toBe(H.foes.herders!.renown);
+      expect(city.state.army.renown).toBe(H.foes.herders!.renown);
+      expect(city.state.army.beaten).toEqual({ herders: 1 });
+      expect(city.state.army.how).toEqual({ herders: 'arms' });
+    }
+    expect(fought).toBeGreaterThan(0);
+    expect(won, 'a city of five companies bests the hill herders at least three times in forty tries').toBe(3);
   });
 
-  it('rests after a battle, and gets less for beating the same foe again', () => {
-    const city = town(120, 'shields');
-    for (const u of ['spear', 'spear', 'spear', 'skirmish', 'skirmish'] as UnitId[]) raise(city, u);
-    expect(city.fight('herders').ok).toBe(true);
-    expect(city.canFight('herders')).toMatchObject({ ok: false, reason: 'The army is resting after its last battle.' });
-    expect(city.resting).toBeCloseTo(ARMY_REST);
-    run(city, ARMY_REST + 1);
-    expect(city.resting).toBe(0);
-    city.state.resources = { food: 0, timber: 0, brick: 0, favour: 0 };
-    const again = city.fight('herders');
-    expect(again.ok).toBe(true);
-    if (!again.ok) return;
-    expect(again.record.first).toBe(false);
-    expect(again.record.renown).toBe(0);
-    expect(again.record.spoils.food).toBe(Math.round((H.foes.herders!.prize.food ?? 0) * REPEAT_PRIZE));
-    expect(city.state.army.beaten.herders).toBe(2);
-    // A different day each time.
-    expect(again.record.setup.seed).not.toBe(city.battleSetup('herders')!.seed);
+  // "Rests after a battle, and gets less for beating the same foe again" is gone with the army's rest and the
+  // repeat prize. Its round form: the army needs no rest and can go out the next round, and a neighbour
+  // bested a second time is not "first" again and brings no renown.
+  it('goes out again the next round, and has no renown to win from a neighbour it has already bested', () => {
+    let twice = 0;
+    for (let seed = 1; seed <= 60 && twice < 1; seed++) {
+      const city = townAt(seed, 120, 'shields');
+      for (const u of ['spear', 'spear', 'spear', 'skirmish', 'skirmish'] as UnitId[]) raise(city, u);
+      meet(city, 'herders');
+      const first = contendBy(city, 'arms').record;
+      if (first.result !== 'won') continue;
+      expect(city.nextRound()).toEqual({ ok: true });
+      pass(city);
+      meet(city, 'herders');
+      // No rest: the host is fit to march the next morning, with its wounded half mended.
+      expect(city.canContend('arms')).toEqual({ ok: true });
+      const again = contendBy(city, 'arms').record;
+      expect(again.battle!.setup.seed).not.toBe(first.battle!.setup.seed);
+      expect(again.round).toBe(first.round + 1);
+      if (again.result !== 'won') continue;
+      twice++;
+      expect(again.first).toBe(false);
+      expect(again.renown).toBe(0);
+      expect(city.state.army.renown).toBe(H.foes.herders!.renown);
+      expect(city.state.army.beaten.herders).toBe(2);
+    }
+    expect(twice).toBe(1);
   });
 
-  it('gets nothing for losing but the survivors', () => {
+  it('gets nothing for losing a battle but the survivors', () => {
     const city = town(60);
     const c = raise(city, 'skirmish');
-    city.state.army.beaten = { herders: 1, upriver: 1 };
+    meet(city, 'marsh');
     const stores = { ...city.state.resources };
-    const fought = city.fight('marsh');
-    expect(fought.ok).toBe(true);
-    if (!fought.ok) return;
-    expect(fought.log.result.winner).toBe(1);
-    expect(fought.record.spoils).toEqual({});
-    expect(fought.record.renown).toBe(0);
-    expect(city.state.resources).toEqual(stores);
+    const { record, log } = contendBy(city, 'arms');
+    expect(log!.result.winner).toBe(1);
+    // The battle was lost, so the contest cannot be won: nothing comes in, nobody is bested, no renown.
+    expect(record.result).not.toBe('won');
+    expect(record.how).toBeNull();
+    expect(record.spoils).toEqual({});
+    expect(record.renown).toBe(0);
+    expect(record.first).toBe(false);
+    for (const r of ['food', 'timber', 'brick', 'favour'] as const) expect(city.state.resources[r]).toBe(stores[r] - (record.losses[r] ?? 0));
     expect(city.state.army.beaten.marsh).toBeUndefined();
+    expect(city.state.army.renown).toBe(0);
     expect(c.battles).toBe(1);
   });
 
-  it('brings its wounded back to the ranks in time', () => {
+  it('brings its wounded back to the ranks a share at a time, one dawn after another', () => {
     const city = town(60);
     const c = raise(city, 'spear');
     c.men = 10;
     c.wounded = 4;
-    run(city, MEND_SECONDS * 2 + 0.5);
+    rounds(city, 1);
     expect([c.men, c.wounded]).toEqual([12, 2]);
-    run(city, MEND_SECONDS * 3);
+    expect(city.state.round.dawn!.back).toBe(2);
+    rounds(city, 1);
+    expect([c.men, c.wounded]).toEqual([13, 1]);
+    rounds(city, 1);
     expect([c.men, c.wounded]).toEqual([14, 0]);
+    expect(city.state.round.dawn!.back).toBe(1);
     expect(city.soldiers).toBe(14);
+    rounds(city, 1);
+    expect([c.men, c.wounded]).toEqual([14, 0]);
   });
 
   it('strikes a company that is wiped out from the roll', () => {
     // Two archers against the Great King: on some day or other neither gets away.
     let seen = false;
     for (let seed = 1; seed <= 80 && !seen; seed++) {
-      const city = town(60, 'bow');
-      city.state.seed = seed;
+      const city = townAt(seed, 60, 'bow');
       city.state.epoch = 2;
-      city.state.army.beaten = { herders: 1, upriver: 1, marsh: 1, kesh: 1, sealords: 1 };
+      city.load(city.state);
       const c = raise(city, 'archer');
       c.men = 2;
-      const fought = city.fight('greatking');
-      expect(fought.ok).toBe(true);
-      if (!fought.ok || !fought.record.lost.length) continue;
+      meet(city, 'greatking');
+      const { record } = contendBy(city, 'arms');
+      if (!record.battle!.lost.length) continue;
       seen = true;
-      expect(fought.record.lost).toEqual(['1st Archers']);
+      expect(record.battle!.lost).toEqual(['1st Archers']);
       expect(city.state.army.companies).toEqual([]);
       expect(city.soldiers).toBe(0);
     }
@@ -316,11 +395,10 @@ describe('experience', () => {
   it('comes from fighting, and more of it from winning', () => {
     const city = town(120, 'shields');
     for (const u of ['spear', 'spear', 'spear', 'skirmish'] as UnitId[]) raise(city, u);
-    const fought = city.fight('herders');
-    expect(fought.ok).toBe(true);
-    if (!fought.ok) return;
+    meet(city, 'herders');
+    const { record } = contendBy(city, 'arms');
     for (const c of city.state.army.companies) expect(c.xp).toBeGreaterThanOrEqual(8);
-    const promoted = fought.record.promoted;
+    const promoted = record.battle!.promoted;
     for (const [id, rank] of promoted) expect(rankOf(city.company(id)!.xp)).toBe(rank);
     expect(city.state.army.companies.filter((c) => rankOf(c.xp) > 0).map((c) => c.id).sort()).toEqual(promoted.map(([id]) => id).sort());
   });
@@ -347,9 +425,8 @@ describe('experience', () => {
     expect(c.xp).toBeCloseTo(20);
     expect(city.state.resources.food).toBeCloseTo(food - 20);
     expect(city.economy.workforce).toBe(workers - 8);
-    // New men have to be taught where to stand.
-    expect(c.drill).toBeGreaterThan(0);
-    expect(c.drill).toBeLessThan(H.units.spear.drill);
+    // There is no drilling to teach the new men where to stand: they are fit to march at once.
+    expect(isReady(c)).toBe(true);
     expect(city.reinforce(c.id)).toMatchObject({ ok: false, reason: 'The company is at full strength.' });
   });
 
@@ -368,21 +445,27 @@ describe('a city that shrinks', () => {
     const city = town(40);
     raise(city, 'spear');
     raise(city, 'skirmish');
-    city.state.population = 20;
-    const events = run(city, 1);
+    // The roofs go, and the people with them: more people than roofs, and the surplus moves on at the dawn.
+    edit(city, (s) => {
+      for (const id of ['lot-a1', 'lot-a2', 'lot-a3', 'lot-c1', 'lot-c2', 'lot-c3']) s.plots[id] = { building: null, level: 0 };
+      s.population = 20;
+      calm(s);
+    });
+    const events = rounds(city, 1);
     expect(city.soldiers).toBeLessThanOrEqual(Math.floor(city.state.population));
     expect(events.some((e) => e.type === 'deserted')).toBe(true);
   });
 });
 
 describe('a saved army', () => {
+  /** A city with a battle behind it, in the reckoning: its companies, stances and contest are all in the state. */
   function veteran(): City {
     const city = town(120, 'shields');
-    for (const u of ['spear', 'spear', 'skirmish', 'skirmish'] as UnitId[]) raise(city, u);
+    for (const u of ['spear', 'spear', 'skirmish', 'skirmish', 'spear'] as UnitId[]) raise(city, u);
     city.setStance('left', 'flank');
     city.setStance('centre', 'hold');
-    expect(city.fight('herders').ok).toBe(true);
-    city.muster('spear');
+    meet(city, 'herders');
+    expect(contendBy(city, 'arms').record.battle).not.toBeNull();
     return city;
   }
 
@@ -393,7 +476,9 @@ describe('a saved army', () => {
     if (!loaded.ok) return;
     expect(loaded.state.army).toEqual(JSON.parse(JSON.stringify(city.state.army)));
     // And the battle it remembers can still be watched.
-    expect(simulate(loaded.state.army.last!.setup).result).toEqual(simulate(city.state.army.last!.setup).result);
+    const was = city.state.round.contest!.battle!, now = loaded.state.round.contest!.battle!;
+    expect(loaded.state.round.phase).toBe('reckoning');
+    expect(simulate(now.setup).result).toEqual(simulate(was.setup).result);
   });
 
   it('is empty in a city saved before there were armies', () => {
@@ -405,7 +490,7 @@ describe('a saved army', () => {
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     expect(loaded.state.army.companies).toEqual([]);
-    expect(loaded.state.army.last).toBeNull();
+    expect(loaded.state.army.fought).toBe(0);
     expect(new City(H, loaded.state).economy.workforce).toBe(Math.floor(loaded.state.population));
   });
 
@@ -418,7 +503,7 @@ describe('a saved army', () => {
     army.stances = { left: 'sideways', centre: 'flank', right: 'hold' };
     army.beaten = { herders: 2, nobody: 5 };
     army.renown = -3;
-    army.last.setup.sides[0].squads.push({ unit: 'spear', sector: 'centre', men: 1e9, rank: 77 });
+    file.city.round.contest.battle.setup.sides[0].squads.push({ unit: 'spear', sector: 'centre', men: 1e9, rank: 77 });
     const loaded = parseSave(JSON.stringify(file));
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
@@ -429,39 +514,49 @@ describe('a saved army', () => {
     expect(odd.men).toBe(16);
     expect(odd.wounded).toBe(0);
     expect(odd.sector).not.toBe('skirmish');
-    expect(odd.drill).toBeLessThanOrEqual(H.units.spear.drill);
+    // Drill is gone from the game: nothing of it is kept.
+    expect(odd).not.toHaveProperty('drill');
     expect(new Set(got.companies.filter((c) => c.unit === 'spear').map((c) => c.no)).size).toBe(got.companies.filter((c) => c.unit === 'spear').length);
     expect(got.stances).toEqual({ left: 'advance', centre: 'advance', right: 'hold' });
     expect(got.beaten).toEqual({ herders: 2 });
     expect(got.renown).toBe(0);
-    const extra = got.last!.setup.sides[0].squads.at(-1)!;
+    const battle = loaded.state.round.contest!.battle!;
+    const extra = battle.setup.sides[0].squads.at(-1)!;
     expect(extra.men).toBe(16);
     expect(extra.rank).toBe(VETERANCY.length - 1);
-    expect(() => simulate(got.last!.setup)).not.toThrow();
+    expect(() => simulate(battle.setup)).not.toThrow();
     // Nobody is under arms who does not live in the city.
     expect(got.companies.reduce((n, c) => n + c.men + c.wounded, 0)).toBeLessThanOrEqual(Math.floor(loaded.state.population));
   });
 
-  it('forgets a last battle it cannot make sense of', () => {
+  it('forgets a contest it cannot make sense of, and the city stays in the reckoning', () => {
     const file = JSON.parse(serialize(veteran().state, 'now'));
-    file.city.army.last.setup.sides[1].heritage = 'atlantis';
+    file.city.round.contest.battle.setup.sides[1].heritage = 'atlantis';
     const loaded = parseSave(JSON.stringify(file));
-    expect(loaded.ok && loaded.state.army.last).toBeNull();
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    expect(loaded.state.round.contest).toBeNull();
+    expect(loaded.state.round.phase).toBe('reckoning');
+    expect(new City(H, loaded.state).nextRound()).toEqual({ ok: true });
   });
 });
 
 describe('every heritage', () => {
   for (const h of HERITAGE_LIST) {
     it(`${h.name} can raise its levy and win its first battle`, () => {
-      const city = know(new City(h), 'levy', 'slings', 'shields');
+      const city = know(new City(h, City.found(h, 1)), 'levy', 'slings', 'shields');
       city.state.population = 60;
-      for (const p of h.map.plots.filter((p) => p.kind === 'lot').slice(0, 6)) city.state.plots[p.id] = { building: 'house', level: 4, job: null };
+      for (const p of h.map.plots.filter((p) => p.kind === 'lot').slice(0, 6)) city.state.plots[p.id] = { building: 'house', level: 4 };
       city.load(city.state);
       for (const u of ['spear', 'spear', 'skirmish'] as UnitId[]) raise(city, u);
       const first = h.foeList[0]!;
-      const fought = city.fight(first.id);
-      expect(fought.ok && fought.log.result.winner).toBe(0);
-      expect(city.state.army.renown).toBe(first.renown);
+      // A new city's first neighbour is its first band.
+      expect(city.state.round.meets.foe).toBe(first.id);
+      const { record, log } = contendBy(city, 'arms');
+      expect(log!.result.winner).toBe(0);
+      expect(record.beats.find((b) => b.decisive)!.result).toBe('won');
+      // Its renown comes with the contest, if the rest of the matter went its way.
+      expect(city.state.army.renown).toBe(record.result === 'won' ? first.renown : 0);
     });
   }
 

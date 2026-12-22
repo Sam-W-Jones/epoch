@@ -3,7 +3,7 @@ import { Rng } from '../../core/rng';
 import type { TechId } from '../../data/techs';
 import type { UnitId } from '../../data/units';
 import { Geo, Surf, type SurfId, type V3 } from '../geo';
-import { kitMesh } from '../material';
+import { kitMesh, type KitMaterial } from '../material';
 import { Pal, blend, tint, vary } from '../palette';
 import { palm, poplar, reedClump, rock, shrub, tamarisk, wattleFence } from '../parts';
 import { sheep } from '../props';
@@ -56,6 +56,9 @@ const piece = (anchor: Anchor, geo: BufferGeometry, sided = false): GearDef => (
 
 /** Turns a shape built along y so that it runs along x. */
 const TURN_Z = new Matrix4().makeRotationZ(Math.PI / 2);
+
+/** Turns a shape built along y so that its length runs along +z. */
+const DRUM_FACE = new Matrix4().makeTranslation(0, 0.4, 0).multiply(new Matrix4().makeRotationX(Math.PI / 2));
 
 /**
  * A low frustum standing out of a surface that faces +z: bosses, studs, round
@@ -135,6 +138,36 @@ const GEAR: Record<string, GearDef> = {
     g.strut([0, -0.55, -0.2], [0, 0.55, -0.2], 0.03, Pal.wool);
   })),
 
+  /** A round frame drum held up by a short handle, its hide skin facing +z. */
+  frameDrum: piece('handL', make((g) => {
+    g.box(0, 0, 0, 0.045, 0.2, 0.045, Pal.timberDark, { surf: Surf.Wood });
+    g.with(DRUM_FACE, () => {
+      g.cyl(0, -0.025, 0, 0.21, 0.21, 0.07, 8, Pal.timberDark, { surf: Surf.Wood });
+      g.cyl(0, 0.04, 0, 0.185, 0.185, 0.03, 8, Pal.plaster, { surf: Surf.Cloth });
+    });
+  })),
+  /** A sistrum: a copper U-frame on a handle, with two rods that rattle. */
+  sistrum: piece('handR', make((g) => {
+    g.box(0, -0.02, 0, 0.04, 0.14, 0.04, Pal.timberDark, { surf: Surf.Wood });
+    g.box(0, 0.11, 0, 0.17, 0.035, 0.04, COPPER, { surf: Surf.Glazed });
+    for (const s of [-1, 1]) g.box(s * 0.07, 0.11, 0, 0.035, 0.19, 0.04, COPPER, { surf: Surf.Glazed });
+    g.box(0, 0.285, 0, 0.17, 0.035, 0.04, COPPER_LIGHT, { surf: Surf.Glazed });
+    for (const y of [0.17, 0.23]) g.box(0, y, 0, 0.14, 0.015, 0.015, Pal.bronze, { surf: Surf.Glazed });
+  })),
+  /** A herald's staff, tall as the man, with a small gold finial. */
+  heraldStaff: piece('handR', make((g) => {
+    g.strut([0, -0.95, 0], [0, 0.72, 0], 0.045, Pal.timberLight);
+    g.box(0, -0.98, 0, 0.07, 0.1, 0.07, Pal.bronze, { surf: Surf.Glazed });
+    g.cyl(0, 0.66, 0, 0.06, 0.06, 0.06, 5, Pal.gold, { surf: Surf.Glazed });
+    g.cyl(0, 0.72, 0, 0.075, 0, 0.17, 4, Pal.gold, { surf: Surf.Glazed, rotY: Math.PI / 4 });
+  })),
+  /** Two ribbons streaming from under the finial, in the army's colour. */
+  heraldRibbons: piece('handR', make((g) => {
+    g.box(0, 0.6, 0, 0.09, 0.05, 0.09, W, { surf: Surf.Cloth });
+    g.box(0.07, 0.3, 0.02, 0.07, 0.32, 0.02, W, { taper: [0.8, 1], surf: Surf.Cloth });
+    g.box(-0.07, 0.24, -0.02, 0.07, 0.38, 0.02, G, { taper: [0.8, 1], surf: Surf.Cloth });
+  }), true),
+
   // ---- shields
   /** The levy's shield: a tall hide face in the army's colour, a dark stripe up the middle. */
   shieldFace: piece('shield', make((g) => {
@@ -205,6 +238,18 @@ const GEAR: Record<string, GearDef> = {
     g.box(0, 0.37, -0.01, 0.12, 0.06, 0.38, G, { surf: Surf.Cloth });
   }), true),
 
+  /** A herald's round felt cap, with a brim. */
+  heraldCap: piece('head', make((g) => {
+    const felt = blend(Pal.wool, LEATHER, 0.45);
+    g.box(0, 0.07, -0.01, 0.37, 0.04, 0.38, felt, { surf: Surf.Cloth });
+    g.box(0, 0.11, -0.01, 0.3, 0.17, 0.31, felt, { taper: 0.97, surf: Surf.Cloth });
+    g.box(0, 0.28, -0.01, 0.26, 0.08, 0.27, tint(felt, 1.1), { taper: 0.7, surf: Surf.Cloth });
+  })),
+  /** A full dark beard on the chin. */
+  beard: piece('head', make((g) => {
+    g.box(0, -0.1, 0.09, 0.2, 0.2, 0.09, LEATHER_DARK, { taper: [0.7, 1], surf: Surf.Cloth });
+  })),
+
   // ---- body
   /** The axeman's leather cloak over one shoulder, hanging down the back. */
   capeLeather: piece('body', make((g) => {
@@ -265,6 +310,46 @@ const GEAR: Record<string, GearDef> = {
     g.box(0.22, -0.13, 0, 0.06, 0.06, 0.06, STONE_GREY);
     g.box(0.25, -0.13, 0.05, 0.06, 0.06, 0.06, STONE_GREY);
   })),
+  /** A singer's kaunakes: a long skirt of pale tufted wool in three tiers, from the waist almost to the ankle. */
+  singerSkirt: piece('hips', make((g) => {
+    const wool = Pal.wool, tier = tint(Pal.wool, 0.9);
+    g.box(0, -0.3, 0, 0.4, 0.27, 0.31, wool, { taper: 0.95, surf: Surf.Cloth });
+    g.box(0, -0.5, 0, 0.45, 0.22, 0.36, tier, { taper: 0.93, surf: Surf.Cloth });
+    g.box(0, -0.72, 0, 0.5, 0.24, 0.42, wool, { taper: 0.92, surf: Surf.Cloth });
+    // Tufts of fleece along the front of each tier.
+    for (const x of [-0.12, 0, 0.12]) {
+      g.box(x, -0.4, 0.17, 0.09, 0.1, 0.05, tier, { surf: Surf.Cloth });
+      g.box(x, -0.62, 0.2, 0.1, 0.12, 0.05, wool, { surf: Surf.Cloth });
+    }
+  })),
+  /** The broad band at a singer's waist, in the army's colour. */
+  singerBand: piece('hips', make((g) => {
+    g.box(0, -0.12, 0, 0.4, 0.12, 0.31, W, { surf: Surf.Cloth });
+  }), true),
+  /** A shawl over the left shoulder and across the chest, in the army's colour. */
+  singerShawl: piece('body', make((g) => {
+    g.strut([-0.18, 0.5, 0.06], [0.16, 0.0, 0.14], 0.13, W, { surf: Surf.Cloth });
+    g.box(-0.15, 0.4, -0.04, 0.24, 0.12, 0.32, W, { surf: Surf.Cloth, taper: 0.95 });
+    g.box(-0.15, 0.0, -0.17, 0.2, 0.42, 0.04, G, { surf: Surf.Cloth });
+  }), true),
+  /** A small round cap of pale wool, for the few singers who cover their heads. */
+  singerCap: piece('head', make((g) => {
+    g.box(0, 0.12, -0.01, 0.28, 0.12, 0.29, Pal.wool, { taper: 0.9, surf: Surf.Cloth });
+    g.box(0, 0.24, -0.01, 0.22, 0.06, 0.23, tint(Pal.wool, 0.9), { taper: 0.7, surf: Surf.Cloth });
+  })),
+  /** The herald's long robe: plain cloth to the ankle, with a dark fringed hem. */
+  heraldRobe: piece('hips', make((g) => {
+    g.box(0, -0.78, 0, 0.47, 0.78, 0.38, tint(Pal.wool, 0.96), { taper: 0.9, surf: Surf.Cloth });
+    g.box(0, -0.78, 0, 0.5, 0.07, 0.42, LEATHER, { surf: Surf.Cloth });
+    for (const x of [-0.18, -0.09, 0, 0.09, 0.18]) g.box(x, -0.83, 0.2, 0.05, 0.1, 0.03, LEATHER_DARK, { surf: Surf.Cloth });
+    g.box(0, -0.12, 0, 0.4, 0.07, 0.31, LEATHER, { surf: Surf.Cloth });
+  })),
+  /** The herald's wrap, drawn diagonally over one shoulder in the army's colour. */
+  heraldWrap: piece('body', make((g) => {
+    g.strut([0.19, 0.52, 0.08], [-0.18, -0.02, 0.14], 0.14, W, { surf: Surf.Cloth });
+    g.box(0.15, 0.4, -0.04, 0.24, 0.12, 0.32, W, { surf: Surf.Cloth, taper: 0.95 });
+    g.box(0.15, -0.02, -0.17, 0.2, 0.46, 0.04, G, { surf: Surf.Cloth });
+  }), true),
   /** The archer's long robe, hanging below the kilt. */
   robe: piece('hips', make((g) => {
     g.box(0, -0.7, 0, 0.5, 0.4, 0.37, W, { taper: 0.9, surf: Surf.Cloth });
@@ -305,6 +390,21 @@ function soldier(unit: UnitId, knows: (tech: TechId) => boolean, side: SideColou
         skin, tunic: mix(side.pale, 0.03), kilt: mix(side.dark, 0.04), hair, scale: 1.06, weapon: 'spear',
         gear: ['spearGuard', 'guardShieldFace', 'guardShieldFit', 'guardShieldDiscs', 'helmet', 'helmetGold', 'plumeGreat', 'guardCape', 'guardCapeTrim', 'fleece', 'beltGold'],
       };
+    case 'priest': {
+      // Shaven heads: the hair is the colour of the skin. A third drum, a third sistrum, the rest sing with open arms.
+      const part = (pick * 5.37 + 0.13) % 1, head = (pick * 11.7) % 1;
+      const gear = ['singerSkirt', 'singerBand', 'singerShawl'];
+      if (part < 0.33) gear.push('frameDrum');
+      else if (part < 0.66) gear.push('sistrum');
+      if (head < 0.15) gear.push('singerCap');
+      else if (head < 0.3) gear.push('headband');
+      return { skin, tunic: skin, kilt: mix(Pal.wool, 0.03), hair: skin.clone(), weapon: 'none', gear };
+    }
+    case 'envoy': {
+      const gear = ['heraldRobe', 'heraldWrap', 'heraldStaff', 'heraldRibbons', 'heraldCap', 'capBand'];
+      if (pick > 0.4) gear.push('beard');
+      return { skin, tunic: mix(side.main), kilt: mix(side.dark), hair, weapon: 'staff', gear };
+    }
   }
 }
 
@@ -539,7 +639,7 @@ function fenceRun(g: Geo, x0: number, x1: number, z: number, height: number, rng
   }
 }
 
-function buildDressing(seed: number): Mesh {
+function buildDressing(seed: number, km?: KitMaterial): Mesh {
   const rng = new Rng(seed);
   const g = new Geo();
   const taken: { x: number; z: number; r: number }[] = [];
@@ -640,7 +740,7 @@ function buildDressing(seed: number): Mesh {
   scatter(WEST, 3, 1.4, (x, z) => rock(g, x, ground(x, z), z, rng, rng.range(0.8, 1.4)));
   scatter(EAST, 3, 1.4, (x, z) => rock(g, x, ground(x, z), z, rng, rng.range(0.8, 1.4)));
 
-  const mesh = kitMesh(g.build());
+  const mesh = kitMesh(g.build(), km);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;

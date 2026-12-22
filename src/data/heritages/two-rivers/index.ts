@@ -3,7 +3,9 @@ import { BUILDINGS } from './buildings';
 import { CARDS } from './cards';
 import { GOALS } from './goals';
 import { RIVER_VALLEY } from './map';
+import { MATTERS, THINGS } from './matters';
 import { MASTERY, TECHS } from './techs';
+import { REGION } from './rivals';
 import { FOES, UNITS } from './units';
 import { WORK_INFO } from './works';
 
@@ -44,6 +46,9 @@ export const TWO_RIVERS = new Heritage({
   goals: GOALS,
   units: UNITS,
   foes: FOES,
+  region: REGION,
+  matters: MATTERS,
+  things: THINGS,
   looks: {
     1: 'Reed houses, a timber palisade and dirt paths.',
     2: 'Mudbrick quarters, a stepped temple platform and brick walls.',
