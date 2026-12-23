@@ -1,9 +1,9 @@
 import type { Heritage } from '../data/heritage';
 import type { MatterDef } from '../data/matters';
 import type { Bundle, ResourceId } from '../data/resources';
-import type { Way } from '../data/rivals';
 import type { TechId } from '../data/techs';
 import type { FoeDef } from '../data/units';
+import { YIELD, type WayId } from '../data/ways';
 import type { CityState } from './city';
 import type { ContestRecord } from './contest';
 import { kindOf, tierOf } from './region';
@@ -26,9 +26,13 @@ export const ARRIVAL_STEP = 2;
 
 /** In the day the player acts; in the reckoning the contest has been told and only the next round is left. */
 export type Phase = 'day' | 'reckoning';
-/** How the city meets its neighbour: a way, or giving way. */
-export type Choice = Way | 'yield';
-export const CHOICES: readonly Choice[] = ['arms', 'awe', 'terms', 'yield'];
+/** How the city meets its neighbour: a way's id, or giving way. */
+export type Choice = WayId | typeof YIELD;
+
+/** Every choice a people has, whether open to the city or not: its ways in the registry's order, then giving way. */
+export function choicesOf(heritage: Heritage): Choice[] {
+  return [...heritage.wayList.map((w) => w.id), YIELD];
+}
 
 /** A neighbour, by its foe id, and the matter it comes over, by id. */
 export interface Meeting {

@@ -9,9 +9,9 @@ import type { AspectId } from './cards/types';
  * This file is the shape of the data. The rules are in `core/region.ts`.
  */
 
-/** How a contest was won, or how the city chose to meet a neighbour: by its host, its singers or its envoys. */
-export type Way = 'arms' | 'awe' | 'terms';
-export const WAYS: readonly Way[] = ['arms', 'awe', 'terms'];
+/** What holds a city in the orbit, and how a battle can end: fear, admiration or a treaty. */
+export type Hold = 'arms' | 'awe' | 'terms';
+export const HOLDS: readonly Hold[] = ['arms', 'awe', 'terms'];
 
 /** What a city is like, which decides what moves it. */
 export type Temper = 'warlike' | 'pious' | 'merchant' | 'proud';
@@ -23,7 +23,7 @@ export interface TemperDef {
   /** The two things it measures another city by, as aspects. */
   values: readonly [AspectId, AspectId];
   /** How far each way of winning moves it: 1 is as it comes. One way is easy against it and one is hard. */
-  sway: Readonly<Record<Way, number>>;
+  sway: Readonly<Record<Hold, number>>;
 }
 
 export const TEMPERS: Readonly<Record<Temper, TemperDef>> = {
@@ -102,6 +102,6 @@ export interface RegionDef {
 export type Tier = 'enemy' | 'rival' | 'respectful' | 'orbit';
 export const TIER_NAME: Readonly<Record<Tier, string>> = { enemy: 'Enemy', rival: 'Rival', respectful: 'Respectful', orbit: 'In your orbit' };
 /** What holds a city that is in the player's orbit. */
-export const HOLD_NAME: Readonly<Record<Way, string>> = { arms: 'Held by fear', awe: 'Held by admiration', terms: 'Bound by treaty' };
+export const HOLD_NAME: Readonly<Record<Hold, string>> = { arms: 'Held by fear', awe: 'Held by admiration', terms: 'Bound by treaty' };
 /** What it is, having been brought in that way. */
-export const HOLD_KIND: Readonly<Record<Way, string>> = { arms: 'a vassal', awe: 'a follower', terms: 'an ally' };
+export const HOLD_KIND: Readonly<Record<Hold, string>> = { arms: 'a vassal', awe: 'a follower', terms: 'an ally' };

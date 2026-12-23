@@ -7,6 +7,7 @@ import { MATTERS, THINGS } from './matters';
 import { MASTERY, TECHS } from './techs';
 import { REGION } from './rivals';
 import { FOES, UNITS } from './units';
+import { WAYS } from './ways';
 import { WORK_INFO } from './works';
 
 /**
@@ -49,6 +50,7 @@ export const TWO_RIVERS = new Heritage({
   region: REGION,
   matters: MATTERS,
   things: THINGS,
+  ways: WAYS,
   looks: {
     1: 'Reed houses, a timber palisade and dirt paths.',
     2: 'Mudbrick quarters, a stepped temple platform and brick walls.',

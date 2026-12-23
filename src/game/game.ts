@@ -1,26 +1,23 @@
 import { simulate } from '../core/battle/sim';
 import type { BattleLog } from '../core/battle/types';
 import { City, type CityEvent, type Result } from '../core/city';
-import { tell, type BeatResult } from '../core/contest';
+import { tell } from '../core/contest';
 import type { Choice } from '../core/round';
 import { decodeShare, encodeShare, parseSave, serialize } from '../core/save';
 import type { BuildingId } from '../data/buildings';
 import { epochDef } from '../data/epochs';
 import { HERITAGES, heritageOf, type Heritage, type HeritageId } from '../data/heritages';
 import type { MapDef } from '../data/map';
-import type { MatterPlace } from '../data/matters';
 import type { ResourceId } from '../data/resources';
 import { HOLD_NAME } from '../data/rivals';
 import { TREE_INFO, masteryKey, type TechId, type TreeId } from '../data/techs';
 import type { Sector, Stance, UnitId, Wing } from '../data/units';
-import { ui, type Before, type ContestShow, type Toast, type UiState } from './store';
+import { MARCH_MS, ui, type Before, type ContestShow, type Toast, type UiState } from './store';
 
 export type GameEvent =
   | CityEvent
   /** Another city has taken this one's place: look again at everything. */
-  | { type: 'reset' }
-  /** The telling has reached a beat of today's contest. `place` is the matter's, where the valley shows it. */
-  | { type: 'beat'; index: number; result: BeatResult; decisive: boolean; place: MatterPlace };
+  | { type: 'reset' };
 
 const SAVE_KEY = 'epoch.save.1';
 /** Seconds of real time between saves made by themselves. */
@@ -57,11 +54,13 @@ export class Game {
   private contestId = 0;
   /**
    * What today's contest set going (a building damaged, a city won or lost),
-   * held back until the telling reaches its end, so that nothing on screen
-   * gives the result away before the beats have been told.
+   * held back while the party sets out, so that nothing on screen gives the
+   * result away before the outcome shows.
    */
   private later: CityEvent[] = [];
-  /** When a sheet last opened, by `performance.now()`. */
+  /** Ends the setting-out by the wall clock, whatever the frames are doing. */
+  private marchTimer: number | undefined;
+  /** When a sheet last opened, or the outcome came on screen, by `performance.now()`. */
   private openedAt = -Infinity;
   private readonly listeners = new Set<(e: GameEvent) => void>();
 
@@ -95,13 +94,12 @@ export class Game {
   }
 
   /**
-   * Today's contest is being told: it has been fought, and the telling has
-   * not yet reached its last beat. Nothing that shows the city as the contest
-   * left it opens until it has.
+   * The party the city sent is still setting out: the contest has been fought,
+   * but its outcome is not yet on screen. Nothing that shows the city as the
+   * contest left it opens until it is.
    */
-  get telling(): boolean {
-    const c = ui.getState().contest;
-    return this.city.state.round.phase === 'reckoning' && !!c && c.shown < c.record.beats.length;
+  get marching(): boolean {
+    return ui.getState().contest?.march === true;
   }
 
   /** Hear about everything that happens in the city. Returns a function that stops listening. */
@@ -171,6 +169,7 @@ export class Game {
 
   /** Lay the hand out (or whatever the cards have done that is still unread). */
   openHand(): void {
+    this.endMarch();
     ui.setState({ panel: 'hand', selected: null });
   }
 
@@ -181,28 +180,33 @@ export class Game {
   }
 
   /**
-   * Choose a plot, or none, and close any sheet. While the contest is being
-   * told, the plot is chosen and the contest's sheet comes back, so the
-   * telling goes on; just after a sheet has opened, the plot is chosen and the
-   * sheet stays.
+   * Choose a plot, or none, and close any sheet; just after a sheet has
+   * opened, the plot is chosen and the sheet stays. While the party sets out
+   * a click on the city chooses nothing: it passes the setting-out, and the
+   * contest's sheet stays to show the outcome. A click just after sending is
+   * the stray half of a double-click, and passes nothing.
    */
   select(plot: string | null): void {
-    if (this.telling) ui.setState({ selected: plot, panel: 'contest' });
-    else if (performance.now() - this.openedAt < STRAY_CLICK_MS) ui.setState({ selected: plot });
+    if (this.marching) {
+      if (performance.now() - this.openedAt >= STRAY_CLICK_MS) this.endMarch();
+      ui.setState({ selected: null, panel: 'contest' });
+      return;
+    }
+    if (performance.now() - this.openedAt < STRAY_CLICK_MS) ui.setState({ selected: plot });
     else ui.setState({ selected: plot, panel: 'none' });
   }
 
-  /** Open the discoveries, at one of them if given. Not while the contest is being told: the stores already hold its spoils. */
+  /** Open the discoveries, at one of them if given. Not while the party sets out: the stores already hold the contest's spoils. */
   openTech(tech: TechId | null = null): void {
-    if (this.telling) return;
+    if (this.marching) return;
     ui.setState((s) => ({ panel: 'tech', selected: null, tech: tech ?? s.tech }));
   }
 
   // -------------------------------------------------------------------- war
 
-  /** Open the host and the neighbours. Not while the contest is being told: the host and the standings already show how it went. */
+  /** Open the host and the neighbours. Not while the party sets out: the host and the standings already show how it went. */
   openWar(): void {
-    if (this.telling) return;
+    if (this.marching) return;
     ui.setState({ panel: 'war', selected: null });
   }
 
@@ -240,52 +244,60 @@ export class Game {
 
   /**
    * Meet today's neighbour this way. The contest is fought, and paid for,
-   * here and now; the telling then shows how it went, a beat at a time.
+   * here and now. If anybody goes, they are seen setting out for `MARCH_MS`
+   * of real time before the outcome shows; a giving-way shows it at once.
    */
   contend(choice: Choice): Result {
     const s = this.city.state;
-    const before: Before = { resources: { ...s.resources }, population: s.population, soldiers: this.city.soldiers, renown: s.army.renown, economy: this.city.economy };
+    const before: Before = {
+      resources: { ...s.resources }, population: s.population, soldiers: this.city.soldiers, renown: s.army.renown, insight: s.insight, economy: this.city.economy,
+    };
     const out = this.city.contend(choice);
     if (!out.ok) {
       this.toast(out.reason, 'bad');
       return out;
     }
+    const march = out.record.sent.bands.length > 0;
     ui.setState({
-      contest: { id: ++this.contestId, record: out.record, telling: tell(this.heritage, out.record), log: out.log, shown: 0, before },
+      contest: { id: ++this.contestId, record: out.record, telling: tell(this.heritage, out.record), log: out.log, march, before: march ? before : null },
       panel: 'contest',
       selected: null,
     });
-    // That the city has met its neighbour is said at once; what came of it waits for the telling.
+    // That the city has met its neighbour is said at once; what came of it waits for the outcome.
     for (const e of this.city.drain()) {
       if (e.type === 'contest') this.emit(e);
       else this.later.push(e);
     }
     this.publish();
     this.save();
-    if (out.record.beats.length === 0) this.told();
+    window.clearTimeout(this.marchTimer);
+    this.marchTimer = undefined;
+    // The hold ends by the wall clock: frames are capped and slowed in a hidden page, so they never end it.
+    if (!march) this.told();
+    else this.marchTimer = window.setTimeout(() => this.endMarch(), MARCH_MS);
     return { ok: true };
   }
 
   /**
-   * The telling has reached a beat. Called by the telling as each beat is
-   * shown; the first time a beat is reached the valley hears of it, and a beat
-   * already shown is not shown again. When the last is reached, whatever the
-   * contest set going is said.
+   * The setting-out is over, by its own time or passed by the player: the
+   * outcome shows, and whatever the contest set going is said. Nothing
+   * happens if no party is setting out, so it is safe to call at any time.
    */
-  showBeat(index: number): void {
+  endMarch(): void {
+    window.clearTimeout(this.marchTimer);
+    this.marchTimer = undefined;
     const c = ui.getState().contest;
-    const beat = c?.record.beats[index];
-    if (!c || !beat || index < c.shown) return;
-    const shown = index + 1;
-    ui.setState({ contest: { ...c, shown } });
-    const place = this.heritage.matters[c.record.matter]?.place ?? 'gate';
-    this.emit({ type: 'beat', index, result: beat.result, decisive: beat.decisive, place });
-    if (shown >= c.record.beats.length) this.told();
+    if (!c?.march) return;
+    // The outcome coming on screen counts as a sheet opening: the second half of a double-click that passed the march does not close it.
+    this.openedAt = performance.now();
+    ui.setState({ contest: { ...c, march: false, before: null } });
+    this.told();
+    this.publish();
   }
 
   /** The next dawn. The contest is put away, and the hand the dawn dealt is laid out. */
   nextRound(): Result {
-    this.told();
+    this.endMarch();
     return this.act(
       () => this.city.nextRound(),
       () => {
@@ -300,6 +312,7 @@ export class Game {
   watchBattle(): void {
     const c = ui.getState().contest;
     if (!c?.log || !c.record.battle) return;
+    this.endMarch();
     ui.setState({ panel: 'none', selected: null, hover: null, battle: { id: ++this.battleId, log: c.log, record: c.record.battle } });
   }
 
@@ -338,11 +351,13 @@ export class Game {
 
   /** Open the founding screen over a city in play. Nothing is lost until a people is chosen. */
   openFounding(): void {
+    this.endMarch();
     ui.setState({ panel: 'found', selected: null, hover: null });
   }
 
   /** Leave the founding screen without founding anything. There is no leaving it before the first choice. */
   closeFounding(): void {
+    this.endMarch();
     const s = ui.getState();
     if (!this.begun || s.panel !== 'found') return;
     ui.setState({ panel: this.home() });
@@ -368,8 +383,10 @@ export class Game {
 
   /** Put another city in this one's place and tell everyone to look again. */
   private replace(city: City): void {
-    this.city = city;
+    // A party still setting out from the old city is called home; what its contest set going is not said over the new one.
     this.later = [];
+    this.endMarch();
+    this.city = city;
     this.save();
     ui.setState({ selected: null, hover: null, banner: null, reports: [], tech: null, battle: null });
     this.open();
@@ -379,8 +396,8 @@ export class Game {
 
   /**
    * Lay out a city as it has just been loaded or founded. One loaded in the
-   * reckoning shows the contest it fought, told to the end; one with a hand
-   * on the table shows the hand.
+   * reckoning shows the outcome of the contest it fought, with no setting-out;
+   * one with a hand on the table shows the hand.
    */
   private open(): void {
     const contest = this.restoreContest();
@@ -388,7 +405,7 @@ export class Game {
     ui.setState({ contest, panel, selected: null });
   }
 
-  /** Today's contest, as a city in the reckoning holds it, all told. Its battle, if any, is fought again from the same setup to be watched. */
+  /** Today's contest, as a city in the reckoning holds it: the outcome, with no setting-out. Its battle, if any, is fought again from the same setup to be watched. */
   private restoreContest(): ContestShow | null {
     const r = this.city.state.round;
     const record = r.contest;
@@ -401,10 +418,10 @@ export class Game {
         // A battle that cannot be fought again cannot be watched; the contest still stands.
       }
     }
-    return { id: ++this.contestId, record, telling: tell(this.heritage, record), log, shown: record.beats.length, before: null };
+    return { id: ++this.contestId, record, telling: tell(this.heritage, record), log, march: false, before: null };
   }
 
-  /** The telling is over: say what the contest set going. */
+  /** The outcome is on screen: say what the contest set going. */
   private told(): void {
     if (this.later.length === 0) return;
     const events = this.later;

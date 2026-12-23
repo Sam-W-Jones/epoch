@@ -7,7 +7,9 @@ import { HERITAGE_IDS } from '../src/data/heritage';
 import { HERITAGES } from '../src/data/heritages';
 import { UNIT_IDS } from '../src/data/units';
 import { Playback, SIDE_COLOURS } from '../src/game/battle/playback';
-import { FIELD_SLAB, fieldHeight } from '../src/kit/warband';
+import { KITS } from '../src/kit/kits';
+import { FOE_RED, PARTY_KITS, PARTY_PIECES, ROLE_IDS, readsAsFoe } from '../src/kit/parties';
+import { FIELD_SLAB, fieldHeight, type GearDef } from '../src/kit/warband';
 import { WAR_KITS } from '../src/kit/warkits';
 import { Particles } from '../src/render/particles';
 
@@ -138,5 +140,144 @@ describe('battle playback', () => {
       expect(q.z).toBeCloseTo(d?.z ?? NaN, 3);
     });
     play.dispose();
+  }, 60_000);
+});
+
+// ------------------------------------------------------------------ the party kits
+
+/** What the foe's side is drawn in: the second of the two sides a battlefield has. */
+describe('the foe\'s red', () => {
+  it('is the red the other side is drawn in, which no part of the city\'s own party may be taken for', () => {
+    // `parties.ts` may not import the playback's colours, so it keeps a copy of the foe's, and this holds the two together.
+    expect(FOE_RED.getHex()).toBe(SIDE_COLOURS[1].main.getHex());
+    expect(readsAsFoe(SIDE_COLOURS[1].main)).toBe(true);
+    for (const c of [SIDE_COLOURS[0].main, SIDE_COLOURS[0].dark, SIDE_COLOURS[0].pale]) expect(readsAsFoe(c)).toBe(false);
+  });
+});
+
+describe.each(HERITAGE_IDS)('the %s party kit', (id) => {
+  const party = PARTY_KITS[id], base = WAR_KITS[id], dress = KITS[id].dress;
+  const PICKS = [0, 0.37, 0.99];
+  /** Every look of every role, at the picks the soldiers' test uses, on either side. */
+  const looks = ROLE_IDS.flatMap((role) => SIDE_COLOURS.flatMap((side) => PICKS.map((pick) => ({ role, side, pick, look: party.role(role, dress, side, pick) }))));
+  const sidedIn = (gear: readonly string[]): string[] => gear.filter((g) => party.kit.gear[g]?.sided);
+
+  it('is the people\'s war kit with the party\'s five pieces added, sharing every old piece with the real soldiers', () => {
+    expect([...PARTY_PIECES]).toEqual(['sackBack', 'basketHead', 'jarShoulder', 'tablet', 'mallet']);
+    expect(Object.keys(party.kit.gear).sort()).toEqual([...Object.keys(base.gear), ...PARTY_PIECES].sort());
+    // The very same pieces, so the Warband draws them once for the soldiers and the party together.
+    for (const [name, def] of Object.entries(base.gear)) expect(party.kit.gear[name], name).toBe(def);
+    // The people's war kit itself is not touched.
+    for (const piece of PARTY_PIECES) expect(base.gear[piece], piece).toBeUndefined();
+    expect(party.kit.cart).toBe(base.cart);
+    expect(party.kit.soldier).toBe(base.soldier);
+  });
+
+  it('turns out every role in gear it has, nothing twice, and exactly one piece that takes the side colour', () => {
+    expect(ROLE_IDS).toEqual(['elder', 'porter', 'factor', 'builder', 'scribe']);
+    for (const { role, look, pick } of looks) {
+      const where = `${role} at ${pick}`;
+      for (const g of look.gear) expect(party.kit.gear[g], `${where} wears ${g}`).toBeDefined();
+      expect(new Set(look.gear).size, `${where} wears nothing twice`).toBe(look.gear.length);
+      expect(sidedIn(look.gear), `${where}: the one piece that is his city's colour`).toHaveLength(1);
+    }
+  });
+
+  it('keeps the city\'s colour to a sash, a headband or a waist band, and no cap, plume or ribbon ever takes it', () => {
+    for (const { role, look } of looks) {
+      expect(['sash', 'headband', 'waistBand'], role).toContain(sidedIn(look.gear)[0]);
+      for (const g of ['capBand', 'archerBand', 'plume', 'heraldRibbons']) expect(look.gear, `${role} wears ${g}`).not.toContain(g);
+    }
+    // And a piece takes the side colour only if its kit says so: nothing the party adds does.
+    for (const piece of PARTY_PIECES) expect(party.kit.gear[piece]?.sided, piece).toBeFalsy();
+  });
+
+  it('makes each new piece light enough to draw a thousand times, and wears it where the brief puts it', () => {
+    const where: Record<(typeof PARTY_PIECES)[number], string> = { sackBack: 'body', basketHead: 'head', jarShoulder: 'body', tablet: 'handL', mallet: 'handR' };
+    for (const piece of PARTY_PIECES) {
+      const def = party.kit.gear[piece] as GearDef;
+      const n = triangles(def.geo);
+      expect(Number.isInteger(n), `${piece}: whole triangles`).toBe(true);
+      expect(n, `${piece}: something to draw`).toBeGreaterThanOrEqual(1);
+      expect(n, `${piece}: triangles`).toBeLessThanOrEqual(140);
+      expect(def.anchor, piece).toBe(where[piece]);
+    }
+  });
+
+  it('dresses the porter in the load his pick gives him, one load and one only', () => {
+    const loads = ['sackBack', 'basketHead', 'jarShoulder'];
+    const bore = (pick: number): string[] => party.role('porter', dress, SIDE_COLOURS[0], pick).gear.filter((g) => loads.includes(g));
+    expect(bore(0)).toEqual(['sackBack']);
+    expect(bore(0.32)).toEqual(['sackBack']);
+    expect(bore(0.37)).toEqual(['basketHead']);
+    expect(bore(0.66)).toEqual(['basketHead']);
+    expect(bore(0.7)).toEqual(['jarShoulder']);
+    expect(bore(0.99)).toEqual(['jarShoulder']);
+    for (let k = 0; k < 100; k++) expect(bore(k / 100)).toHaveLength(1);
+    // Nobody but a porter carries one.
+    for (const role of ROLE_IDS.filter((r) => r !== 'porter')) for (let k = 0; k < 10; k++) expect(party.role(role, dress, SIDE_COLOURS[0], k / 10).gear.filter((g) => loads.includes(g))).toEqual([]);
+  });
+
+  it('gives each role what the brief says of him: a mallet for the builder, a tablet for the factor and the scribe, a beard for the elder', () => {
+    const gear = (role: string): readonly string[] => party.role(role, dress, SIDE_COLOURS[0], 0.5).gear;
+    expect(gear('builder')).toContain('mallet');
+    expect(gear('builder')).toContain('capLeather');
+    expect(gear('factor')).toContain('tablet');
+    expect(gear('scribe')).toContain('tablet');
+    expect(gear('elder')).toContain('beard');
+    for (const role of ROLE_IDS.filter((r) => r !== 'builder')) expect(gear(role), role).not.toContain('mallet');
+    for (const role of ROLE_IDS.filter((r) => r !== 'factor' && r !== 'scribe')) expect(gear(role), role).not.toContain('tablet');
+    expect(new Set(ROLE_IDS.map((r) => gear(r).join(','))).size, 'five roles, five ways of dressing').toBe(5);
+    // Only the builder has anything in his hand to hold up as a tool: his weapon is the blade, and everyone else's is nothing.
+    for (const { role, look } of looks) expect(look.weapon, role).toBe(role === 'builder' ? 'blade' : 'none');
+  });
+
+  it('turns out a role it does not know as an elder', () => {
+    for (const pick of PICKS) {
+      const elder = party.role('elder', dress, SIDE_COLOURS[0], pick), stranger = party.role('astronomer', dress, SIDE_COLOURS[0], pick);
+      expect(stranger.gear).toEqual(elder.gear);
+      expect(stranger.weapon).toBe(elder.weapon);
+    }
+  });
+
+  it('dresses people in their own people\'s cloth, and the builders in the founders\'', () => {
+    const hex = (cs: readonly { getHex(): number }[]): number[] => cs.map((c) => c.getHex());
+    for (const { role, look } of looks) {
+      if (role === 'builder') {
+        // The founders' colours, unless they would pass for the foe's, and then the people's own.
+        const kept = hex([dress.founders.tunic]);
+        expect(hex(dress.tunics), role).toContain(look.tunic.getHex());
+        if (!readsAsFoe(dress.founders.tunic)) expect(look.tunic.getHex()).toBe(kept[0]);
+        if (!readsAsFoe(dress.founders.kilt)) expect(look.kilt.getHex()).toBe(dress.founders.kilt.getHex());
+      } else {
+        expect(hex(dress.tunics), `${role}'s tunic`).toContain(look.tunic.getHex());
+        expect(hex(dress.kilts), `${role}'s kilt`).toContain(look.kilt.getHex());
+      }
+    }
+  });
+
+  // The rule covers the cloth a party role takes from `dress` (and his skin and hair): tunic, kilt, skin, hair. A piece of gear's own fixed colours are left out on purpose, by the lead's ruling: the
+  // Middle Sea robe's thin madder hem is the robe its heralds already wear in battle, the sack's tie is a tie, and the amphora is fired clay.
+  it('takes every role\'s cloth from the people\'s dress, and none of it (nor his skin or hair) reads as the foe\'s red, at any pick or on either side', () => {
+    for (const role of ROLE_IDS) {
+      for (const side of SIDE_COLOURS) {
+        for (let k = 0; k <= 100; k++) {
+          const look = party.role(role, dress, side, k / 100);
+          for (const key of ['skin', 'hair', 'tunic', 'kilt'] as const) expect(readsAsFoe(look[key]), `${role} at ${k / 100}: his ${key} is ${look[key].getHexString()}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('shaves the Two Rivers scribe by giving him his skin for hair, and nobody else', () => {
+    for (const pick of PICKS) {
+      const scribe = party.role('scribe', dress, SIDE_COLOURS[0], pick);
+      if (id === 'two-rivers') expect(scribe.hair.getHex()).toBe(scribe.skin.getHex());
+      else expect(scribe.hair.getHex()).not.toBe(scribe.skin.getHex());
+      for (const role of ROLE_IDS.filter((r) => r !== 'scribe')) {
+        const look = party.role(role, dress, SIDE_COLOURS[0], pick);
+        expect(look.hair.getHex(), role).not.toBe(look.skin.getHex());
+      }
+    }
   });
 });

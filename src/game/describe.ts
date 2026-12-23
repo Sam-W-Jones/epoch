@@ -6,6 +6,7 @@ import type { BuildingDef, LevelDef } from '../data/buildings';
 import type { Heritage } from '../data/heritage';
 import { RESOURCES, type Bundle } from '../data/resources';
 import type { GainId, Mods, TechDef } from '../data/techs';
+import type { Has } from '../data/ways';
 
 /**
  * What a rate per minute (the economy's own unit) comes to in a round, as the
@@ -104,7 +105,15 @@ export function modLines(h: Heritage, mods: Mods | undefined, times = 1): string
   return out;
 }
 
-/** The building levels a discovery opens, as phrases. */
+/**
+ * The ways of meeting a neighbour that a thing opens or adds to, as phrases: a discovery, a building at one level, a kind of company.
+ * Matching is exact, as the pack's `opensWith` and `addsTo` have it: the storehouse opens bounty at its first level only.
+ */
+export function wayLines(h: Heritage, has: Has): string[] {
+  return [...h.opensWith(has).map((w) => `Opens a way: ${w.name}`), ...h.addsTo(has).map((w) => `Adds to a way: ${w.name}`)];
+}
+
+/** The building levels a discovery opens, as phrases, and the ways it opens or adds to. */
 export function unlockLines(h: Heritage, def: TechDef): string[] {
   const out = (def.unlocks ?? []).map(([building, level]) => {
     const b = h.buildings[building] as BuildingDef;
@@ -119,6 +128,7 @@ export function unlockLines(h: Heritage, def: TechDef): string[] {
     }
     for (const up of unit.upgrades) if (up.tech === def.id) out.push(`${unit.name}: ${up.text}`);
   }
+  out.push(...wayLines(h, { tech: def.id }));
   return out;
 }
 

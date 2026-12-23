@@ -8,6 +8,7 @@ import { RESOURCE_INFO, type ResourceId } from './resources';
 import type { Perk, TechDef, TechId, TreeId } from './techs';
 import type { BandDef, RegionDef, RivalDef } from './rivals';
 import type { FoeDef, UnitDef, UnitId } from './units';
+import { COMMON_WAYS, defineWays, type Has, type WayDef, type WayPatch } from './ways';
 import type { WorkId, WorkInfo } from './works';
 
 /**
@@ -61,6 +62,8 @@ export interface HeritagePack {
   matters: readonly MatterDef[];
   /** What each neighbour sets against the city in each aspect, by foe id. */
   things: Readonly<Record<string, Things>>;
+  /** What it changes in the common ways of meeting a neighbour, and any ways of its own. */
+  ways?: readonly WayPatch[];
   /** How the city looks in each epoch it can reach, by epoch. */
   looks: Readonly<Record<number, string>>;
 }
@@ -109,6 +112,9 @@ export class Heritage {
   readonly matterList: readonly MatterDef[];
   /** What each neighbour sets against the city, by foe id. Every foe has its things. */
   readonly things: Readonly<Record<string, Things>>;
+  /** The ways of meeting a neighbour, by id, and in the order the choosing screen lists them. */
+  readonly ways: Readonly<Record<string, WayDef | undefined>>;
+  readonly wayList: readonly WayDef[];
   private readonly looks: Readonly<Record<number, string>>;
   private readonly gates = new Map<string, TechId>();
 
@@ -154,6 +160,15 @@ export class Heritage {
       if (!this.rivals[f.id] && !this.bands[f.id]) throw new Error(`Foe ${f.id} of ${pack.id} is neither a rival city nor a band.`);
       if (!Object.hasOwn(pack.things, f.id)) throw new Error(`Foe ${f.id} of ${pack.id} has no things.`);
     }
+    this.wayList = defineWays(COMMON_WAYS, pack.ways);
+    this.ways = Object.fromEntries(this.wayList.map((w) => [w.id, w]));
+    // Every way asks only for things the people has, and every neighbour can be moved by song and by talk.
+    for (const w of this.wayList) {
+      const asks: Has[] = [...w.opens, ...(w.needs?.has ?? []), ...w.party.more];
+      if (w.party.from.kind === 'companies') asks.push({ unit: w.party.from.unit });
+      for (const h of asks) if (!this.knowsOf(h)) throw new Error(`The way ${w.id} of ${pack.id} asks for ${JSON.stringify(h)}, which it does not have.`);
+    }
+    for (const f of pack.foes) if (f.faith === undefined || f.order === undefined) throw new Error(`Foe ${f.id} of ${pack.id} has no faith or no order.`);
     this.looks = pack.looks;
     for (const t of pack.techs) for (const [building, level] of t.unlocks ?? []) this.gates.set(`${building}:${level}`, t.id);
   }
@@ -202,6 +217,24 @@ export class Heritage {
     return def;
   }
 
+  /** Ways one of whose `opens` is exactly this thing (the same discovery, or the same building at the same level). */
+  opensWith(has: Has): WayDef[] {
+    return this.wayList.filter((w) => w.opens.some((o) => sameHas(o, has)));
+  }
+
+  /** Ways one of whose `party.more` is exactly this thing. */
+  addsTo(has: Has): WayDef[] {
+    return this.wayList.filter((w) => w.party.more.some((o) => sameHas(o, has)));
+  }
+
+  /** Does the pack have the discovery, the building at that level, or the kind of company a way asks for? */
+  private knowsOf(h: Has): boolean {
+    if ('tech' in h) return Object.hasOwn(this.techs, h.tech);
+    if ('building' in h) return Object.hasOwn(this.buildings, h.building) && Number.isInteger(h.level) && h.level >= 1 && h.level <= this.maxLevel(h.building);
+    if ('unit' in h) return Object.hasOwn(this.units, h.unit);
+    return true;
+  }
+
   isMasteryKey(key: string): boolean {
     return Object.hasOwn(this.mastery, key);
   }
@@ -210,4 +243,12 @@ export class Heritage {
   look(epoch: number): string {
     return this.looks[epoch] ?? epochDef(epoch).look;
   }
+}
+
+/** The same thing a city can have: the same discovery, the same building at the same level, the same kind of company. */
+function sameHas(a: Has, b: Has): boolean {
+  if ('tech' in a) return 'tech' in b && a.tech === b.tech;
+  if ('building' in a) return 'building' in b && a.building === b.building && a.level === b.level;
+  if ('unit' in a) return 'unit' in b && a.unit === b.unit;
+  return 'soldiers' in b;
 }

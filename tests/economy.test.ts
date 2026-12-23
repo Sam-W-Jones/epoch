@@ -5,6 +5,7 @@ import { AEGEAN, HERITAGE_LIST, TWO_RIVERS } from '../src/data/heritages';
 import { EPOCHS, LAST_PLAYABLE_EPOCH } from '../src/data/epochs';
 import { RESOURCES } from '../src/data/resources';
 import { City } from '../src/core/city';
+import { aspects } from '../src/core/fortune';
 import { scriptedPlayer, type PaceRun } from './helpers';
 
 /**
@@ -185,6 +186,75 @@ describe.each(PEOPLES)('fortune in play in the $name', ({ h }) => {
     expect(idle.entered!).toBeLessThanOrEqual(12);
     expect(idle.struck.length).toBeGreaterThan(2);
   });
+});
+
+/**
+ * Stage R1b, brief 11.5: two measurements. They are logged and not asserted: nothing here holds a figure to a
+ * bound, and a figure that moves is for the lead to read. Thirty rounds, seeds 1 to 6, each people.
+ *
+ * The balanced player is the scripted player of this file with three things added: it spreads its discoveries
+ * across the trees (after the gate's, the cheapest of the tree it knows least in, and what opens each way), it
+ * raises the door of each way (a storehouse, a market, the ziggurat's second terrace), and it keeps two companies of
+ * spearmen from the second epoch on, so that arms is open to it. From round 6 it sends the way with the highest
+ * forecast win among those the city can send that day (the first in the registry's order when two are level);
+ * before that it meets by terms. It passes every hand. The city of shrines is the same player, except that
+ * once it has the roofs the gate asks for (44) every town lot it builds on takes a shrine, as far as the balanced
+ * player would have raised what it built there, and no lot goes to a door.
+ */
+const BEST = { most: 30, stopAtEpoch: false, spread: true, best: 6, host: 2, way: 'terms' } as const;
+const SEEDS6 = [1, 2, 3, 4, 5, 6];
+
+describe.each(PEOPLES)('which way is sent, in the $name', ({ h }) => {
+  let cache: { balanced: PaceRun[]; shrines: PaceRun[] } | null = null;
+  const both = () => (cache ??= {
+    balanced: SEEDS6.map((seed) => scriptedPlayer(h, seed, BEST)),
+    shrines: SEEDS6.map((seed) => scriptedPlayer(h, seed, { ...BEST, lots: 'shrines' })),
+  });
+  const pct = (n: number, of: number): string => (of === 0 ? '  n/a' : `${Math.round((100 * n) / of)}%`.padStart(5));
+  const days = (runs: PaceRun[]) => runs.flatMap((r) => r.sends);
+
+  /** For each way: the days it could be sent, the days it was, and the share. */
+  function table(label: string, runs: PaceRun[]): string {
+    const sends = days(runs), total = sends.length;
+    const ids = h.wayList.map((w) => w.id);
+    const rows = ids.map((id) => {
+      const open = sends.filter((d) => d.open.includes(id)).length, sent = sends.filter((d) => d.sent === id).length;
+      return `  ${id.padEnd(9)} open ${String(open).padStart(3)} days   sent ${String(sent).padStart(3)}   of the days it was open ${pct(sent, open)}   of all ${total} days ${pct(sent, total)}`;
+    });
+    return [`${label} (seeds 1 to 6, rounds 6 to 30):`, ...rows].join('\n');
+  }
+
+  it('how often each way is the one sent by the balanced player (logged, not asserted)', () => {
+    const { balanced } = both();
+    console.log(`WAYS SENT ${h.id}\n${table('the balanced player', balanced)}\n  second epoch entered in round ${balanced.map((r) => r.entered ?? 'never').join(', ')}; refusals ${balanced.reduce((n, r) => n + r.refusals.length, 0)}${balanced.flatMap((r) => r.refusals).slice(0, 3).map((x) => `\n    ${x}`).join('')}`);
+  }, 300_000);
+
+  it('a city of shrines against a balanced city (logged, not asserted)', () => {
+    const { balanced, shrines } = both();
+    const from6 = (runs: PaceRun[]) => runs.flatMap((r) => r.records.filter((c) => c.round >= 6));
+    const side = (runs: PaceRun[]) => {
+      const rec = from6(runs), won = rec.filter((c) => c.result === 'won'), outright = won.filter((c) => c.sweep);
+      const people = runs.map((r) => r.people[20] ?? 0);
+      return { n: rec.length, won: won.length, outright: outright.length, lost: rec.filter((c) => c.result === 'lost').length, even: rec.filter((c) => c.result === 'even').length, people, entered: runs.map((r) => r.entered) };
+    };
+    const a = side(balanced), b = side(shrines);
+    const mean = (xs: number[]) => (xs.reduce((x, y) => x + y, 0) / xs.length).toFixed(1);
+    const median = (xs: (number | null)[]) => { const v = xs.map((x) => x ?? 99).sort((x, y) => x - y); return v[Math.floor(v.length / 2)]; };
+    const row = (name: string, x: string, y: string) => `  ${name.padEnd(30)} ${x.padEnd(34)} ${y}`;
+    const faith = (runs: PaceRun[]) => mean(runs.map((r) => aspects(r.city).faith));
+    console.log([
+      `SHRINES ${h.id} (seeds 1 to 6, contests from round 6: ${a.n} each)`,
+      row('', 'balanced', 'shrines'),
+      row('won', `${a.won} (${pct(a.won, a.n).trim()})`, `${b.won} (${pct(b.won, b.n).trim()})`),
+      row('won outright (a sweep)', `${a.outright} (${pct(a.outright, a.n).trim()})`, `${b.outright} (${pct(b.outright, b.n).trim()})`),
+      row('even / lost', `${a.even} / ${a.lost}`, `${b.even} / ${b.lost}`),
+      row('second epoch entered in round', `${a.entered.map((x) => x ?? 'never').join(', ')} (median ${median(a.entered)})`, `${b.entered.map((x) => x ?? 'never').join(', ')} (median ${median(b.entered)})`),
+      row('people at round 20', `${a.people.join(', ')} (mean ${mean(a.people)})`, `${b.people.join(', ')} (mean ${mean(b.people)})`),
+      row('faith at round 30 (mean)', faith(balanced), faith(shrines)),
+      `  ratio of wins, shrines to balanced: ${(b.won / Math.max(1, a.won)).toFixed(2)} (${b.won} to ${a.won}); of outright wins: ${(b.outright / Math.max(1, a.outright)).toFixed(2)} (${b.outright} to ${a.outright})`,
+      table('the city of shrines', shrines),
+    ].join('\n'));
+  }, 300_000);
 });
 
 describe('content', () => {

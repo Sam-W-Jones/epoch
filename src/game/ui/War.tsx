@@ -100,12 +100,13 @@ export function WarChip({ game, on, onClick }: { game: Game; on: boolean; onClic
   const total = army.companies.length;
   const ready = army.companies.filter(isReady).length;
   const known = game.heritage.unitList.some((u) => city.unitKnown(u.id));
-  // While a contest is being told, the figures are as they stood before it: a battle's dead would give the result away.
-  const before = contest && contest.before && contest.shown < contest.record.beats.length ? contest.before : null;
+  // While the party sets out, the figures are as they stood before the contest: a battle's dead would give the result away.
+  // `before` is null once the outcome shows.
+  const before = contest?.before ?? null;
   const soldiers = before ? before.soldiers : city.soldiers;
   const renown = before ? before.renown : army.renown;
-  // The sheet it opens shows the city after the contest, so it stays shut until the telling is done.
-  const telling = game.telling;
+  // The sheet it opens shows the city after the contest, so it stays shut until the party has set out.
+  const marching = game.marching;
   // Whether the host is idle is read from the same figures as the rest: a host wiped out in the battle is not grey before it is told.
   const idle = before ? before.soldiers === 0 : total === 0;
   let line = 'No companies yet';
@@ -116,8 +117,8 @@ export function WarChip({ game, on, onClick }: { game: Game; on: boolean; onClic
     <button
       className={`store war-chip${on ? ' on' : ''}${idle ? ' idle' : ''}`}
       onClick={onClick}
-      disabled={telling}
-      title={telling ? 'Awaiting word: the contest is still being told.' : 'The host and the neighbours (W): muster companies, set the line and see how each neighbour stands.'}
+      disabled={marching}
+      title={marching ? 'Awaiting word: the party is still setting out.' : 'The host and the neighbours (W): muster companies, set the line and see how each neighbour stands.'}
     >
       <span className="glyph">{UNIT_ICON.war}</span>
       <div>

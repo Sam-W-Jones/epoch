@@ -34,18 +34,5 @@ export interface MatterDef {
   ends: { readonly won: string; readonly lost: string; readonly even: string };
 }
 
-/**
- * The ways one beat can be told, by how it went. In a line, `{mine}` is the
- * thing of the city's that was set against the neighbour, and it already
- * carries its "your" ("your reed shrine", "your 1st Spearmen"); `{theirs}` is
- * the neighbour's thing, which already carries its article or "their" ("the
- * toll-masters of Keshur", "their slingers"); `{them}` is the neighbour's name.
- * Every line is one whole sentence and stands by itself.
- */
-export interface BeatLines {
-  readonly won: readonly string[];
-  readonly lost: readonly string[];
-}
-
 /** What a neighbour sets against the city in each aspect: a noun phrase with its article, as `{theirs}` wants it. */
 export type Things = Readonly<Record<AspectId, string>>;

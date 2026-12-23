@@ -3,7 +3,7 @@ import type { BuildingId } from '../../data/buildings';
 import { epochDef } from '../../data/epochs';
 import type { Result } from '../../core/city';
 import type { ResourceId } from '../../data/resources';
-import { effects, whole } from '../describe';
+import { effects, wayLines, whole } from '../describe';
 import type { Game } from '../game';
 import { ICON } from './icons';
 import { Cost } from './parts';
@@ -59,6 +59,9 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
               <ul className="effects">
                 {effects(h, first).map((e) => (
                   <li key={e}>{e}</li>
+                ))}
+                {wayLines(h, { building: id, level: 1 }).map((w) => (
+                  <li key={w} className="way">{w}</li>
                 ))}
               </ul>
               <Cost cost={city.cost(id, 1)} city={city} crew />
@@ -132,6 +135,9 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
           <ul className="effects">
             {effects(h, next).map((e) => (
               <li key={e}>{e}</li>
+            ))}
+            {wayLines(h, { building: id, level: ps.level + 1 }).map((w) => (
+              <li key={w} className="way">{w}</li>
             ))}
           </ul>
           <Cost cost={city.cost(id, ps.level + 1)} city={city} crew />

@@ -303,7 +303,8 @@ describe('orders', () => {
     const weak = note('flank with the weak wing v advance', fight(army(A, FULL, ALL, { ...ADVANCE, left: 'flank' }), army(A, FULL)));
     expect(strong.share).toBeGreaterThan(0.5);
     expect(weak.share).toBeLessThan(0.45);
-  });
+    // Two fights of the full trial count: it timed out at five seconds when several chats ran tests at once, so it has the time the other slow ones have.
+  }, 60000);
 
   it('no order wins or loses every time against a plain advance', () => {
     for (const h of [T, A]) {

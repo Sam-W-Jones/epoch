@@ -32,8 +32,8 @@ export function Hud({ game }: { game: Game }): ReactNode {
       <TopBar game={game} />
       {clear && <FortuneStrip game={game} />}
       {clear && <TidingsCard game={game} />}
-      {/* The goal reads the live city, so it waits for the telling: a win could move it on before the last beat. */}
-      {!overlay && !game.telling && <GoalCard game={game} />}
+      {/* The goal reads the live city, so it waits for the party to set out: a win could move it on before the outcome shows. */}
+      {!overlay && !game.marching && <GoalCard game={game} />}
       {state.panel === 'epoch' && <EpochPanel game={game} />}
       {state.panel === 'menu' && <Menu game={game} fps={state.fps} />}
       {state.panel === 'tech' && <TechTree game={game} />}
@@ -70,28 +70,31 @@ export function Hud({ game }: { game: Game }): ReactNode {
 function TopBar({ game }: { game: Game }): ReactNode {
   const h = game.heritage;
   const city = game.city, s = city.state, round = s.round;
-  // While a contest is being told, the city stands as it did before it: the stores, the people and the economy behind their rates, so that nothing gives the result away.
-  const contest = ui.getState().contest;
-  const before = contest && contest.before && contest.shown < contest.record.beats.length ? contest.before : null;
+  // While the party sets out, the city stands as it did before the contest: the stores, the people, the knowledge in hand and the economy behind their rates, so that nothing gives the result away.
+  const before = ui.getState().contest?.before ?? null;
   const eco = before?.economy ?? city.economy;
-  const telling = game.telling;
-  const awaiting = 'Awaiting word: the contest is still being told.';
-  // Whether the city can enter the next epoch depends on its stores, which the contest has changed: not said until it is told.
-  const ready = !telling && city.canAdvance().ok;
+  const insight = before ? before.insight : s.insight;
+  const marching = game.marching;
+  const awaiting = 'Awaiting word: the party is still setting out.';
+  // Whether the city can enter the next epoch depends on its stores, which the contest has changed: not said until the party has set out.
+  const ready = !marching && city.canAdvance().ok;
   const epoch = epochDef(s.epoch);
   const panel = ui.getState().panel;
   const idle = eco.workforce - eco.employed;
   const short = eco.wanted - eco.employed;
-  const toggle = (which: 'epoch' | 'menu' | 'tech' | 'war'): void =>
+  // Opening anything while the party sets out passes the setting-out first, so the outcome is not left behind the panel.
+  const toggle = (which: 'epoch' | 'menu' | 'tech' | 'war'): void => {
+    game.endMarch();
     ui.setState({ panel: panel === which ? homePanel(game) : which, ...(which === 'tech' || which === 'war' ? { selected: null } : {}) });
+  };
   const choices = city.masteryOpen().length;
   const wanted = s.queue.length;
   // Crew-days in the day, and how many are still free.
   const days = crewDays(round.carry, eco.crews, eco.buildSpeed);
   const mending = round.phase === 'day' ? (round.dawn?.mended.length ?? 0) : 0;
   // What a dawn adds is what there is room for: the store stops at its cap.
-  const brings = Math.min(eco.knowledge * ROUND_MINUTES, Math.max(0, eco.insightCap - s.insight));
-  const kept = s.insight >= eco.insightCap - 0.5;
+  const brings = Math.min(eco.knowledge * ROUND_MINUTES, Math.max(0, eco.insightCap - insight));
+  const kept = insight >= eco.insightCap - 0.5;
   const reckoning = round.phase === 'reckoning';
   const crewNote = reckoning ? 'Resting until dawn' : eco.crewsLeft <= 0 ? "The day's work is done" : mending > 0 ? `${mending} mended at dawn` : 'Ready to build';
   const posts = short === 1 ? 'post' : 'posts';
@@ -100,7 +103,7 @@ function TopBar({ game }: { game: Game }): ReactNode {
 
   return (
     <header className="topbar">
-      <button className={`epoch-chip${ready ? ' ready' : ''}`} onClick={() => toggle('epoch')} disabled={telling} title={telling ? awaiting : 'The epochs of the city'}>
+      <button className={`epoch-chip${ready ? ' ready' : ''}`} onClick={() => toggle('epoch')} disabled={marching} title={marching ? awaiting : 'The epochs of the city'}>
         <span className="numeral">{epoch.numeral}</span>
         <span className="names">
           <small>Epoch</small>
@@ -161,20 +164,20 @@ function TopBar({ game }: { game: Game }): ReactNode {
       <button
         className={`store study${panel === 'tech' ? ' on' : ''}${kept && eco.knowledge > 0 ? ' idle' : ''}${choices > 0 ? ' choice' : ''}`}
         onClick={() => toggle('tech')}
-        disabled={telling}
-        title={telling ? awaiting : `Discoveries (T). The city has ${whole(s.insight)} knowledge in hand and room for ${whole(eco.insightCap)}. ${kept ? 'The store is full, so a dawn brings nothing more until some is spent.' : `A dawn brings ${amount(brings)} more.`} ${wanted > 0 ? `${wanted} ${wanted === 1 ? 'discovery is' : 'discoveries are'} wanted. ` : ''}A discovery is bought at once; one the city cannot yet pay for can be wanted, and is bought at the first dawn that can.`}
+        disabled={marching}
+        title={marching ? awaiting : `Discoveries (T). The city has ${whole(insight)} knowledge in hand and room for ${whole(eco.insightCap)}. ${kept ? 'The store is full, so a dawn brings nothing more until some is spent.' : `A dawn brings ${amount(brings)} more.`} ${wanted > 0 ? `${wanted} ${wanted === 1 ? 'discovery is' : 'discoveries are'} wanted. ` : ''}A discovery is bought at once; one the city cannot yet pay for can be wanted, and is bought at the first dawn that can.`}
       >
         <span className="glyph">{ICON.knowledge}</span>
         <div>
           <div className="store-line">
-            <b>{whole(s.insight)}</b>
+            <b>{whole(insight)}</b>
             <span>/ {whole(eco.insightCap)}</span>
             <em>
               {kept ? 'full' : `+${amount(brings)}`}
               {wanted > 0 && <span className="wants"> · {wanted} wanted</span>}
             </em>
           </div>
-          <Bar value={s.insight / Math.max(1, eco.insightCap)} />
+          <Bar value={insight / Math.max(1, eco.insightCap)} />
           <small>{choices > 0 ? 'A mastery is waiting to be chosen' : `knowledge · ${wanted > 0 ? `${wanted} wanted` : 'none wanted'}`}</small>
         </div>
         {choices > 0 && <em className="badge">{choices}</em>}
@@ -335,7 +338,7 @@ function Menu({ game, fps }: { game: Game; fps: number }): ReactNode {
       </div>
 
       <p className="keys">
-        <b>T</b> discoveries · <b>F</b> fortune · <b>W</b> the host · <b>Enter</b> today's tidings, or the next dawn once the day is done · <b>Space</b> shows the rest of the telling · <b>Esc</b> close
+        <b>T</b> discoveries · <b>F</b> fortune · <b>W</b> the host · <b>Enter</b> today's tidings, or the next dawn once the day is done · <b>Space</b> passes the setting-out · <b>Esc</b> close
       </p>
       <p className="keys">
         <a href="./lookdev.html">Art look-dev scene</a> · <a href="./gallery.html">Building and works gallery</a> · {fps} frames a second
@@ -358,8 +361,8 @@ function HoverTip({ game, plotId }: { game: Game; plotId: string | null }): Reac
   }, []);
 
   const city = game.city;
-  // The building a rout damaged looks whole until the telling has got that far.
-  const hush = game.telling && !!plotId && ui.getState().contest?.record.damaged === plotId;
+  // The building a rout damaged looks whole until the party has set out and the outcome shows.
+  const hush = game.marching && !!plotId && ui.getState().contest?.record.damaged === plotId;
   const def = plotId ? city.plotDef(plotId) : undefined, ps = plotId ? city.plot(plotId) : undefined;
   let title = '', sub = '';
   if (def && ps && plotId) {

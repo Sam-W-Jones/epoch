@@ -1,6 +1,5 @@
 import { AdditiveBlending, BufferAttribute, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Plane, PointLight, Raycaster, RingGeometry, Vector2, Vector3, type BufferGeometry } from 'three';
 import { isNight, SUNRISE } from '../core/clock';
-import type { BeatResult } from '../core/contest';
 import { Rng } from '../core/rng';
 import { nearestNode, buildRoadGraph } from '../core/roads';
 import type { BuildingId } from '../data/buildings';
@@ -12,13 +11,17 @@ import type { Kit } from '../kit/kit';
 import { KITS } from '../kit/kits';
 import type { BuildingModel, ModelSite, WorkCtx } from '../kit/model';
 import { Pal } from '../kit/palette';
+import { PARTY_KITS } from '../kit/parties';
 import { Particles } from '../render/particles';
 import { Site } from '../render/site';
 import { Stage } from '../render/stage';
 import { buildTerrain, buildWater } from '../render/terrain';
+import { SIDE_COLOURS } from './battle/playback';
+import { castOf } from './cast';
 import type { Game, GameEvent } from './game';
+import { MarchOut, MUSTER_AHEAD, marchPath, type MarchPath } from './march';
 import { PlotMarker, type MarkerState } from './markers';
-import { ui } from './store';
+import { MARCH_CARD_PX, MARCH_MS, ui } from './store';
 import { Townsfolk, type Muster, type Place } from './townsfolk';
 import { Weather } from './weather';
 
@@ -108,6 +111,12 @@ const DAY_HOLD = 15;
 const DAY_CLIMB = 0.032;
 /** Late-afternoon light while the contest is told, and the dusk of the reckoning. */
 const CONTEST_HOUR = 17.2, DUSK_HOUR = 19.25;
+/**
+ * A party sent while the sun is further than this many hours from the contest's,
+ * or while a dawn is still on its way, would set out in the dark or the morning:
+ * the sun is brought on to the contest's hour in this many seconds instead.
+ */
+const CONTEST_LIGHT_NEAR = 1, CONTEST_LIGHT_SECONDS = 0.6;
 /** Seconds a dawn takes, from dusk to morning; the part of them spent reaching the dark before sunrise. */
 const DAWN_SECONDS = 3.2, DAWN_NIGHT_SHARE = 0.34;
 /** The last of the dawn's short night, where it lingers a moment before the sky pales. */
@@ -128,6 +137,41 @@ const BUILDERS_WANTED = 2.5;
 
 /** The visitors' camp at the halt, as the kits draw it: half its length along the road and half its depth, in the halt's frame. */
 const HALT_HALF = [5.0, 1.1] as const;
+
+/*
+ * The neighbour's party waiting on the road the city's own party sets out
+ * along stands beside it in single file, so that the column walks past them.
+ */
+/** How far from the main road's centre line the party at the gate stands, on the side away from the halt; and the one out on the road, on the halt's side. */
+const GATE_PARTY_OFF = 2.0, ROAD_PARTY_OFF = 1.7;
+/** How far from the valley's edge toward the gate the party out on the road stands, as a share of the way. */
+const ROAD_PARTY_AT = 0.3;
+/** Nobody of the neighbour's at those two places stands nearer the main road's centre line than this. */
+const CLEAR_OF_COLUMN = 1.3;
+
+/*
+ * The camera while a party sets out (one-engagement brief, section 9.1).
+ */
+/**
+ * How close it comes in: until a man, taken as this many metres tall (the kits'
+ * stand 1.64 to 1.72), stands this many CSS pixels tall on the screen; never
+ * further out than the player had it, and no closer than the most, unless the
+ * player already was.
+ */
+const MARCH_MAN_PX = 28, MAN_TALL = 1.7, MARCH_ZOOM_MOST = 3.2;
+/** The head's walk through the hold stays this many CSS pixels inside the canvas the card leaves free; the camera comes in less if it must. */
+const MARCH_EDGE_PX = 24;
+/** Moments of the hold, in seconds, at which the head's place is checked against the free canvas. */
+const MARCH_LOOK_STEPS = 10;
+/** How quickly it eases there and back: k = 1 - exp(-dt * this). */
+const MARCH_EASE = 3.2;
+/** Below this much free canvas to the right of the card, in CSS pixels, the camera aims at the canvas's middle. */
+const MARCH_FREE_PX = 200;
+/** How far the pointer must move with a button down before it is a drag. */
+const DRAG_PX = 6;
+
+const _aim = new Vector3(), _look = new Vector3(), _left = new Vector3(), _move = new Vector3(), _up = new Vector3(), _off = new Vector3();
+const _focus = { x: 0, z: 0 }, _head = { x: 0, z: 0 };
 
 interface Lamp {
   light: PointLight;
@@ -171,6 +215,10 @@ export class CityScene {
   private readonly listening = new AbortController();
   /** Time of the last frame, in milliseconds. Public so frames can be stepped by hand. */
   last = 0;
+  /** The party the city has sent out, while it is still in the valley. Public like `last`, to be stepped by hand. */
+  march: MarchOut | null = null;
+  /** Metres out of the gate the next party musters. Public, so that another muster can be looked at from the console. */
+  musterAhead = MUSTER_AHEAD;
   private readonly game: Game;
   private readonly map: MapDef;
   private readonly canvas: HTMLCanvasElement;
@@ -200,6 +248,8 @@ export class CityScene {
   private sky = DAY_LOADED;
   /** A dawn on its way: from the hour it began at, through the dark before sunrise, to the morning. */
   private dawning: { from: number; night: number; to: number; t: number } | null = null;
+  /** The sun hurried on to the contest's hour as a party sets out: from and to, and how far along, 0 to 1. */
+  private hasten: { from: number; to: number; t: number } | null = null;
   private shownHour = -1;
   private fpsClock = 0;
   private fpsFrames = 0;
@@ -207,6 +257,16 @@ export class CityScene {
   private pointerMoved = false;
   private press: [number, number] | null = null;
   private dragging = false;
+  /** Where a press of any button began, to tell a drag of the view (which lets the camera go) from a click. */
+  private grab: [number, number] | null = null;
+  /** The road a party sets out along. */
+  private readonly route: MarchPath;
+  /**
+   * The camera while a party sets out and on its way back: where it was when
+   * they formed up, to go back to; and whether it snaps rather than eases. Null
+   * when it is the player's, and for good once the player drags or wheels it.
+   */
+  private view: { target: Vector3; position: Vector3; zoom: number; snap: boolean } | null = null;
 
   constructor(canvas: HTMLCanvasElement, game: Game) {
     this.game = game;
@@ -281,6 +341,7 @@ export class CityScene {
     const main = map.roads[0]?.pts;
     this.entry = main && main.length > 0 ? [(main[0] as Point)[0], (main[0] as Point)[1]] : [map.halt.x, map.halt.z];
     this.musters = this.partyPlaces();
+    this.route = marchPath(map);
 
     this.sync();
     this.unlisten = game.on((e) => this.handle(e));
@@ -289,7 +350,9 @@ export class CityScene {
     canvas.addEventListener('pointermove', (e) => {
       this.pointer = [e.clientX, e.clientY];
       this.pointerMoved = true;
-      if (this.press && Math.hypot(e.clientX - this.press[0], e.clientY - this.press[1]) > 6) this.dragging = true;
+      if (this.press && Math.hypot(e.clientX - this.press[0], e.clientY - this.press[1]) > DRAG_PX) this.dragging = true;
+      // The player has taken the view in hand: the camera is theirs, with no going back. A press that ends as a click does not let go.
+      if (this.grab && Math.hypot(e.clientX - this.grab[0], e.clientY - this.grab[1]) > DRAG_PX) this.view = null;
     }, { signal });
     canvas.addEventListener('pointerleave', () => {
       this.pointer = null;
@@ -297,14 +360,24 @@ export class CityScene {
     }, { signal });
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button === 0) this.press = [e.clientX, e.clientY];
+      this.grab = [e.clientX, e.clientY];
       this.dragging = false;
     }, { signal });
     canvas.addEventListener('pointerup', (e) => {
       const click = e.button === 0 && this.press !== null && !this.dragging;
       this.press = null;
+      this.grab = null;
       this.dragging = false;
       if (click) this.game.select(this.pick(e.clientX, e.clientY));
     }, { signal });
+    canvas.addEventListener('pointercancel', () => {
+      this.press = null;
+      this.grab = null;
+      this.dragging = false;
+    }, { signal });
+    canvas.addEventListener('wheel', () => {
+      this.view = null;
+    }, { signal, passive: true });
   }
 
   // ------------------------------------------------------------- city → scene
@@ -312,6 +385,7 @@ export class CityScene {
   /** Make the scene match the city exactly, with no animation: the buildings, the sun, the neighbour's party. */
   sync(): void {
     const city = this.game.city;
+    this.clearMarch();
     this.people.reset();
     this.smoking.clear();
     for (const v of this.views) {
@@ -335,6 +409,7 @@ export class CityScene {
     this.refresh();
     // The light the round is in: a city loaded in the day is in the morning, one in the reckoning at dusk.
     this.dawning = null;
+    this.hasten = null;
     this.sky = city.state.round.phase === 'day' ? DAY_LOADED : this.wantedHour();
     this.sendParty(true);
   }
@@ -388,19 +463,17 @@ export class CityScene {
       return;
     }
     if (e.type === 'dawn') {
-      // The sun comes up, and today's neighbour comes up the road as yesterday's goes.
+      // Whoever of yesterday's party is still on the road is gone; the sun comes up, and today's neighbour comes up the road as yesterday's goes.
+      this.clearMarch();
       this.beginDawn();
       this.sendParty(false);
       return;
     }
     if (e.type === 'contest') {
-      // Whoever of the neighbour's people is still on the road is there by the first beat.
+      // Whoever of the neighbour's people is still on the road is at their place, and the city's party forms up in the gate.
+      // Nothing here reads how the day went: the event's result is not looked at.
       this.people.settleParty();
-      return;
-    }
-    if (e.type === 'beat') {
-      this.people.settleParty();
-      this.showBeat(e.place, e.result, e.decisive);
+      this.beginMarch();
       return;
     }
     if (e.type !== 'built' && e.type !== 'demolished' && e.type !== 'damaged' && e.type !== 'mended') return;
@@ -510,8 +583,19 @@ export class CityScene {
       const sides = [wall.cx - wall.w / 2, wall.cx + wall.w / 2].map((lx) => plotToWorld(wall, lx, wall.gateZ ?? wall.cz));
       gate = sides.sort((a, b) => Math.hypot(a[0] - edge[0], a[1] - edge[1]) - Math.hypot(b[0] - edge[0], b[1] - edge[1]))[0] as Point;
     }
-    const atGate = nearestOn(main, ...toward(gate, [map.halt.x, map.halt.z], 5.5));
-    const onRoad = nearestOn(main, edge[0] + (gate[0] - edge[0]) * 0.25, edge[1] + (gate[1] - edge[1]) * 0.25);
+    // On the main road the city's party walks out along, the neighbour's stands beside it in single file, facing the gate:
+    // at the gate on the side away from the halt, out on the road on the halt's side.
+    const beside = (on: Point, off: number, haltSide: boolean): { at: Point; face: number } => {
+      const [dx, dz] = directionOn(main, on[0], on[1]);
+      const toGate = dx * (gate[0] - on[0]) + dz * (gate[1] - on[1]) >= 0 ? 1 : -1;
+      const nx = -dz, nz = dx;
+      const halt = Math.sign(nx * (map.halt.x - on[0]) + nz * (map.halt.z - on[1])) || 1;
+      const s = haltSide ? halt : -halt;
+      return { at: [on[0] + nx * s * off, on[1] + nz * s * off], face: Math.atan2(dx * toGate, dz * toGate) };
+    };
+    const byGate = beside(nearestOn(main, ...toward(gate, [map.halt.x, map.halt.z], 5.5)), GATE_PARTY_OFF, false);
+    const outOnRoad = beside(nearestOn(main, edge[0] + (gate[0] - edge[0]) * ROAD_PARTY_AT, edge[1] + (gate[1] - edge[1]) * ROAD_PARTY_AT), ROAD_PARTY_OFF, true);
+    const atGate = byGate.at;
 
     // The fields: beside the first field outside the wall, on its side toward the gate.
     let fields: Muster = { x: atGate[0], z: atGate[1], face: heading(atGate, gate), across: 3 };
@@ -551,8 +635,8 @@ export class CityScene {
     const inSquare = toward(plaza, great, -1.2);
 
     return {
-      gate: { x: atGate[0], z: atGate[1], face: heading(atGate, gate), across: 3 },
-      road: { x: onRoad[0], z: onRoad[1], face: heading(onRoad, gate), across: 3 },
+      gate: { x: byGate.at[0], z: byGate.at[1], face: byGate.face, across: 1 },
+      road: { x: outOnRoad.at[0], z: outOnRoad.at[1], face: outOnRoad.face, across: 1 },
       fields,
       water: { x: atWater[0], z: atWater[1], face: heading(atWater, inland), across: 2 },
       plaza: { x: inSquare[0], z: inSquare[1], face: heading(inSquare, great), across: 3 },
@@ -576,6 +660,15 @@ export class CityScene {
     return Math.abs(hx) > HALT_HALF[0] + 0.4 || Math.abs(hz) > HALT_HALF[1] + 0.4;
   };
 
+  /** As `standable`, and clear of the middle of the main road, which the city's party walks out along. */
+  private readonly besideColumn = (x: number, z: number): boolean => {
+    if (!this.standable(x, z)) return false;
+    const main = this.map.roads[0]?.pts;
+    if (!main || main.length === 0) return true;
+    const [px, pz] = nearestOn(main, x, z);
+    return Math.hypot(px - x, pz - z) >= CLEAR_OF_COLUMN;
+  };
+
   /**
    * Today's neighbour sends its people to the matter's place, and whoever came
    * yesterday goes. A city sends one or two more than a band. With `now`, they
@@ -585,41 +678,120 @@ export class CityScene {
     const r = this.game.city.state.round;
     const place = this.heritage.matters[r.meets.matter]?.place ?? 'gate';
     const count = 4 + (this.heritage.rivals[r.meets.foe] ? 1 : 0) + (r.no % 2);
-    this.people.sendParty(this.musters[place], count, this.entry, this.standable, now);
+    this.people.sendParty(this.musters[place], count, this.entry, place === 'gate' || place === 'road' ? this.besideColumn : this.standable, now);
+  }
+
+  // ---------------------------------------------------------- the setting-out
+
+  /**
+   * The city's party forms up in the gate, if anybody goes: a giving-way, a
+   * city loaded in the reckoning and the way back from the battlefield bring
+   * no march. Who goes is read from the record as it was drawn up before any
+   * roll; nothing here reads the result. The camera's pose is kept to come back to.
+   */
+  private beginMarch(): void {
+    const c = ui.getState().contest;
+    if (!c || !c.march) return;
+    this.hastenLight();
+    const r = c.record;
+    const way = Object.hasOwn(this.heritage.ways, r.choice) ? this.heritage.ways[r.choice] : undefined;
+    if (!way) return;
+    this.clearMarch();
+    const cast = castOf(r.sent, way.party, this.heritage.id, r.seed, r.round);
+    if (cast.figures.length === 0) return;
+    this.march = new MarchOut(cast, this.route, this.map, PARTY_KITS, this.kit.dress, SIDE_COLOURS[0], this.musterAhead);
+    this.stage.scene.add(this.march.group);
+    // Reduced motion snaps the camera there and back, and stops nothing else: they still walk, and the hold still runs.
+    const snap = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const cam = this.stage.camera;
+    if (this.view) this.view.snap = snap;
+    else this.view = { target: this.stage.controls.target.clone(), position: cam.position.clone(), zoom: cam.zoom, snap };
+  }
+
+  /** The party is gone from the valley, or there is a new day or a new city: take it away. The camera finds its own way home. */
+  private clearMarch(): void {
+    const m = this.march;
+    if (!m) return;
+    this.march = null;
+    this.stage.scene.remove(m.group);
+    m.dispose();
   }
 
   /**
-   * The telling has reached a beat: something shows where the neighbour
-   * waits. Gold motes for a beat the city won, a dark puff (and the
-   * neighbour's people cheering) for one it lost, a little dust for a battle
-   * neither side could win; twice as much for the decisive beat.
+   * While the party sets out the camera goes to the gate and comes in close,
+   * with the road just outside the gate in the middle of the canvas the card
+   * leaves free; once the outcome shows it goes back to where the player had
+   * it. It slides over the ground as the battlefield's does, and the player's
+   * turn of the view is left as it is.
    */
-  private showBeat(place: MatterPlace, result: BeatResult, decisive: boolean): void {
-    const at = this.musters[place];
-    const x = at.x + Math.sin(at.face) * 2.2, z = at.z + Math.cos(at.face) * 2.2;
-    const y = Math.max(this.map.heightAt(x, z), this.map.waterY);
-    const n = decisive ? 2 : 1, spread = decisive ? 2.2 : 1.6;
-    const rng = this.rng;
-    if (result === 'won') {
-      for (let i = 0; i < 36 * n; i++) this.mote(x + rng.range(-spread, spread), y + rng.range(0.2, 2.2), z + rng.range(-spread, spread), decisive ? 1.6 : 1.2);
-    } else if (result === 'lost') {
-      for (let i = 0; i < 12 * n; i++) {
-        this.particles.emit({
-          x: x + rng.range(-spread, spread) * 0.7, y: y + rng.range(0.3, 1.5), z: z + rng.range(-spread, spread) * 0.7,
-          vx: rng.range(-0.9, 0.9), vy: rng.range(0.5, 1.3), vz: rng.range(-0.9, 0.9),
-          life: rng.range(2.4, 3.8), size: rng.range(0.9, 1.4), sizeEnd: rng.range(2.6, 3.8), color: GLOOM, alpha: 0.5, lift: 0.08,
-        });
+  private followMarch(dt: number): void {
+    const v = this.view;
+    if (!v) return;
+    const cam = this.stage.camera, controls = this.stage.controls;
+    const k = v.snap ? 1 : 1 - Math.exp(-dt * MARCH_EASE);
+    const out = this.game.marching && this.march !== null;
+    let zoom = v.zoom;
+    if (out && this.march) {
+      const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+      this.march.focus(_focus);
+      _aim.set(_focus.x, this.map.heightAt(_focus.x, _focus.z), _focus.z);
+      zoom = this.marchZoom(this.march, _aim, v.zoom, W, H);
+      // The point at the height of what the camera looks at that is seen where the aim is.
+      cam.getWorldDirection(_look);
+      if (Math.abs(_look.y) > 1e-4) _aim.addScaledVector(_look, (controls.target.y - _aim.y) / _look.y);
+      // Half the card's width to the right of the middle: the middle of the canvas it leaves free.
+      if (H > 0 && W - MARCH_CARD_PX >= MARCH_FREE_PX) {
+        _left.setFromMatrixColumn(cam.matrixWorld, 0).setY(0);
+        if (_left.lengthSq() > 1e-8) _aim.addScaledVector(_left.normalize(), -((MARCH_CARD_PX / 2) * this.stage.viewHeight) / (H * zoom));
       }
-      this.people.cheerParty(decisive ? 2.6 : 1.8);
+      _move.subVectors(_aim, controls.target).setY(0).multiplyScalar(k);
     } else {
-      for (let i = 0; i < 10; i++) {
-        this.particles.emit({
-          x: x + rng.range(-spread, spread), y: y + rng.range(0.1, 0.6), z: z + rng.range(-spread, spread),
-          vx: rng.range(-0.7, 0.7), vy: rng.range(0.2, 0.6), vz: rng.range(-0.7, 0.7),
-          life: rng.range(1.6, 2.6), size: rng.range(0.7, 1.1), sizeEnd: rng.range(2, 3), color: SMOKE, alpha: 0.32, lift: 0.1,
-        });
+      _move.subVectors(v.target, controls.target).multiplyScalar(k);
+    }
+    controls.target.add(_move);
+    cam.position.add(_move);
+    cam.zoom += (zoom - cam.zoom) * k;
+    if (!out && controls.target.distanceToSquared(v.target) < 1e-6 && Math.abs(cam.zoom - v.zoom) < 1e-4) {
+      // Home: exactly where the player left it, and the camera is theirs again.
+      cam.position.add(_move.subVectors(v.target, controls.target));
+      controls.target.copy(v.target);
+      cam.zoom = v.zoom;
+      this.view = null;
+    }
+    cam.updateProjectionMatrix();
+  }
+
+  /**
+   * How close the camera comes while a party sets out, on a canvas W by H CSS
+   * pixels: close enough that a man stands MARCH_MAN_PX tall, as seen down the
+   * camera's own slant; less if the head's walk through the hold would not
+   * otherwise stay inside the canvas the card leaves free, with `aim` (on the
+   * ground) in its middle; never further out than `home`, the player's own.
+   */
+  private marchZoom(march: MarchOut, aim: Vector3, home: number, W: number, H: number): number {
+    if (H <= 0) return home;
+    const cam = this.stage.camera;
+    // CSS pixels a metre across the screen at zoom 1.
+    const perMetre = H / this.stage.viewHeight;
+    _left.setFromMatrixColumn(cam.matrixWorld, 0);
+    _up.setFromMatrixColumn(cam.matrixWorld, 1);
+    const stands = MAN_TALL * Math.max(0.05, _up.y);
+    let zoom = MARCH_MAN_PX / (stands * perMetre);
+    const free = W - MARCH_CARD_PX >= MARCH_FREE_PX ? W - MARCH_CARD_PX : W;
+    const halfW = free / 2 - MARCH_EDGE_PX, halfH = H / 2 - MARCH_EDGE_PX;
+    if (halfW > 0 && halfH > 0) {
+      const hold = MARCH_MS / 1000;
+      for (let i = 0; i <= MARCH_LOOK_STEPS; i++) {
+        march.headAt((hold * i) / MARCH_LOOK_STEPS, _head);
+        _off.set(_head.x, this.map.heightAt(_head.x, _head.z), _head.z).sub(aim);
+        const across = Math.abs(_off.dot(_left)), up = _off.dot(_up);
+        // His feet and the top of his head.
+        const high = Math.max(Math.abs(up), Math.abs(up + stands));
+        if (across > 1e-6) zoom = Math.min(zoom, halfW / (across * perMetre));
+        if (high > 1e-6) zoom = Math.min(zoom, halfH / (high * perMetre));
       }
     }
+    return Math.max(home, Math.min(MARCH_ZOOM_MOST, zoom));
   }
 
   /** A building has been damaged: a gust of dark smoke from it, before it settles to a steady smoulder. */
@@ -638,15 +810,35 @@ export class CityScene {
 
   // ------------------------------------------------------------------- the sun
 
-  /** Where the round wants the sun, as an hour of the day: mid-afternoon in the day, late afternoon while the contest is told, dusk once it has been. */
+  /**
+   * Where the round wants the sun, as an hour of the day: mid-afternoon in
+   * the day; late afternoon while the party sets out, and for the length of
+   * the hold even when the outcome was asked for sooner; dusk after.
+   */
   private wantedHour(): number {
     if (this.game.city.state.round.phase === 'day') return DAY_HOLD;
-    const c = ui.getState().contest;
-    return c && c.shown < c.record.beats.length ? CONTEST_HOUR : DUSK_HOUR;
+    return this.game.marching || (this.march !== null && this.march.time < MARCH_MS / 1000) ? CONTEST_HOUR : DUSK_HOUR;
+  }
+
+  /**
+   * A party sets out: if the sun is more than an hour from the contest's, or a
+   * dawn is still on its way to the morning, bring it on to the contest's hour
+   * of the day the dawn brings (always onward) in a moment, so that the party
+   * does not set out in the dark. Nearer, it goes at its usual rate.
+   */
+  private hastenLight(): void {
+    const d = this.dawning, from = this.sky;
+    const day = Math.floor((d ? d.to : from) / 24) * 24;
+    let to = day + CONTEST_HOUR;
+    if (to < from - CONTEST_LIGHT_NEAR) to += 24;
+    if (!d && Math.abs(to - from) <= CONTEST_LIGHT_NEAR) return;
+    this.dawning = null;
+    this.hasten = { from, to: Math.max(from, to), t: 0 };
   }
 
   /** A new dawn: through a short night to the morning, always onward. */
   private beginDawn(): void {
+    this.hasten = null;
     const from = this.sky;
     const base = Math.floor(from / 24) * 24;
     // Before the morning of this day, the morning is today's; otherwise tomorrow's.
@@ -656,6 +848,17 @@ export class CityScene {
 
   /** Move the sun on: along a dawn while one is on its way, else toward where the round wants it, and never back. */
   private moveSun(dt: number): void {
+    const q = this.hasten;
+    if (q) {
+      q.t += dt / CONTEST_LIGHT_SECONDS;
+      if (q.t >= 1) {
+        this.sky = q.to;
+        this.hasten = null;
+      } else {
+        this.sky = q.from + (q.to - q.from) * smooth(q.t);
+      }
+      return;
+    }
     const d = this.dawning;
     if (d) {
       d.t += dt / DAWN_SECONDS;
@@ -815,6 +1018,7 @@ export class CityScene {
     this.campSite.dispose();
     this.kerbSite.dispose();
     this.weather.dispose();
+    this.clearMarch();
     this.stage.dispose();
   }
 
@@ -870,9 +1074,12 @@ export class CityScene {
     }
 
     // The contest has already changed the people: the fallen are gone and any settlers it won are here.
-    // The streets keep yesterday's count until the telling has reached its end, as the top bar does.
-    if (!this.game.telling) this.people.setPopulation(city.state.population);
+    // The streets keep yesterday's count while the party sets out, as the top bar does.
+    if (!game.marching) this.people.setPopulation(city.state.population);
     this.people.update(dt, time, isNight(hour));
+    this.march?.update(dt);
+    this.followMarch(dt);
+    if (this.march?.gone) this.clearMarch();
     this.smoke(dt);
 
     const night = this.stage.glow;
@@ -998,6 +1205,24 @@ function hitBox(ox: number, oy: number, oz: number, dx: number, dy: number, dz: 
   return tMax < 0 ? Infinity : tMin;
 }
 
+/** The way a line of road runs (in the order of its points) where it passes nearest a point, as a unit vector. */
+function directionOn(pts: readonly Point[], x: number, z: number): Point {
+  let best: Point = [1, 0], bestD = Infinity;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [ax, az] = pts[i] as Point, [bx, bz] = pts[i + 1] as Point;
+    const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz;
+    if (len2 <= 0) continue;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
+    const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+    if (d < bestD) {
+      bestD = d;
+      const len = Math.sqrt(len2);
+      best = [dx / len, dz / len];
+    }
+  }
+  return best;
+}
+
 /** The point on a line of road nearest a point. */
 function nearestOn(pts: readonly Point[], x: number, z: number): Point {
   let best: Point = pts[0] ?? [x, z], bestD = Infinity;
@@ -1022,7 +1247,5 @@ function smooth(t: number): number {
 
 const SMOKE = new Color(0.86, 0.84, 0.82);
 const MOTE = new Color().copy(Pal.gold).lerp(new Color(1, 0.95, 0.7), 0.4);
-/** A beat lost: a dark puff where the neighbour waits. */
-const GLOOM = new Color(0.17, 0.15, 0.15);
 /** A damaged building's smoke: darker than a hearth's. */
 const SCORCH = new Color(0.3, 0.28, 0.26);

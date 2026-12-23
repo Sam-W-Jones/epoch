@@ -97,3 +97,16 @@ export function softerSide(ear: { awe: number; terms: number }): string {
   if (side === null) return 'Song and talk move them alike.';
   return side === 'awe' ? 'Song moves them sooner than talk.' : 'Talk moves them sooner than song.';
 }
+
+/**
+ * How a neighbour will take one way, in the way's own four words, softest first:
+ * `resistance` is `Forecast.hears`, the figure the rules answer that way with. It
+ * is on the cut-offs of `aweWords` and `termsWords` (up to 2, up to 4, up to 6,
+ * above) and is only ever a pointer into the four lines, never printed.
+ */
+export function hearsWords(hears: readonly [string, string, string, string], resistance: number): string {
+  if (resistance <= 2) return hears[0];
+  if (resistance <= 4) return hears[1];
+  if (resistance <= 6) return hears[2];
+  return hears[3];
+}

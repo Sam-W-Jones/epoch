@@ -34,21 +34,28 @@ export interface BattleShow {
   record: BattleRecord;
 }
 
+/** How long the party the city sends is seen setting out before the outcome shows, in milliseconds of real time. */
+export const MARCH_MS = 5000;
+/** Where the setting-out card ends, in CSS pixels from the canvas's left: the camera aims to the right of it. */
+export const MARCH_CARD_PX = 332;
+
 /**
  * The city's figures as they stood just before a contest was fought. A
- * contest changes them at once; the screens show these instead until the
- * telling is done, so that nothing gives the result away.
+ * contest changes them at once; the screens show these instead while the
+ * party sets out, so that nothing gives the result away.
  */
 export interface Before {
   resources: Record<ResourceId, number>;
   population: number;
   soldiers: number;
   renown: number;
+  /** The knowledge in hand: a win by learning adds to it. */
+  insight: number;
   /** The economy as it was: the city builds a new one whenever it changes, so this one stays as it stood. */
   economy: Economy;
 }
 
-/** Today's contest, once fought: what the telling and the reckoning read. */
+/** Today's contest, once fought: what the setting-out and the outcome read. */
 export interface ContestShow {
   /** Counts up, so a screen can tell one contest from the next. */
   id: number;
@@ -60,9 +67,9 @@ export interface ContestShow {
    * battle loaded from a save that could not be fought again.
    */
   log: BattleLog | null;
-  /** How many beats the telling has reached: `record.beats.length` when it is all told. */
-  shown: number;
-  /** The city as it stood before the contest; null for a contest restored from a save, which is shown all told. */
+  /** The party is still setting out: nothing of the result may show. */
+  march: boolean;
+  /** The city as it stood before the contest, while the party sets out; null once the outcome shows. */
   before: Before | null;
 }
 
@@ -78,7 +85,7 @@ export interface UiState {
   /**
    * The sheet on screen. `found` is the founding screen: whose city the next
    * one will be. `tidings` is where today's neighbour is met; `contest` is the
-   * telling and the reckoning, and is only ever open with `contest` set.
+   * setting-out and then the outcome, and is only ever open with `contest` set.
    */
   panel: 'none' | 'epoch' | 'menu' | 'tech' | 'hand' | 'chronicle' | 'found' | 'war' | 'tidings' | 'contest';
   /** The discovery in focus on the discoveries screen. */
@@ -91,7 +98,7 @@ export interface UiState {
   fps: number;
   /** The battle on screen, if there is one. */
   battle: BattleShow | null;
-  /** Today's contest, once fought: what the telling and the reckoning read. */
+  /** Today's contest, once fought: what the setting-out and the outcome read. */
   contest: ContestShow | null;
 }
 

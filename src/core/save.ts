@@ -4,16 +4,17 @@ import { LAST_PLAYABLE_EPOCH } from '../data/epochs';
 import type { Heritage } from '../data/heritage';
 import { FIRST_HERITAGE, HERITAGES, isHeritageId } from '../data/heritages';
 import { RESOURCES, emptyBundle, type Bundle, type ResourceId } from '../data/resources';
-import { WAYS } from '../data/rivals';
+import { HOLDS } from '../data/rivals';
 import { techCost, type MasteryKey, type TechId } from '../data/techs';
 import { STANCES, UNIT_IDS, SECTORS, SECTOR_ROOM, VETERANCY, WINGS, type Sector, type Stance, type UnitId } from '../data/units';
+import { YIELD, type WayDef } from '../data/ways';
 import { canStand, newArmy, type ArmyState, type BattleRecord, type Company } from './army';
 import type { ArmySetup, BattleSetup, SquadSetup } from './battle/types';
 import { City, QUEUE_MAX, START_INSIGHT, type CityState, type PlotState } from './city';
-import { ANNALS_MAX, type Annal, type Beat, type ContestRecord, type ThingRef } from './contest';
+import { ANNALS_MAX, BAND_HEADS, type Annal, type Beat, type ContestRecord, type Leans, type Sent, type SentBand, type ThingRef } from './contest';
 import { CHRONICLE_MAX, HAND_SIZE, OWED_MAX, newFortune, type FortuneState } from './fortune';
 import { GROW_DAYS, MAX_GROWN, ORBIT, ORBIT_KEEP, newRegion, type RegionState, type Shift } from './region';
-import { CHOICES, RECENT_MATTERS, isKnown, openMeetings, pickMeeting, type DawnReport, type Meeting, type RoundState } from './round';
+import { RECENT_MATTERS, isKnown, openMeetings, pickMeeting, type Choice, type DawnReport, type Meeting, type RoundState } from './round';
 
 /**
  * Saved games: versioned JSON. Loading never trusts the file. Everything is
@@ -25,8 +26,10 @@ import { CHOICES, RECENT_MATTERS, isKnown, openMeetings, pickMeeting, type DawnR
  * Land of Two Rivers. Saves from before there were armies (versions 1 to 4)
  * are cities with nobody under arms. Saves from before the round (versions 1
  * to 6) ran on a clock, and are brought into the round they had reached.
+ * Contests saved before the party that set out was kept (version 7) are read
+ * with the party the rules would have sent.
  */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 const SHARE_PREFIX = 'EPOCH1:';
 /** Seconds in a day of the old clock, and where on it a new city was founded: as `clock.ts` had them before the round. */
 const OLD_DAY = 300;
@@ -379,7 +382,7 @@ function readRegion(heritage: Heritage, saved: unknown, no: number, legacy: bool
       const r = saved.rivals[def.id], st = out.rivals[def.id];
       if (!isObject(r) || !st) continue;
       st.standing = standingOf(r.standing, def.standing);
-      const hold = WAYS.find((w) => w === r.hold) ?? null;
+      const hold = HOLDS.find((w) => w === r.hold) ?? null;
       // Nothing holds a city whose standing has fallen out of the orbit.
       st.hold = hold && st.standing >= ORBIT_KEEP ? hold : null;
       st.grown = clampInt(num(r.grown, 0), 0, MAX_GROWN);
@@ -398,6 +401,11 @@ function readRegion(heritage: Heritage, saved: unknown, no: number, legacy: bool
 }
 
 const RESULTS = ['won', 'lost', 'even', 'yielded'] as const;
+
+/** A choice this people has: giving way, or one of its ways. A way the pack no longer has is no choice. */
+function choiceOf(heritage: Heritage, v: unknown): Choice | undefined {
+  return v === YIELD || (typeof v === 'string' && Object.hasOwn(heritage.ways, v)) ? (v as Choice) : undefined;
+}
 const BEAT_RESULTS = ['won', 'lost', 'held'] as const;
 const isAspect = (v: unknown): v is AspectId => typeof v === 'string' && (ASPECTS as readonly string[]).includes(v);
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -412,7 +420,7 @@ function readAnnals(heritage: Heritage, saved: unknown): Annal[] {
   if (!Array.isArray(saved)) return out;
   for (const a of saved.slice(-ANNALS_MAX)) {
     if (!isObject(a) || typeof a.foe !== 'string' || !heritage.foes[a.foe] || typeof a.matter !== 'string' || !heritage.matters[a.matter]) continue;
-    const choice = CHOICES.find((x) => x === a.choice), result = RESULTS.find((x) => x === a.result), points = readPoints(a.points);
+    const choice = choiceOf(heritage, a.choice), result = RESULTS.find((x) => x === a.result), points = readPoints(a.points);
     if (!choice || !result || !points) continue;
     out.push({ round: Math.max(1, Math.floor(num(a.round, 1))), foe: a.foe, matter: a.matter, choice, result, points });
   }
@@ -448,12 +456,70 @@ function readBeat(heritage: Heritage, v: unknown): Beat | null {
   };
 }
 
+/** A company of the host as it took the field, as a band of the party: as `sentOf` makes one. */
+function squadBand(q: SquadSetup): SentBand {
+  const band: SentBand = { unit: q.unit, heads: q.men };
+  if (q.ally !== undefined) band.ally = q.ally;
+  if (q.heritage !== undefined) band.heritage = q.heritage;
+  if (q.arms !== undefined) band.arms = [...q.arms];
+  return band;
+}
+
+/**
+ * The party of a contest saved before the party was kept: by the battle, if
+ * one was fought; else by what the way sends, the lead company the record
+ * names, or elders in place of the singers or heralds it had not.
+ */
+function sentBefore(heritage: Heritage, way: WayDef | null, beats: readonly Beat[], battle: BattleRecord | null): Sent {
+  if (!way) return { bands: [], bare: false, arms: [] };
+  if (battle) {
+    const side = battle.setup.sides[0];
+    return { bands: side.squads.filter((q) => q.men > 0).map(squadBand), bare: false, arms: [...side.arms] };
+  }
+  const from = way.party.from.kind;
+  if (from === 'host') return { bands: [], bare: false, arms: [] };
+  if (from === 'companies') {
+    const thing = beats.find((b) => b.decisive)?.thing;
+    if (thing?.kind === 'company') return { bands: [{ unit: thing.unit, heads: heritage.units[thing.unit].stats.men, no: thing.no }], bare: false, arms: [] };
+    return { bands: [{ unit: null, heads: 3 }], bare: true, arms: [] };
+  }
+  return { bands: [{ unit: null, heads: BAND_HEADS }], bare: false, arms: [] };
+}
+
+/**
+ * The party a contest sent, as `contend` wrote it, if every band of it still
+ * makes sense; read rule for rule as `readBattle` reads the host. A band of no
+ * heads is dropped. Only a way of companies can have sent townsfolk in their place.
+ */
+function readSent(heritage: Heritage, way: WayDef, saved: unknown): Sent | null {
+  if (!isObject(saved) || !Array.isArray(saved.bands) || saved.bands.length > 24) return null;
+  const from = way.party.from.kind, bands: SentBand[] = [];
+  for (const b of saved.bands) {
+    if (!isObject(b)) return null;
+    const unit = b.unit === null ? null : isUnit(b.unit) ? b.unit : undefined;
+    if (unit === undefined || (unit === null && from === 'host') || (unit !== null && from === 'people')) return null;
+    // A company lent by another city is of its own people.
+    const whose = isHeritageId(b.heritage) ? HERITAGES[b.heritage] : heritage;
+    const heads = clampInt(num(b.heads, 0), 0, unit === null ? BAND_HEADS : whose.units[unit].stats.men);
+    if (heads < 1) continue;
+    const band: SentBand = { unit, heads };
+    if (isNum(b.no) && b.no >= 1) band.no = Math.floor(b.no);
+    if (typeof b.ally === 'string' && heritage.rivals[b.ally]) band.ally = b.ally;
+    if (isHeritageId(b.heritage)) band.heritage = b.heritage;
+    if (Array.isArray(b.arms)) band.arms = b.arms.filter((t): t is TechId => whose.isTech(t));
+    const by = readThing(heritage, b.by);
+    if (by) band.by = by;
+    bands.push(band);
+  }
+  return { bands, bare: saved.bare === true && from === 'companies', arms: Array.isArray(saved.arms) ? saved.arms.filter((t): t is TechId => heritage.isTech(t)) : [] };
+}
+
 /** Today's contest, if every part of it still makes sense. */
 function readContest(heritage: Heritage, v: unknown, map: ReadonlySet<string>): ContestRecord | null {
   if (!isObject(v) || typeof v.foe !== 'string' || !heritage.foes[v.foe] || typeof v.matter !== 'string' || !heritage.matters[v.matter]) return null;
-  const choice = CHOICES.find((x) => x === v.choice), result = RESULTS.find((x) => x === v.result), points = readPoints(v.points);
+  const choice = choiceOf(heritage, v.choice), result = RESULTS.find((x) => x === v.result), points = readPoints(v.points);
   if (!choice || !result || !points || !Array.isArray(v.beats) || v.beats.length > 4) return null;
-  const how = v.how === null ? null : (WAYS.find((w) => w === v.how) ?? undefined);
+  const how = v.how === null ? null : typeof v.how === 'string' && Object.hasOwn(heritage.ways, v.how) ? v.how : undefined;
   if (how === undefined) return null;
   const beats: Beat[] = [];
   for (const b of v.beats) {
@@ -465,12 +531,18 @@ function readContest(heritage: Heritage, v: unknown, map: ReadonlySet<string>): 
   if (v.battle !== null && !battle) return null;
   const damaged = typeof v.damaged === 'string' && map.has(v.damaged) ? v.damaged : null;
   if (v.damaged !== null && !damaged) return null;
+  // What a file has not got is read as the rules would have it, whatever its version. Giving way sends nobody.
+  const way = choice === YIELD ? null : (heritage.ways[choice] as WayDef);
+  const sent = !way ? sentBefore(heritage, null, beats, battle) : v.sent === undefined ? sentBefore(heritage, way, beats, battle) : readSent(heritage, way, v.sent);
+  if (!sent) return null;
+  const leans: Leans = isObject(v.leans) ? { home: v.leans.home === true, proud: v.leans.proud === true } : { home: false, proud: false };
   return {
     round: Math.max(1, Math.floor(num(v.round, 1))), foe: v.foe, matter: v.matter, choice, how, beats, points, result,
     sweep: v.sweep === true, rout: v.rout === true, first: v.first === true,
     spoils: readBundle(v.spoils), spilt: readBundle(v.spilt), losses: readBundle(v.losses),
     favour: Math.max(0, num(v.favour, 0)), settlers: Math.max(0, Math.floor(num(v.settlers, 0))), renown: Math.max(0, Math.floor(num(v.renown, 0))),
     damaged, standing: v.standing === null ? null : readShift(v.standing), battle, seed: Math.floor(num(v.seed, 0)),
+    sent, leans, knowledge: Math.max(0, num(v.knowledge, 0)),
   };
 }
 

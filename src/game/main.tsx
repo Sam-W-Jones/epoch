@@ -70,11 +70,36 @@ window.addEventListener('pagehide', () => game.save());
 /** In the reckoning the contest's sheet is where everything closes back to: the way on is the next dawn. */
 const home = (): UiState['panel'] => (game.city.state.round.phase === 'reckoning' && ui.getState().contest ? 'contest' : 'none');
 
+/**
+ * Enter this soon after the outcome comes on screen is the second press of
+ * one that passed the setting-out, or of one that sent the party: it does not
+ * also bring the next dawn.
+ */
+const SETTLE_MS = 400;
+/** When the outcome last came on screen, by `performance.now()`. */
+let outcomeAt = -Infinity;
+/** The contest whose outcome is on screen, if any: one fought and no longer setting out. */
+const outcome = (s: UiState): number | null => (s.contest && !s.contest.march ? s.contest.id : null);
+// The setting-out can end by the clock in `Game`, by a key, or by a click on the card or the city, and nobody
+// says which: watch for the outcome to appear. A giving-way, with no setting-out, shows its outcome at once.
+ui.subscribe((state, before) => {
+  const now = outcome(state);
+  if (now !== null && now !== outcome(before)) outcomeAt = performance.now();
+});
+
 window.addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement | null;
   if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT' || target.tagName === 'SELECT')) return;
   // The browser's own shortcuts are left to it.
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  // While the party sets out, Space, Enter or Escape passes it, once a press; a held key does not. Every other key
+  // waits. Space and Enter press no button that has the focus, so the card cannot be passed by a held Enter either.
+  if (game.marching) {
+    const pass = e.code === 'Space' || e.key === 'Enter' || e.key === 'Escape';
+    if (e.code === 'Space' || e.key === 'Enter') e.preventDefault();
+    if (pass && !e.repeat) game.endMarch();
+    return;
+  }
   // The founding screen answers to nothing but its own buttons, and Escape once there is a city to go back to.
   if (ui.getState().panel === 'found') {
     if (e.key === 'Escape') game.closeFounding();
@@ -97,22 +122,18 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'Space') {
-    // Space shows the rest of the telling at once, on the contest's sheet. With another sheet up mid-telling it
-    // brings the contest's sheet back instead, so no beat is passed unseen. It never scrolls the page or presses
-    // a button that has the focus.
+    // Space never moves the game on. In the reckoning, with another sheet up or none, it brings the outcome back.
+    // It never scrolls the page or presses a button that has the focus.
     e.preventDefault();
-    const s = ui.getState(), c = s.contest;
-    if (c && s.panel === 'contest') for (let i = c.shown; i < c.record.beats.length; i++) game.showBeat(i);
-    else if (game.telling) game.openTidings();
+    if (game.city.state.round.phase === 'reckoning' && ui.getState().panel !== 'contest') game.openTidings();
   } else if (e.key === 'Enter') {
     // A button with the focus answers Enter itself.
     if (e.repeat || target?.tagName === 'BUTTON') return;
     if (game.city.state.round.phase === 'day') game.openTidings();
-    else if (!game.telling) game.nextRound();
+    else if (performance.now() - outcomeAt >= SETTLE_MS) game.nextRound();
   } else if (e.key === 't' || e.key === 'T') {
-    // While the contest is being told, T and W only close their sheets: what they show would give the result away.
     if (ui.getState().panel === 'tech') ui.setState({ panel: home() });
-    else if (!game.telling) game.openTech();
+    else game.openTech();
   } else if (e.key === 'f' || e.key === 'F') {
     const s = ui.getState();
     if (s.panel === 'hand' || s.panel === 'chronicle') ui.setState({ panel: home() });
@@ -120,7 +141,7 @@ window.addEventListener('keydown', (e) => {
     else ui.setState({ panel: 'chronicle', selected: null });
   } else if (e.key === 'w' || e.key === 'W') {
     if (ui.getState().panel === 'war') ui.setState({ panel: home() });
-    else if (!game.telling) game.openWar();
+    else game.openWar();
   } else if (e.key === 'Escape') ui.setState({ selected: null, panel: home() });
 });
 

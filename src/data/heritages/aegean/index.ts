@@ -7,6 +7,7 @@ import { MATTERS, THINGS } from './matters';
 import { MASTERY, TECHS } from './techs';
 import { REGION } from './rivals';
 import { FOES, UNITS } from './units';
+import { WAYS } from './ways';
 import { WORK_INFO } from './works';
 
 /**
@@ -54,6 +55,7 @@ export const AEGEAN = new Heritage({
   region: REGION,
   matters: MATTERS,
   things: THINGS,
+  ways: WAYS,
   looks: {
     1: 'Fieldstone huts under thatch, a stockade and goat paths.',
     2: 'Whitewashed houses under tiled roofs, a painted hall on the rock and walls of great boulders.',

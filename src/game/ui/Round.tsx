@@ -1,34 +1,35 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import type { City, NeighbourView } from '../../core/city';
-import { SWEEP, thingName, type Beat, type BeatResult, type ContestRecord, type Forecast } from '../../core/contest';
+import { SWEEP, has as cityHas, hasName, leanLines, sentLine, thingName, type ContestRecord, type Forecast, type Telling } from '../../core/contest';
 import { ENEMY_AT, RESPECT_AT, themOf, valuesOf } from '../../core/region';
 import type { Choice, Meeting } from '../../core/round';
-import { WAY_INFO } from '../../data/beats';
 import { ASPECT_INFO, type AspectId } from '../../data/cards';
 import type { Heritage } from '../../data/heritage';
 import type { MatterDef, MatterPlace } from '../../data/matters';
 import { RESOURCES, type Bundle } from '../../data/resources';
-import { HOLD_NAME, TEMPERS, TIER_NAME, WAYS, type Way } from '../../data/rivals';
+import { HOLD_NAME, TEMPERS, TIER_NAME } from '../../data/rivals';
+import { YIELD, YIELD_INFO, type WayDef } from '../../data/ways';
 import type { Game } from '../game';
-import { aweWords, edge, harm, outlook, softer, softerSide, termsWords, type Said } from '../odds';
+import { harm, hearsWords, outlook } from '../odds';
 import { ui, type ContestShow } from '../store';
 import { ICON } from './icons';
 import './round.css';
 
 /**
  * The round on screen: the tidings card that sits over the city all day, the
- * sheet where the way is chosen, and the sheet that tells the contest and shows
- * the reckoning. Everything here reads the city and `ui.contest`; the only
- * things it does are the game's own actions.
+ * sheet where the way is chosen, and the sheet that shows the party setting out
+ * and then the outcome. Everything here reads the city and `ui.contest`; the
+ * only things it does are the game's own actions.
  *
  * The owner's rule: no chance is ever shown as a number here. The odds are read
  * in words (`../odds`); only what is at stake (goods, settlers, standing, the
- * cost of giving way) is in figures.
+ * cost of giving way) is in figures. The outcome is printed from the telling's
+ * own strings: this file never works a sentence out of the record's tests.
  */
 
-/** How long each beat of the telling is held before the next is shown. */
-const BEAT_MS = 1300;
+/** A click this soon after a card or a sheet appears, or the second half of a double-click, is not meant. */
+const SETTLE_MS = 400;
 
 // ------------------------------------------------------------------- words
 
@@ -47,7 +48,7 @@ const signed = (n: number): string => (n >= 0 ? `+${Math.round(n)}` : `−${Math
 const minus = (n: number): string => (n < 0 ? `−${Math.round(-n)}` : String(Math.round(n)));
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 const listOf = (bits: readonly string[]): string => (bits.length < 2 ? (bits[0] ?? '') : `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]}`);
-const has = (b: Bundle): boolean => RESOURCES.some((r) => (b[r] ?? 0) > 0);
+const hasGoods = (b: Bundle): boolean => RESOURCES.some((r) => (b[r] ?? 0) > 0);
 
 /** A matter's text with the neighbour put in, and each sentence opening with a capital. */
 function said(text: string, them: string): string {
@@ -80,12 +81,9 @@ function foresee(city: City, way: Choice, when: 'today' | 'tomorrow'): Forecast 
   }
 }
 
-/** Do two lists of the ordinary tests read the same? They do for every way, so they are then shown once. */
-function sameTests(a: readonly FBeat[], b: readonly FBeat[]): boolean {
-  return a.length === b.length && a.every((x, i) => {
-    const y = b[i] as FBeat;
-    return x.aspect === y.aspect && x.chance === y.chance && x.mine === y.mine && x.theirs === y.theirs && JSON.stringify(x.thing) === JSON.stringify(y.thing);
-  });
+/** A way of the people's, by its id; null for giving way or a name the people does not have. */
+function wayOf(h: Heritage, choice: Choice): WayDef | null {
+  return choice !== YIELD && Object.hasOwn(h.ways, choice) ? (h.ways[choice] ?? null) : null;
 }
 
 /** What would be wasted of a win, because the stores could not hold it. */
@@ -104,14 +102,14 @@ type Tone = 'good' | 'bad' | 'plain';
 
 /** How a contest came out, in a line. */
 function resultLine(h: Heritage, rec: ContestRecord): { text: string; tone: Tone } {
-  const them = themOf(h, rec.foe), score = `${rec.points[0]} to ${rec.points[1]}`;
+  const them = themOf(h, rec.foe);
   switch (rec.result) {
     case 'won':
-      return { text: rec.sweep ? `A clean sweep over ${them}, ${score}` : `Won against ${them}, ${score}`, tone: 'good' };
+      return { text: rec.sweep ? `Won outright against ${them}` : `Won against ${them}`, tone: 'good' };
     case 'lost':
-      return { text: rec.rout ? `Routed by ${them}, ${score}` : `Lost to ${them}, ${score}`, tone: 'bad' };
+      return { text: rec.rout ? `Routed by ${them}` : `Lost to ${them}`, tone: 'bad' };
     case 'even':
-      return { text: `Level with ${them}, ${score}`, tone: 'plain' };
+      return { text: `Level with ${them}`, tone: 'plain' };
     default:
       return { text: `The city gave way to ${them}`, tone: 'plain' };
   }
@@ -119,15 +117,52 @@ function resultLine(h: Heritage, rec: ContestRecord): { text: string; tone: Tone
 
 // ------------------------------------------------------------------- small parts
 
-const WAY_ICON: Readonly<Record<Way, ReactNode>> = {
-  arms: (
-    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-      <path d="M8 1.300 13.700 3.400v4.300c0 3.100-2.300 5.300-5.700 6.900C4.600 13 2.300 10.800 2.300 7.700V3.400Z" fill="currentColor" />
-    </svg>
-  ),
+const glyph = (body: ReactNode): ReactNode => (
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+    {body}
+  </svg>
+);
+
+/** Line drawings take their weight from here. */
+const LINE = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+
+/** One small glyph for each way; a way of a people's own, which has none drawn, gets the plain diamond. */
+const WAY_ICON: Readonly<Record<string, ReactNode>> = {
+  arms: glyph(<path d="M8 1.300 13.700 3.400v4.300c0 3.100-2.300 5.300-5.700 6.900C4.600 13 2.300 10.800 2.300 7.700V3.400Z" fill="currentColor" />),
   awe: ICON.favour,
   terms: ICON.knowledge,
+  bounty: glyph(
+    <>
+      <path d="M1.800 8.200h12.400c0 3.100-2.600 5.300-6.200 5.300S1.800 11.300 1.800 8.200Z" fill="currentColor" />
+      <circle cx="5.200" cy="5.800" r="1.900" fill="currentColor" />
+      <circle cx="8.300" cy="4.600" r="1.900" fill="currentColor" />
+      <circle cx="11.100" cy="6" r="1.700" fill="currentColor" />
+    </>,
+  ),
+  trade: glyph(
+    <g {...LINE}>
+      <path d="M8 2.200v11.300M4.500 13.600h7M2.500 4.800h11" />
+      <path d="M2.500 4.800 1 9.200h3ZM13.500 4.800 12 9.200h3Z" />
+    </g>,
+  ),
+  works: glyph(<path d="M1.500 13.500h13v-2.300h-1.600V8.700h-2V6.200H8.700V3.800H7.300v2.400H5.100v2.500h-2v2.500H1.500Z" fill="currentColor" />),
+  learning: glyph(
+    <g {...LINE}>
+      <rect x="3.200" y="1.800" width="9.600" height="12.400" rx="1.400" />
+      <path d="M5.600 5.400h4.800M5.600 8h4.800M5.600 10.600h3" />
+    </g>,
+  ),
 };
+
+const PLAIN_ICON = glyph(<path d="M8 1.500 14 8l-6 6.500L2 8Z" fill="currentColor" />);
+const wayIcon = (id: string): ReactNode => WAY_ICON[id] ?? PLAIN_ICON;
+
+const LOCK = (
+  <svg className="rd-lock" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
+    <path d="M4.700 7.200V5.100a3.300 3.300 0 0 1 6.600 0v2.100" fill="none" stroke="currentColor" strokeWidth="1.700" strokeLinecap="round" />
+    <rect x="3" y="7" width="10" height="7.500" rx="1.400" fill="currentColor" />
+  </svg>
+);
 
 /** Goods as chips, with their names. `sign` marks what came in and what went out. */
 function Chips({ bundle, h, sign, spilt }: { bundle: Bundle; h: Heritage; sign: '+' | '−' | ''; spilt?: boolean }): ReactNode {
@@ -194,15 +229,15 @@ function Meter({ before, after }: { before: number; after: number }): ReactNode 
 
 /**
  * Over the city, all day: who comes today and over what, and tomorrow's. In
- * the reckoning it says how the day went and offers the next dawn.
+ * the reckoning it says how the day went and offers the next dawn. While the
+ * party sets out it is not there at all: it would give the day away.
  */
 export function TidingsCard({ game }: { game: Game }): ReactNode {
   useStore(ui, (s) => s.tick);
   // The side panel and the menu take the right-hand edge: the card stands aside.
   const aside = useStore(ui, (s) => (s.selected !== null && s.panel === 'none') || s.panel === 'menu');
   const told = useStore(ui, (s) => s.contest !== null);
-  // A telling that has been left part-way: its result is not to be known yet.
-  const unfinished = useStore(ui, (s) => s.contest !== null && s.contest.shown < s.contest.record.beats.length);
+  if (game.marching) return null;
   const city = game.city, h = game.heritage, r = city.state.round;
   const tomorrow = meetOf(city, 'tomorrow');
   const shifted = aside ? ' shifted' : '';
@@ -219,7 +254,7 @@ export function TidingsCard({ game }: { game: Game }): ReactNode {
 
   if (r.phase === 'day') {
     const today = meetOf(city, 'today');
-    const can = city.canContend('yield');
+    const can = city.canContend(YIELD);
     return (
       <aside className={`rd-card day${shifted}`} aria-label="Today's tidings">
         <small className="rd-eyebrow">Today · round {r.no}</small>
@@ -238,18 +273,6 @@ export function TidingsCard({ game }: { game: Game }): ReactNode {
           </p>
         )}
         {then}
-      </aside>
-    );
-  }
-
-  if (unfinished) {
-    return (
-      <aside className={`rd-card done plain${shifted}`} aria-label="The contest is being told">
-        <small className="rd-eyebrow">Today · round {r.no}</small>
-        <h3 className="rd-result">The contest is still being told.</h3>
-        <button className="primary" onClick={() => game.openTidings()}>
-          Read on
-        </button>
       </aside>
     );
   }
@@ -275,11 +298,10 @@ export function TidingsCard({ game }: { game: Game }): ReactNode {
 
 // ------------------------------------------------------------------- the tidings sheet
 
-/** The neighbour: who it is, how it stands with the city, and where it can be moved. */
+/** The neighbour: who it is, and how it stands with the city. */
 function Who({ n, h, when, round }: { n: NeighbourView; h: Heritage; when: 'today' | 'tomorrow'; round: number }): ReactNode {
   const st = n.state, temper = n.rival ? TEMPERS[n.rival.temper] : null;
   const strong = valuesOf(h, n.id).map((a) => ASPECT_INFO[a].name);
-  const side = softer(n.ear);
   // A give-way is counted as lost, so what is left of the meetings was level.
   const even = n.tally.met - n.tally.won - n.tally.lost;
   return (
@@ -315,18 +337,6 @@ function Who({ n, h, when, round }: { n: NeighbourView; h: Heritage; when: 'toda
         Strongest in {listOf(strong)}.{' '}
         {n.tally.met === 0 ? `Your city has not met ${n.them} before.` : `Met ${n.tally.met} ${plural(n.tally.met, 'time', 'times')}: ${n.tally.won} won, ${n.tally.lost} lost${even > 0 ? `, ${even} even` : ''}.`}
       </p>
-      <div className="rd-ear">
-        <small className="rd-eyebrow">How hard it is to move</small>
-        <div className={`rd-ear-row${side === 'awe' ? ' soft' : ''}`}>
-          <span>{WAY_INFO.awe.name}</span>
-          <b>{aweWords(n.ear.awe)}</b>
-        </div>
-        <div className={`rd-ear-row${side === 'terms' ? ' soft' : ''}`}>
-          <span>{WAY_INFO.terms.name}</span>
-          <b>{termsWords(n.ear.terms)}</b>
-        </div>
-        <p className="rd-ear-says">{softerSide(n.ear)}</p>
-      </div>
     </section>
   );
 }
@@ -386,44 +396,29 @@ function Versus({ beat, n, h }: { beat: FBeat; n: NeighbourView; h: Heritage }):
   );
 }
 
-/** Where the city stands in a test, in a word coloured by how it looks. */
-function Edge({ said }: { said: Said }): ReactNode {
-  return (
-    <p className={`rd-edge ${said.tone}`}>
-      <i aria-hidden="true" />
-      <b>{said.text}</b>
-    </p>
-  );
-}
-
+/** One thing the matter turns on: what the city has for it and what the neighbour sets against it. No word of how it will go. */
 function TestRow({ beat, n, h }: { beat: FBeat; n: NeighbourView; h: Heritage }): ReactNode {
   return (
     <div className="rd-test">
       <div className="rd-test-aspect">
         <b title={ASPECT_INFO[beat.aspect].blurb}>{ASPECT_INFO[beat.aspect].name}</b>
-        <small>counts {beat.weight}</small>
       </div>
       <Versus beat={beat} n={n} h={h} />
-      <Edge said={edge(beat.chance, beat.held)} />
     </div>
   );
 }
 
-/** The tests every way shares, shown once above the ways. */
+/** What the matter turns on, shown once for every way. */
 function Tests({ beats, n, h }: { beats: readonly FBeat[]; n: NeighbourView; h: Heritage }): ReactNode {
-  const weight = beats.reduce((sum, b) => sum + b.weight, 0);
   return (
     <section className="rd-tests">
       <header>
-        <small className="rd-eyebrow">What will be tried</small>
-        <p>Each is won or lost on the day. The further ahead your city stands in a thing, the likelier it is to win it.</p>
+        <small className="rd-eyebrow">What the city brings to this matter</small>
+        <p>These count whichever way you choose.</p>
       </header>
       {beats.map((b, i) => (
         <TestRow key={i} beat={b} n={n} h={h} />
       ))}
-      <p className="rd-foot-note">
-        The way you choose adds one more test, below. It counts for {weight}, as much as all of these together, and whoever takes it cannot lose.
-      </p>
     </section>
   );
 }
@@ -444,7 +439,8 @@ function Outlook({ f, round }: { f: Forecast; round: number }): ReactNode {
 function Stakes({ f, n, h, city }: { f: Forecast; n: NeighbourView; h: Heritage; city: City }): ReactNode {
   const { won, lost } = f;
   const spill = roomNote(city, h, won.spoils);
-  const nothingWon = !has(won.spoils) && won.settlers === 0;
+  const learns = won.knowledge >= 0.5;
+  const nothingWon = !hasGoods(won.spoils) && won.settlers === 0 && !learns;
   return (
     <div className="rd-stakes">
       <div className="rd-gain">
@@ -458,6 +454,13 @@ function Stakes({ f, n, h, city }: { f: Forecast; n: NeighbourView; h: Heritage;
               <span>{plural(won.settlers, 'settler', 'settlers')}</span>
             </span>
           )}
+          {learns && (
+            <span className="rd-chip know plus">
+              {ICON.knowledge}
+              <b>+{whole(won.knowledge)}</b>
+              <span>knowledge</span>
+            </span>
+          )}
         </div>
         {nothingWon && <p>Little but goodwill.</p>}
         {won.standing !== null && (
@@ -466,7 +469,7 @@ function Stakes({ f, n, h, city }: { f: Forecast; n: NeighbourView; h: Heritage;
             {won.orbit ? `, bringing ${n.them} into your orbit` : ''}.
           </p>
         )}
-        {f.sweep > 0 && <p>A clean sweep brings {Math.round((SWEEP - 1) * 100)}% more.</p>}
+        {f.sweep > 0 && <p>If everything goes the city&rsquo;s way, a win brings {Math.round((SWEEP - 1) * 100)}% more.</p>}
         {spill && <p className="warn">{spill}</p>}
       </div>
       <div className="rd-cost">
@@ -474,7 +477,7 @@ function Stakes({ f, n, h, city }: { f: Forecast; n: NeighbourView; h: Heritage;
         <div className="rd-stake-chips">
           <Chips bundle={lost.losses} h={h} sign="−" />
         </div>
-        {!has(lost.losses) && <p>Nothing: there is too little in the stores to take.</p>}
+        {!hasGoods(lost.losses) && <p>Nothing: there is too little in the stores to take.</p>}
         {lost.standing !== null && (
           <p className="rd-delta bad">
             Standing with {n.them} {signed(lost.standing)}.
@@ -485,62 +488,137 @@ function Stakes({ f, n, h, city }: { f: Forecast; n: NeighbourView; h: Heritage;
   );
 }
 
-interface WayProps {
-  way: Way;
-  f: Forecast | null;
-  can: { ok: true } | { ok: false; reason: string };
-  readOnly: boolean;
-  alike: boolean;
-  hand: boolean;
-  soft: 'awe' | 'terms' | null;
+/** One way as the city's own list has it: whether it is open, and today's way of it. */
+type WayRowData = ReturnType<City['ways']>[number] & { f: Forecast | null };
+
+/**
+ * One way in the list: a plain button that looks at that way and sends nothing.
+ * Under its name it says, in words, how it looks for the city today, or why it
+ * cannot be sent, or what would open it.
+ */
+function WayRow({ row, on, later, hand, h, onPick }: { row: WayRowData; on: boolean; later: boolean; hand: boolean; h: Heritage; onPick: () => void }): ReactNode {
+  const { def, open, can, lacks, f } = row;
+  let text: string, tone: string;
+  if (!open) {
+    text = lacks[0] ? `Opens with ${hasName(h, lacks[0])}` : 'Not open yet';
+    tone = 'shut';
+  } else if (!can.ok && !hand && (!later || can.reason === def.needs?.refusal)) {
+    // Fortune's hand is said once, above the list; a refusal that is the way's own is said on its row.
+    text = can.reason;
+    tone = 'off';
+  } else if (f) {
+    const said = outlook(f);
+    text = said.text;
+    tone = said.tone;
+  } else {
+    text = 'This cannot be read just now.';
+    tone = 'off';
+  }
+  return (
+    <li>
+      <button type="button" className={`rd-wayrow hold-${def.brings.hold} ${tone}${on ? ' on' : ''}`} aria-pressed={on} onClick={onPick}>
+        <i className="rd-way-icon">{wayIcon(def.id)}</i>
+        <span className="rd-wayrow-text">
+          <b>{def.name}</b>
+          <span className="said">
+            {!open && LOCK}
+            {text}
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+interface PaneProps {
+  row: WayRowData;
   n: NeighbourView;
   h: Heritage;
   city: City;
   game: Game;
+  later: boolean;
+  hand: boolean;
   round: number;
 }
 
-/** One way of meeting the neighbour: every way is laid out alike. */
-function WayCard({ way, f, can, readOnly, alike, hand, soft, n, h, city, game, round }: WayProps): ReactNode {
-  const info = WAY_INFO[way];
-  const off = !readOnly && !can.ok;
-  const decisive = f ? f.beats.filter((b) => b.decisive) : [];
-  const extra = f && !alike ? f.beats.filter((b) => !b.decisive) : [];
-  return (
-    <article className={`rd-way way-${way}${off ? ' off' : ''}`}>
+/** The way looked at: what it is, who would go, how the neighbour would take it, what it would bring; and its button. */
+function WayPane({ row, n, h, city, game, later, hand, round }: PaneProps): ReactNode {
+  const { def, open, can, f } = row;
+  const kind = `hold-${def.brings.hold}`;
+  const head = (
+    <>
       <header className="rd-way-head">
-        <i className="rd-way-icon">{WAY_ICON[way]}</i>
-        <h3>{info.name}</h3>
-        {soft === way && (
-          <span className="rd-soft" title={`This way moves ${n.them} more easily than the other.`}>
-            Its softer side
-          </span>
-        )}
+        <i className="rd-way-icon">{wayIcon(def.id)}</i>
+        <h3>{def.name}</h3>
       </header>
-      <p className="rd-way-text">{info.text}</p>
+      <p className="rd-way-text">{def.text}</p>
+    </>
+  );
+
+  if (!open) {
+    return (
+      <article className={`rd-way ${kind} shut`}>
+        {head}
+        <div className="rd-opens">
+          <small className="rd-eyebrow">What would open it</small>
+          <span className="rd-needs">
+            {def.opens.map((o, i) => {
+              const lit = cityHas(city, o);
+              return (
+                <span key={i} className={`rd-need${lit ? ' lit' : ''}`} title={lit ? 'The city has this.' : 'The city does not have this yet.'}>
+                  <i aria-hidden="true">{lit ? '✓' : ''}</i>
+                  {hasName(h, o)}
+                </span>
+              );
+            })}
+          </span>
+        </div>
+      </article>
+    );
+  }
+
+  const off = !later && !can.ok;
+  const goes = f ? sentLine(h, def, f.sent) : '';
+  const hears = f && def.hears && f.hears !== null ? hearsWords(def.hears, f.hears) : null;
+  const leans = f ? leanLines(h, def, f.leans, n.id) : [];
+  const wants = f ? f.wants.map((w) => hasName(h, w)) : [];
+  return (
+    <article className={`rd-way ${kind}${off ? ' off' : ''}`}>
+      {head}
       {!f && <p className="rd-reason">The odds of this cannot be read just now.</p>}
       {f && (
-        <>
-          {extra.map((b, i) => (
-            <TestRow key={i} beat={b} n={n} h={h} />
-          ))}
-          {decisive.map((b, i) => (
-            <div key={i} className="rd-decide">
-              <small className="rd-eyebrow">The deciding test · counts {b.weight}</small>
-              <Versus beat={b} n={n} h={h} />
-              <Edge said={edge(b.chance, way === 'arms' ? b.held : 0)} />
-              {way !== 'arms' && <p className="rd-earword">{way === 'awe' ? aweWords(n.ear.awe) : termsWords(n.ear.terms)}</p>}
+        <div className="rd-pane-body">
+          <div className="rd-facts">
+            <div>
+              <small className="rd-eyebrow">Who goes</small>
+              <p>{goes}</p>
             </div>
-          ))}
-          <Outlook f={f} round={round} />
-          <Stakes f={f} n={n} h={h} city={city} />
-        </>
+            {hears && (
+              <div>
+                <small className="rd-eyebrow">How they will take it</small>
+                <p>{hears}</p>
+              </div>
+            )}
+            {leans.length > 0 && (
+              <div className="rd-leans">
+                {leans.map((line, i) => (
+                  <p key={i}>{line}</p>
+                ))}
+              </div>
+            )}
+            {wants.length > 0 && <p className="rd-wants">Would also count: {listOf(wants)}.</p>}
+          </div>
+          <div className="rd-pane-odds">
+            <Outlook f={f} round={round} />
+            <Stakes f={f} n={n} h={h} city={city} />
+          </div>
+        </div>
       )}
-      {!readOnly && (
+      {!later && (
         <div className="rd-act">
           {!can.ok && !hand && <p className="rd-reason">{can.reason}</p>}
-          <button className="primary" disabled={!can.ok} onClick={() => game.contend(way)} title={can.ok ? undefined : can.reason}>
-            {info.verb}
+          <button className="primary" disabled={!can.ok} onClick={() => game.contend(def.id)} title={can.ok ? undefined : can.reason}>
+            {f?.sent.bare ? 'Send out the elders' : def.verb}
           </button>
         </div>
       )}
@@ -548,9 +626,9 @@ function WayCard({ way, f, can, readOnly, alike, hand, soft, n, h, city, game, r
   );
 }
 
-/** Giving way, under the three: the cost of not trying. */
+/** Giving way, under the list: the cost of not trying. */
 function YieldCard({ f, n, h, can, readOnly, hand, game }: { f: Forecast | null; n: NeighbourView; h: Heritage; can: { ok: true } | { ok: false; reason: string }; readOnly: boolean; hand: boolean; game: Game }): ReactNode {
-  const info = WAY_INFO.yield;
+  const info = YIELD_INFO;
   return (
     <section className="rd-yield">
       <div className="rd-yield-text">
@@ -564,13 +642,13 @@ function YieldCard({ f, n, h, can, readOnly, hand, game }: { f: Forecast | null;
             <div className="rd-stake-chips">
               <Chips bundle={f.lost.losses} h={h} sign="−" />
             </div>
-            {!has(f.lost.losses) && <p>Nothing: there is too little in the stores to take.</p>}
+            {!hasGoods(f.lost.losses) && <p>Nothing: there is too little in the stores to take.</p>}
             {f.lost.standing !== null && (
               <p className="rd-delta bad">
                 Standing with {n.them} {signed(f.lost.standing)}.
               </p>
             )}
-            <p>No test is tried and no building is damaged.</p>
+            <p>Nothing is tried and no building is damaged.</p>
           </>
         ) : (
           <p>It cannot be reckoned just now.</p>
@@ -579,7 +657,7 @@ function YieldCard({ f, n, h, can, readOnly, hand, game }: { f: Forecast | null;
       {!readOnly && (
         <div className="rd-yield-act">
           {!can.ok && !hand && <p className="rd-reason">{can.reason}</p>}
-          <button disabled={!can.ok} onClick={() => game.contend('yield')} title={can.ok ? undefined : can.reason}>
+          <button disabled={!can.ok} onClick={() => game.contend(YIELD)} title={can.ok ? undefined : can.reason}>
             {info.verb}
           </button>
         </div>
@@ -588,10 +666,11 @@ function YieldCard({ f, n, h, can, readOnly, hand, game }: { f: Forecast | null;
   );
 }
 
-/** Where the way is chosen: the neighbour, the matter, and the three ways side by side. */
+/** Where the way is chosen: the neighbour, the matter, a list of the ways the city has, and the one looked at. */
 export function Tidings({ game }: { game: Game }): ReactNode {
   useStore(ui, (s) => s.tick);
   const [later, setLater] = useState(false);
+  const [pick, setPick] = useState<string | null>(null);
   // A double-click on "Meet them" lands its second click on the backdrop: for a moment after opening, the backdrop does not close the sheet.
   const openedAt = useRef(Date.now());
   const city = game.city, h = game.heritage;
@@ -612,13 +691,14 @@ export function Tidings({ game }: { game: Game }): ReactNode {
   }
   const { n, matter } = meet;
   const round = city.state.round.no + (later ? 1 : 0);
-  const ways = WAYS.map((way) => ({ way, f: foresee(city, way, when), can: city.canContend(way) }));
-  const give = foresee(city, 'yield', when), giveCan = city.canContend('yield');
+  const rows: WayRowData[] = city.ways().map((r) => ({ ...r, f: r.open ? foresee(city, r.def.id, when) : null }));
+  const give = foresee(city, YIELD, when), giveCan = city.canContend(YIELD);
   const hand = !later && !!city.state.fortune.hand;
-  const lead = ways.find((w) => w.f)?.f ?? null;
-  const shared = lead ? lead.beats.filter((b) => !b.decisive) : [];
-  const alike = ways.every((w) => !w.f || sameTests(w.f.beats.filter((b) => !b.decisive), shared));
-  const soft = softer(n.ear);
+  // What the matter turns on is the same for every way, so the first forecast to hand tells it.
+  const shared = (rows.find((r) => r.f)?.f?.beats ?? []).filter((b) => !b.decisive);
+  // Looked at first: the first way that can be sent today; failing that, the first that is open.
+  const first = rows.find((r) => r.can.ok) ?? rows.find((r) => r.open) ?? rows[0];
+  const at = rows.find((r) => r.def.id === pick) ?? first;
 
   return (
     <section className="rd-tidings" role="dialog" aria-label={later ? "Tomorrow's tidings" : "Today's tidings"}>
@@ -626,7 +706,7 @@ export function Tidings({ game }: { game: Game }): ReactNode {
         key={when}
         className="rd-scroll"
         onClick={(e) => {
-          if (e.target === e.currentTarget && e.detail < 2 && Date.now() - openedAt.current > 400) close();
+          if (e.target === e.currentTarget && e.detail < 2 && Date.now() - openedAt.current > SETTLE_MS) close();
         }}
       >
         <div className="rd-top">
@@ -640,11 +720,17 @@ export function Tidings({ game }: { game: Game }): ReactNode {
             <button onClick={() => game.openHand()}>Go to the hand</button>
           </p>
         )}
-        {alike && lead && <Tests beats={shared} n={n} h={h} />}
-        <div className="rd-ways">
-          {ways.map(({ way, f, can }) => (
-            <WayCard key={way} way={way} f={f} can={can} readOnly={later} alike={alike} hand={hand} soft={soft} n={n} h={h} city={city} game={game} round={round} />
-          ))}
+        {shared.length > 0 && <Tests beats={shared} n={n} h={h} />}
+        <div className="rd-choose">
+          <div className="rd-listing">
+            <small className="rd-eyebrow">Ways of meeting them</small>
+            <ol className="rd-waylist">
+              {rows.map((r) => (
+                <WayRow key={r.def.id} row={r} on={r === at} later={later} hand={hand} h={h} onPick={() => setPick(r.def.id)} />
+              ))}
+            </ol>
+          </div>
+          {at && <WayPane row={at} n={n} h={h} city={city} game={game} later={later} hand={hand} round={round} />}
         </div>
         <YieldCard f={give} n={n} h={h} can={giveCan} readOnly={later} hand={hand} game={game} />
         <div className="rd-links">
@@ -662,66 +748,48 @@ export function Tidings({ game }: { game: Game }): ReactNode {
 
 // ------------------------------------------------------------------- the contest sheet
 
-const STAMP: Readonly<Record<BeatResult, { word: string; mark: string }>> = {
-  won: { word: 'Won', mark: '✓' },
-  lost: { word: 'Lost', mark: '✕' },
-  held: { word: 'Held', mark: '=' },
-};
-
-/** One beat of the telling: its sentence, who took it, and what it was worth. */
-function BeatStrip({ beat: b, line, choice, them, fresh, innerRef }: { beat: Beat; line: string; choice: Choice; them: string; fresh: boolean; innerRef?: Ref<HTMLLIElement> }): ReactNode {
-  const stamp = STAMP[b.result];
-  const label = b.decisive ? `${WAY_INFO[choice].name} · ${ASPECT_INFO[b.aspect].name}` : ASPECT_INFO[b.aspect].name;
-  const gain = b.result === 'won' ? `+${b.weight} to your city` : b.result === 'lost' ? `+${b.weight} to ${them}` : 'Nobody gains';
-  return (
-    <li ref={innerRef} className={`rd-beat ${b.result}${b.decisive ? ' decisive' : ''}${fresh ? ' rd-in' : ''}`}>
-      <div className="rd-beat-top">
-        <small>
-          {label} · {b.decisive ? `decides it, counts ${b.weight}` : `counts ${b.weight}`}
-        </small>
-        <span className="rd-stamp">
-          <i aria-hidden="true">{stamp.mark}</i>
-          {stamp.word}
-        </span>
-      </div>
-      <p>{line}</p>
-      <div className="rd-beat-foot">
-        <span>{gain}</span>
-      </div>
-    </li>
-  );
-}
-
-/** How the contest came out, in a word and its score. */
-function Verdict({ record, them, fresh }: { record: ContestRecord; them: string; fresh: boolean }): ReactNode {
-  const [a, b] = record.points;
+/** How the contest came out, in a word and a note. No score: the telling is the whole account. */
+function Verdict({ record, them, host, fresh }: { record: ContestRecord; them: string; host: boolean; fresh: boolean }): ReactNode {
   const knelt = record.battle?.ending === 'awe', treated = record.battle?.ending === 'terms';
   let word = 'Even', note = 'Neither side had the better of it, and nothing changes hands.';
   if (record.result === 'yielded') {
     word = 'You gave way';
     note = `The city gave way to ${them} and was spared the trial.`;
   } else if (record.result === 'won') {
-    word = record.sweep ? 'A clean sweep' : 'Won';
-    note = record.sweep ? `Every test went your way, and the spoils are ${Math.round((SWEEP - 1) * 100)}% greater.` : 'The city had the better of it.';
-    if (record.choice === 'arms' && record.how === 'awe' && knelt) note = `Their host knelt before your singers, so the win is reckoned as a win by awe.`;
-    else if (record.choice === 'arms' && record.how === 'terms' && treated) note = `Their host took terms from your heralds, so the win is reckoned as a win by terms.`;
+    word = record.sweep ? 'Won outright' : 'Won';
+    note = record.sweep ? `Everything went the city's way, and the spoils are ${Math.round((SWEEP - 1) * 100)}% greater.` : 'The city had the better of it.';
+    if (host && record.how === 'awe' && knelt) note = 'Their host knelt before your singers, so the win is reckoned as a win by awe.';
+    else if (host && record.how === 'terms' && treated) note = 'Their host took terms from your heralds, so the win is reckoned as a win by terms.';
   } else if (record.result === 'lost') {
     word = record.rout ? 'Routed' : 'Lost';
-    note = record.rout ? 'Every test was lost.' : `${capital(them)} had the better of it.`;
+    note = record.rout ? "Nothing went the city's way." : `${capital(them)} had the better of it.`;
   }
   return (
     <section className={`rd-verdict ${record.result}${fresh ? ' rd-in' : ''}`}>
       <small className="rd-eyebrow">The reckoning</small>
-      <h3>
-        {word}
-        {record.result !== 'yielded' && (
-          <span>
-            {a} to {b}
-          </span>
-        )}
-      </h3>
+      <h3>{word}</h3>
       <p>{note}</p>
     </section>
+  );
+}
+
+/** What told for the city and against it, said plainly under the passage: the telling's own sentences, nothing worked out here. */
+function Told({ telling, fresh }: { telling: Telling; fresh: boolean }): ReactNode {
+  const lines = [
+    ...[telling.toldFor, telling.toldAgainst].map((text) => ({ text, kind: 'told' })),
+    ...telling.teaching.map((text) => ({ text, kind: 'aside' })),
+    { text: telling.standstill, kind: 'aside' },
+    ...telling.notes.map((text) => ({ text, kind: 'aside' })),
+  ].filter((line) => line.text !== '');
+  if (lines.length === 0) return null;
+  return (
+    <div className={`rd-told${fresh ? ' rd-in' : ''}`}>
+      {lines.map((line, i) => (
+        <p key={i} className={line.kind}>
+          {line.text}
+        </p>
+      ))}
+    </div>
   );
 }
 
@@ -732,7 +800,7 @@ function Ledger({ game, record, fresh }: { game: Game; record: ContestRecord; fr
   const rows: { key: string; label: string; tone: Tone; body: ReactNode }[] = [];
   const out = record.result === 'lost' || record.result === 'yielded';
 
-  if (has(record.spoils)) {
+  if (hasGoods(record.spoils)) {
     rows.push({
       key: 'spoils', label: 'Brought home', tone: 'good',
       body: (
@@ -743,7 +811,7 @@ function Ledger({ game, record, fresh }: { game: Game; record: ContestRecord; fr
       ),
     });
   }
-  if (has(record.spilt)) {
+  if (hasGoods(record.spilt)) {
     rows.push({
       key: 'spilt', label: 'No room for', tone: 'plain',
       body: (
@@ -754,12 +822,19 @@ function Ledger({ game, record, fresh }: { game: Game; record: ContestRecord; fr
       ),
     });
   }
-  if (has(record.losses)) rows.push({ key: 'losses', label: 'Lost', tone: 'bad', body: <Chips bundle={record.losses} h={h} sign="−" /> });
+  if (hasGoods(record.losses)) rows.push({ key: 'losses', label: 'Lost', tone: 'bad', body: <Chips bundle={record.losses} h={h} sign="−" /> });
   else if (out) rows.push({ key: 'losses', label: 'Lost', tone: 'plain', body: <p>Nothing: there was too little in the stores to take.</p> });
   if (record.settlers > 0) {
     rows.push({
       key: 'settlers', label: 'Settlers', tone: 'good',
       body: <p>{record.settlers === 1 ? 'One settler came' : `${record.settlers} settlers came`} to live in the city.</p>,
+    });
+  }
+  if (record.knowledge > 0) {
+    const who = wayOf(h, record.choice)?.party.called ?? 'the city';
+    rows.push({
+      key: 'learned', label: 'Learned', tone: 'good',
+      body: <p>{capital(who)} brought home {record.knowledge >= 0.5 ? `+${whole(record.knowledge)}` : 'a little'} knowledge.</p>,
     });
   }
   if (record.renown > 0) {
@@ -834,148 +909,95 @@ function Ledger({ game, record, fresh }: { game: Game; record: ContestRecord; fr
   );
 }
 
+/**
+ * One sheet in two states. While the party sets out it is a narrow card of
+ * three lines and nothing of how the day went is in it, or anywhere in the
+ * page. When the setting-out is over it is the whole account: one passage, one
+ * word, the plain lines, and what changed hands.
+ */
 function ContestSheet({ game, contest }: { game: Game; contest: ContestShow }): ReactNode {
-  const { record, telling, log, shown } = contest;
+  const { record, telling, log, march } = contest;
   const h = game.heritage;
-  const total = record.beats.length, done = shown >= total;
-  // Only a contest told just now arrives with a flourish: one loaded from a save, or come back to from the battle, is simply there.
-  const fresh = useRef(shown < total).current;
-  const lastRef = useRef<HTMLLIElement>(null);
-  const endingRef = useRef<HTMLParagraphElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  // A give-way has no beats, so it is "told" the moment it opens: only a telling with beats, already told on arrival, is one come back to.
-  const toldOnArrival = useRef(done && total > 0).current;
-  // When the telling was last finished before the player's eyes (0 if the sheet opened already told). The footer's buttons take the place of the hint
-  // that was clicked, so for a moment after that they ignore clicks: the second click of a double-click must not skip the reckoning.
-  const toldAt = useRef(0);
-  const tooSoon = (e: { detail: number }): boolean => e.detail > 1 || Date.now() - toldAt.current < 400;
-
-  // The telling: a beat every so often, until it is all told. Space and a click show the rest.
+  // Only a sheet that was mounted while the party was setting out rises into place: one loaded from a save, or come back to from the battle, is simply there.
+  const fresh = useRef(march).current;
+  // When the card or the sheet last appeared (on mounting, and again when the outcome takes the card's place). A click this soon after, or the second
+  // half of a double-click, is not meant: it must not pass the setting-out, or skip the reckoning.
+  const since = useRef(Date.now());
   useEffect(() => {
-    if (done) return undefined;
-    const timer = window.setTimeout(() => {
-      if (shown + 1 >= total) toldAt.current = Date.now();
-      game.showBeat(shown);
-    }, BEAT_MS);
-    return () => window.clearTimeout(timer);
-  }, [game, shown, done, total]);
+    since.current = Date.now();
+  }, [march]);
+  const tooSoon = (e: { detail: number }): boolean => e.detail > 1 || Date.now() - since.current < SETTLE_MS;
 
-  // Keep what has just arrived in view. When the telling has just ended the last beat, the climax, goes to the top with the ending and the reckoning under it.
-  // (A give-way has no beats and is never fresh: it stays at its arrival line.)
-  useEffect(() => {
-    if (!fresh) return;
-    if (!done) {
-      lastRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      return;
-    }
-    // The beat is still rising into place as this runs, so scrollIntoView would reckon from where it is mid-rise and overshoot: use its layout offset.
-    const el = lastRef.current, sc = scrollRef.current;
-    if (el && sc) sc.scrollTo({ top: Math.max(0, el.offsetTop - 8), behavior: 'smooth' });
-  }, [shown, done, fresh]);
-
-  // Coming back to a telling that is already told (from the battle, or after a reload): open on the ending, not on the arrival.
-  useEffect(() => {
-    if (toldOnArrival) endingRef.current?.scrollIntoView({ block: 'start' });
-  }, [toldOnArrival]);
-
-  const showRest = (): void => {
-    toldAt.current = Date.now();
-    for (let i = shown; i < total; i++) game.showBeat(i);
-  };
-
-  const matter = h.matters[record.matter];
-  const them = themOf(h, record.foe), who = capital(them);
-  let mine = 0, theirs = 0;
-  for (const b of record.beats.slice(0, shown)) {
-    if (b.result === 'won') mine += b.weight;
-    else if (b.result === 'lost') theirs += b.weight;
+  if (march) {
+    return (
+      <section
+        className="rd-contest setting-out"
+        role="dialog"
+        aria-label="The party sets out"
+        onClick={(e) => {
+          if (!tooSoon(e)) game.endMarch();
+        }}
+      >
+        <div className="rd-march">
+          <h2>{telling.sets}</h2>
+          <p className="rd-goes">
+            {telling.goes} {telling.meets}
+          </p>
+        </div>
+        <p className="rd-hint">Space, or a click, to go on.</p>
+      </section>
+    );
   }
 
+  const way = wayOf(h, record.choice);
+  const matter = h.matters[record.matter];
+  const them = themOf(h, record.foe);
   return (
-    <section className={`rd-contest${done ? ' told' : ''}`} role="dialog" aria-label="The contest" onClick={done ? undefined : showRest}>
+    <section className="rd-contest" role="dialog" aria-label="The contest">
       <header className="rd-chead">
         <small className="rd-eyebrow">
           Round {record.round} · {matter ? PLACE[matter.place] : 'The quarrel'}
         </small>
         <h2>{matter?.name ?? 'The quarrel'}</h2>
         <p className="rd-with">
-          <b>{who}</b> · {WAY_INFO[record.choice].name}
+          <b>{capital(them)}</b> · {(way ?? YIELD_INFO).name}
         </p>
-        {total > 0 && (
-          <div className="rd-score" aria-label={`Your city ${mine}, ${who} ${theirs}`}>
-            <div className="side">
-              <small>Your city</small>
-              <b key={mine} className="rd-pop">
-                {mine}
-              </b>
-            </div>
-            <div className="rd-pips" aria-hidden="true">
-              {record.beats.map((b, i) => (
-                <i key={i} className={`rd-pip${b.decisive ? ' decisive' : ''}${i < shown ? ` ${b.result}` : ''}`} />
-              ))}
-            </div>
-            <div className="side them">
-              <small>{who}</small>
-              <b key={theirs} className="rd-pop">
-                {theirs}
-              </b>
-            </div>
-          </div>
-        )}
       </header>
 
-      <div ref={scrollRef} className="rd-cscroll">
-        <p className="rd-arrival">{telling.arrival}</p>
-        {total > 0 && (
-          <ol className="rd-beats" aria-live="polite">
-            {record.beats.slice(0, shown).map((b, i) => (
-              <BeatStrip key={i} beat={b} line={telling.beats[i] ?? ''} choice={record.choice} them={them} fresh={fresh} innerRef={i === shown - 1 ? lastRef : undefined} />
-            ))}
-          </ol>
-        )}
-        {done && (
-          <>
-            <p ref={endingRef} className={`rd-ending${fresh ? ' rd-in' : ''}`}>
-              {telling.ending}
-            </p>
-            <Verdict record={record} them={them} fresh={fresh} />
-            <Ledger game={game} record={record} fresh={fresh} />
-          </>
-        )}
+      <div className="rd-cscroll">
+        <p className={`rd-passage ${record.result}${fresh ? ' rd-in' : ''}`}>{telling.passage.join(' ')}</p>
+        <Verdict record={record} them={them} host={way?.throws.kind === 'host'} fresh={fresh} />
+        <Told telling={telling} fresh={fresh} />
+        <Ledger game={game} record={record} fresh={fresh} />
       </div>
 
-      {done ? (
-        <footer className="rd-foot">
-          {log && (
-            <button
-              onClick={(e) => {
-                if (!tooSoon(e)) game.watchBattle();
-              }}
-            >
-              Watch the battle
-            </button>
-          )}
+      <footer className="rd-foot">
+        {log && (
           <button
-            className="primary"
             onClick={(e) => {
-              if (!tooSoon(e)) game.nextRound();
+              if (!tooSoon(e)) game.watchBattle();
             }}
           >
-            To the next dawn
+            Watch the battle
           </button>
-        </footer>
-      ) : (
-        <p className="rd-hint">Click, or press Space, to read on.</p>
-      )}
+        )}
+        <button
+          className="primary"
+          onClick={(e) => {
+            if (!tooSoon(e)) game.nextRound();
+          }}
+        >
+          To the next dawn
+        </button>
+      </footer>
     </section>
   );
 }
 
 /**
- * The telling of today's contest and, when it is told, the reckoning. It
- * reveals from `ui.contest.shown`, so Space (bound by the page) and a click
- * work on the same count. While the city is in the reckoning there is no
- * closing it: the way on is the next dawn.
+ * Today's contest: the party setting out, then the outcome. Space and Enter are
+ * bound by the page, not here. While the city is in the reckoning there is no
+ * closing the sheet: the way on is the next dawn.
  */
 export function Contest({ game }: { game: Game }): ReactNode {
   useStore(ui, (s) => s.tick);

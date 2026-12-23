@@ -4,19 +4,20 @@ import { EPOCHS, LAST_PLAYABLE_EPOCH, epochDef, type EpochDef } from '../data/ep
 import type { Heritage, HeritageId } from '../data/heritage';
 import type { MapDef, PlotDef } from '../data/map';
 import { BASE_STORAGE, RESOURCES, emptyBundle, type Bundle, type ResourceId } from '../data/resources';
-import type { BandDef, RivalDef, Tier, Way } from '../data/rivals';
+import type { BandDef, Hold, RivalDef, Tier } from '../data/rivals';
 import { TREES, masteryKey, techCost, type MasteryKey, type TechId, type TreeId } from '../data/techs';
 import { STANCES, WINGS, rankOf, type FoeDef, type Sector, type Stance, type UnitId, type Wing } from '../data/units';
-import { MEND_SHARE, MIN_CIVILIANS, battleSeed, canMarch, canStand, companyName, fieldArmy, firstPost, isReady, newArmy, nextNo, roomIn, soldiersOf, type ArmyState, type BattleRecord, type Company } from './army';
+import { YIELD, type Has, type WayDef, type WayId } from '../data/ways';
+import { MEND_SHARE, MIN_CIVILIANS, battleSeed, canStand, companyName, fieldArmy, firstPost, isReady, newArmy, nextNo, roomIn, soldiersOf, type ArmyState, type BattleRecord, type Company } from './army';
 import { simulate } from './battle/sim';
 import type { BattleLog, BattleSetup, SquadSetup } from './battle/types';
-import { ANNALS_MAX, FIRST_DAMAGE_ROUND, TRIALS, aweFavour, damageRoll, forecastOf, lossesOf, planContest, settlersOf, spoilsOf, type Annal, type Beat, type ContestRecord, type Forecast, type Plan } from './contest';
+import { ANNALS_MAX, FIRST_DAMAGE_ROUND, TRIALS, damageRoll, forecastOf, has, isOpen, lacksOf, lossesOf, planContest, settlersOf, spoilsBy, type Annal, type Beat, type ContestRecord, type Forecast, type Plan } from './contest';
 import { CHRONICLE_MAX, LOOM_DAYS, OWED_MAX, aspects, deal, effectMods, judge, newFortune, outcomeAt, priceOf, realise, strikeRoll, type FortuneState, type Realised } from './fortune';
 import {
   FEAR_NEEDS, FEAR_SHAKEN, FEAR_SLIP, GROW_DAYS, MAX_GROWN, driftOf, figuresOf, hostOf, lentBy, lost as lostTo, newRegion, nudge, regardOf, themOf, tierOf, tributeOf,
   won as wonOver, worthOf, type RegionState, type RivalState, type Shift,
 } from './region';
-import { CHOICES, RECENT_MATTERS, ROUND_MINUTES, arrivalOf, crewDays, isKnown, openMeetings, pickMeeting, type Choice, type DawnReport, type RoundState } from './round';
+import { RECENT_MATTERS, ROUND_MINUTES, arrivalOf, crewDays, isKnown, openMeetings, pickMeeting, type Choice, type DawnReport, type RoundState } from './round';
 import { addMods, totalMods, type Totals } from './tech';
 
 /**
@@ -179,7 +180,7 @@ export type CityEvent =
   /** The city has met its neighbour. The record is in `state.round.contest`. */
   | { type: 'contest'; foe: string; matter: string; choice: Choice; result: ContestRecord['result'] }
   /** A rival city has come into the city's orbit, or has left it. */
-  | { type: 'orbit'; rival: string; hold: Way }
+  | { type: 'orbit'; rival: string; hold: Hold }
   | { type: 'broke'; rival: string }
   /** What the cities in the city's orbit sent at dawn. */
   | { type: 'tribute'; from: string[]; goods: Bundle }
@@ -249,7 +250,7 @@ export function shortfall(have: Record<ResourceId, number>, cost: Bundle): Resou
 }
 
 /** What a city in the player's orbit sends at a dawn: the old tribute, scaled to a round. */
-function tributeToday(foe: FoeDef, hold: Way): Bundle {
+function tributeToday(foe: FoeDef, hold: Hold): Bundle {
   const out: Bundle = {};
   for (const [r, n] of Object.entries(tributeOf(foe, hold)) as [ResourceId, number][]) {
     const k = Math.round((n * ROUND_MINUTES) / 5);
@@ -1240,13 +1241,26 @@ export class City {
 
   // ---------------------------------------------------------------- contest
 
+  /**
+   * The ways of meeting a neighbour that the city's epoch lists, in the
+   * registry's order: whether each is open, what it still lacks if not, and
+   * whether it can be sent today.
+   */
+  ways(): { def: WayDef; open: boolean; lacks: Has[]; can: Result }[] {
+    return this.heritage.wayList
+      .filter((def) => def.epoch <= this.state.epoch)
+      .map((def) => ({ def, open: isOpen(this, def), lacks: lacksOf(this, def), can: this.canContend(def.id) }));
+  }
+
   /** What stands in the way of meeting today's neighbour this way, or OK. Giving way is never refused but in the reckoning. */
   canContend(choice: Choice): Result {
     const closed = this.closed();
     if (closed) return closed;
-    if (!CHOICES.includes(choice)) return no('There is no such way.');
+    const way = choice !== YIELD && Object.hasOwn(this.heritage.ways, choice) ? this.heritage.ways[choice] : undefined;
+    if (choice !== YIELD && !way) return no('There is no such way.');
     if (this.state.fortune.hand) return no("Fortune's hand is still on the table.");
-    if (choice === 'arms' && !canMarch(this.state.army)) return no('The city has no soldiers fit to march.');
+    if (way && !isOpen(this, way)) return no('That way is not open to the city yet.');
+    if (way?.needs && !way.needs.has.every((h) => has(this, h))) return no(way.needs.refusal);
     return OK;
   }
 
@@ -1285,7 +1299,7 @@ export class City {
     const check = this.canContend(choice);
     if (!check.ok) return check;
     const s = this.state, r = s.round, army = s.army, h = this.heritage;
-    const plan = this.plan(choice, 'today', TRIALS);
+    const plan = this.plan(choice, 'today', TRIALS), way = plan.way;
     const foe = h.foes[plan.meeting.foe] as FoeDef, matter = plan.matter, w = plan.figures.weight;
     const rival = h.rivals[foe.id], st = rival ? s.region.rivals[foe.id] : undefined;
 
@@ -1293,7 +1307,7 @@ export class City {
     let log: BattleLog | null = null, battle: BattleRecord | null = null;
     const beats: Beat[] = [];
     for (const b of plan.beats) {
-      if (b.decisive && choice === 'arms') {
+      if (b.decisive && way?.throws.kind === 'host') {
         const fought = this.fight(foe, plan.setup as BattleSetup);
         log = fought.log;
         battle = fought.record;
@@ -1310,16 +1324,18 @@ export class City {
     const result: ContestRecord['result'] = choice === 'yield' ? 'yielded' : points[0] > points[1] ? 'won' : points[0] < points[1] ? 'lost' : 'even';
     const sweep = beats.length > 0 && beats.every((b) => b.result === 'won');
     const rout = beats.length > 0 && beats.every((b) => b.result === 'lost');
-    let how: Way | null = null;
-    if (result === 'won') how = choice === 'arms' && battle?.winner === 0 && (battle.ending === 'awe' || battle.ending === 'terms') ? battle.ending : (choice as Way);
+    let how: WayId | null = null;
+    if (result === 'won' && way) how = way.throws.kind === 'host' && battle?.winner === 0 && (battle.ending === 'awe' || battle.ending === 'terms') ? battle.ending : choice;
     this.events.push({ type: 'contest', foe: foe.id, matter: matter.id, choice, result });
 
     // What changes hands.
     const spoils: Bundle = {}, spilt: Bundle = {};
-    let losses: Bundle = {}, favour = 0, settlers = 0, renown = 0, first = false, damaged: string | null = null, standing: Shift | null = null;
+    let losses: Bundle = {}, favour = 0, settlers = 0, knowledge = 0, renown = 0, first = false, damaged: string | null = null, standing: Shift | null = null;
     if (how) {
+      // What the win brings, by the way it is reckoned as.
+      const brings = (h.ways[how] as WayDef).brings;
       first = !army.beaten[foe.id];
-      const gain = spoilsOf(matter, w, how, sweep), extra = how === 'awe' ? aweFavour(w) : 0;
+      const gain = spoilsBy(matter, w, brings.share, sweep), extra = Math.round((brings.favour ?? 0) * w);
       if (extra > 0) gain.favour = (gain.favour ?? 0) + extra;
       const caps = this.economy.caps;
       for (const res of RESOURCES) {
@@ -1334,18 +1350,24 @@ export class City {
         if (got > put) spilt[res] = got - put;
       }
       favour = Math.min(extra, spoils.favour ?? 0);
-      if (how === 'awe') {
-        settlers = settlersOf(w, Math.floor(this.economy.housing - s.population));
+      if (brings.settlers) {
+        const room = Math.floor(this.economy.housing - s.population);
+        settlers = Math.min(Math.max(0, room), Math.round(brings.settlers * settlersOf(w, room)));
         s.population += settlers;
         this.cached = null;
+      }
+      if (brings.knowledge) {
+        // Knowledge comes in up to what the city can keep, as a dawn's does.
+        knowledge = Math.max(0, Math.min(Math.round(brings.knowledge * w), this.economy.insightCap - s.insight));
+        s.insight += knowledge;
       }
       if (first) {
         renown = foe.renown;
         army.renown += renown;
       }
       army.beaten[foe.id] = (army.beaten[foe.id] ?? 0) + 1;
-      army.how[foe.id] = how;
-      if (rival && st) standing = wonOver(rival, st, how, r.no);
+      army.how[foe.id] = brings.hold;
+      if (rival && st) standing = wonOver(rival, st, brings, r.no);
     } else if (result === 'lost' || result === 'yielded') {
       losses = lossesOf(matter, w, s.resources);
       for (const res of RESOURCES) s.resources[res] = Math.max(0, s.resources[res] - (losses[res] ?? 0));
@@ -1365,6 +1387,7 @@ export class City {
     const record: ContestRecord = {
       round: r.no, foe: foe.id, matter: matter.id, choice, how, beats, points, result, sweep, rout, first,
       spoils, spilt, losses, favour, settlers, renown, damaged, standing, battle, seed: s.seed,
+      sent: plan.sent, leans: plan.leans, knowledge,
     };
     r.contest = record;
     r.phase = 'reckoning';

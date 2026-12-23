@@ -2,16 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { SPOILS_SHARE } from '../src/core/army';
 import { City, type CityState } from '../src/core/city';
 import {
-  FIRST_DAMAGE_ROUND, LEAST, LOSS_SHARE, MIN_STAKE_WEIGHT, STAKE, SUREST, aweFavour, beatChance, damageRoll, lossesOf, spoilsOf, stakeShare, tell,
-  thingName, type ContestRecord,
+  FIRST_DAMAGE_ROUND, LEAST, LOSS_SHARE, MIN_STAKE_WEIGHT, STAKE, SUREST, aweFavour, beatChance, damageRoll, leanLines, lossesOf, sentLine, sentName, spoilsBy,
+  spoilsOf, stakeShare, tell, thingName, toldName, type Beat, type ContestRecord, type Sent, type Telling, type ThingRef,
 } from '../src/core/contest';
-import { figuresOf } from '../src/core/region';
-import { CHOICES, type Choice } from '../src/core/round';
+import { figuresOf, themOf } from '../src/core/region';
+import { mix32 } from '../src/core/rng';
+import { choicesOf, type Choice } from '../src/core/round';
+import { ASPECT_INFO, type AspectId } from '../src/data/cards/types';
 import { AEGEAN, HERITAGE_LIST, type Heritage } from '../src/data/heritages';
 import { RESOURCES, type Bundle } from '../src/data/resources';
 import type { TechId } from '../src/data/techs';
+import { AT, CROSS } from '../src/data/telling';
 import type { UnitId } from '../src/data/units';
-import { H } from './helpers';
+import { YIELD } from '../src/data/ways';
+import { H, open } from './helpers';
 
 const found = (h: Heritage = H, seed = 1): City => new City(h, City.found(h, seed));
 
@@ -231,8 +235,8 @@ describe('forecast', () => {
     city.drain();
     const before = JSON.stringify(city.state);
     const firsts = new Map<string, unknown>();
-    for (const way of CHOICES) for (const when of ['today', 'tomorrow'] as const) firsts.set(`${way}:${when}`, city.forecast(way, when));
-    for (const way of CHOICES) {
+    for (const way of choicesOf(H)) for (const when of ['today', 'tomorrow'] as const) firsts.set(`${way}:${when}`, city.forecast(way, when));
+    for (const way of choicesOf(H)) {
       for (const when of ['today', 'tomorrow'] as const) {
         expect(city.forecast(way, when)).toEqual(firsts.get(`${way}:${when}`));
         // A city that never forecast before reads it the same.
@@ -334,7 +338,7 @@ describe('spoils and losses', () => {
           const r = contend(city, way);
           if (r.result !== 'won') continue;
           wins++;
-          const gain = spoilsOf(h.matters[r.matter]!, w, r.how!, r.sweep);
+          const gain = spoilsBy(h.matters[r.matter]!, w, h.ways[r.how!]!.brings.share, r.sweep);
           if (r.how === 'awe') gain.favour = (gain.favour ?? 0) + aweFavour(w);
           for (const res of RESOURCES) {
             const got = r.spoils[res] ?? 0, lost = r.spilt[res] ?? 0;
@@ -396,18 +400,130 @@ describe('spoils and losses', () => {
 
 describe('the telling', () => {
   const SENTENCE = /^[A-Z‘“'"][^{}]*[.!?’”'"]$/;
+  /** Words of the rules that a telling never says. A whole word only: "gave ground" and "barely beaten" are words of the lines. */
+  const RULES = /\b(test|beat|point|round|aspect)s?\b/i;
+  /** A name with its article doubled, or a unit's "The" kept after "your". */
+  const DOUBLED = /\b([Yy]our|[Tt]he) The\b/;
+  /** What is left of a line once the ordinals of companies' names are taken out: it must hold no digit. */
+  const unordinal = (line: string): string => line.replace(/\b\d+(st|nd|rd|th)\b/g, '');
+  const plain = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+  const orList = (xs: readonly string[]): string => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
 
-  function check(h: Heritage, r: ContestRecord): void {
-    const t = tell(h, r);
-    expect(t.arrival, 'arrival').toMatch(SENTENCE);
-    expect(t.ending, 'ending').toMatch(SENTENCE);
-    expect(t.beats).toHaveLength(r.beats.length);
-    for (const line of t.beats) {
-      expect(line).toMatch(SENTENCE);
-      expect(line).not.toContain('{');
+  const ord = (r: ContestRecord): Beat[] => r.beats.filter((b) => !b.decisive);
+  const decisive = (r: ContestRecord): Beat => r.beats.find((b) => b.decisive)!;
+  /** Which tail the rules give a record: a thing of the city's named for it, against it, both, or neither. */
+  function tailOf(r: ContestRecord): 'both' | 'for' | 'against' | null {
+    const f = ord(r).some((b) => b.result === 'won' && b.thing.kind !== 'none'), a = ord(r).some((b) => b.result === 'lost' && b.thing.kind !== 'none');
+    return f && a ? 'both' : f ? 'for' : a ? 'against' : null;
+  }
+
+  /** A city's contests, by every way open to it: a new city's first among them, and some days later. */
+  function contests(h: Heritage): { record: ContestRecord; first: boolean }[] {
+    const out: { record: ContestRecord; first: boolean }[] = [];
+    for (let seed = 1; seed <= 8; seed++) {
+      const fresh = found(h, seed);
+      pass(fresh);
+      out.push({ record: contend(fresh, (['terms', 'awe', 'yield'] as Choice[])[seed % 3]!), first: true });
+      for (const way of choicesOf(h)) {
+        if (way === 'arms') {
+          out.push({ record: contend(host(h, seed, seed % 2 ? ['spear', 'skirmish'] : ['priest', 'spear']), 'arms'), first: false });
+          continue;
+        }
+        const city = way === YIELD ? found(h, seed) : open(found(h, seed), way);
+        pass(city);
+        out.push({ record: contend(city, way), first: false });
+        city.nextRound();
+        pass(city);
+        out.push({ record: contend(city, way), first: false });
+      }
+      // The way's own companies: heralds and singers.
+      out.push({ record: contend(host(h, seed, ['envoy', 'envoy']), 'terms'), first: false });
+      out.push({ record: contend(host(h, seed, ['priest']), 'awe'), first: false });
+      // A city grown enough to have every way open, some days running.
+      const grown = found(h, seed);
+      for (const way of ['bounty', 'trade', 'works', 'learning']) open(grown, way);
+      for (let day = 0; day < 4; day++) {
+        if (day) grown.nextRound();
+        pass(grown);
+        out.push({ record: contend(grown, (['trade', 'works', 'bounty', 'learning', 'awe', 'terms'] as Choice[])[(seed + day) % 6]!), first: false });
+      }
+    }
+    return out;
+  }
+
+  function check(h: Heritage, r: ContestRecord, first: boolean): Telling {
+    const t = tell(h, r), what = `${r.choice} ${r.matter} ${r.result}`;
+    expect(tell(h, plain(r)), 'a reload tells the same').toEqual(t);
+    expect(JSON.stringify(t), what).not.toContain('undefined');
+    for (const line of [...t.passage, t.goes, t.toldFor, t.toldAgainst, t.sets, t.meets]) expect(line, what).not.toMatch(DOUBLED);
+    if (r.choice === YIELD) {
+      expect(t.passage, what).toHaveLength(2);
+      expect([t.for, t.against, t.teaching, t.notes]).toEqual([[], [], [], []]);
+      expect([t.sets, t.goes, t.meets, t.toldFor, t.toldAgainst, t.standstill]).toEqual(['', '', '', '', '', '']);
+    } else expect(t.passage, what).toHaveLength(3);
+    for (const line of t.passage) {
+      expect(line, what).toMatch(SENTENCE);
+      expect(line, what).not.toContain('{');
       // One sentence: nothing ends and starts again within it.
       expect(line.slice(0, -1), line).not.toMatch(/[.!?]\s+[A-Z]/);
+      expect(unordinal(line), line).not.toMatch(/\d/);
+      expect(line, line).not.toMatch(RULES);
+      expect(line, line).not.toContain('knowledge of');
     }
+    if (r.choice === YIELD) return t;
+
+    const dec = decisive(r), way = h.ways[r.choice]!, tail = tailOf(r), matter = h.matters[r.matter]!;
+    // A new city has nothing to name, so its first sentence ends at the place.
+    if (first) {
+      expect(tail, what).toBeNull();
+      expect(t.passage[0], what).toMatch(new RegExp(`${AT[matter.place]}\\.$`));
+    }
+    // The cross words, only where what stood behind the party and its trial went opposite ways.
+    const crossed = way.throws.kind !== 'host' && ((tail === 'for' && dec.result === 'lost') || (tail === 'against' && dec.result === 'won'));
+    expect(CROSS.some((c) => t.passage[1]!.startsWith(c)), `${what}: ${t.passage[1]}`).toBe(crossed);
+    for (const line of [t.passage[0]!, t.passage[2]!]) expect(CROSS.some((c) => line.startsWith(c)), line).toBe(false);
+
+    // What told for and against.
+    expect(t.for.length).toBeLessThanOrEqual(3);
+    expect(t.against.length).toBeLessThanOrEqual(3);
+    expect(t.for[0]?.own === true, what).toBe(dec.result === 'won');
+    expect(t.against[0]?.own === true, what).toBe(dec.result === 'lost');
+    expect([...t.for, ...t.against].filter((x) => x.own).length).toBe(dec.result === 'held' ? 0 : 1);
+    // A test the city had nothing for is named on neither side, won or lost.
+    expect([...t.for, ...t.against].some((x) => x.bare), what).toBe(false);
+    const wonThings = ord(r).filter((b) => b.result === 'won' && b.thing.kind !== 'none').length;
+    expect(t.for.filter((x) => !x.own)).toHaveLength(Math.min(wonThings, dec.result === 'won' ? 2 : 3));
+    if (t.for.length) expect(t.toldFor).toMatch(/^Told for you: .+\.$/);
+    else expect(t.toldFor).toBe('Nothing told for you.');
+    expect(t.toldFor === 'Nothing told for you.').toBe(dec.result !== 'won' && wonThings === 0);
+    // No thing is named twice, in a line or across the two.
+    const names = [...t.for, ...t.against].map((x) => x.mine);
+    expect(new Set(names).size, names.join(' / ')).toBe(names.length);
+    for (const line of [t.toldFor, t.toldAgainst]) expect(line, line).not.toContain('knowledge of');
+    const lacked = ord(r).some((b) => b.result === 'lost' && b.thing.kind === 'none');
+    if (t.against.length) expect(t.toldAgainst).toMatch(/^Told against you: .+\.$/);
+    else expect(t.toldAgainst).toBe(lacked ? 'Told against you: only what the city lacks.' : 'Nothing told against you.');
+    expect(t.toldAgainst === 'Told against you: only what the city lacks.').toBe(t.against.length === 0 && lacked);
+    // One teaching line at most, naming every aspect the city had nothing for, in the matter's order.
+    const lacking = matter.aspects.filter((a) => ord(r).some((b) => b.aspect === a && b.thing.kind === 'none')).map((a) => ASPECT_INFO[a].name.toLowerCase());
+    expect(t.teaching).toEqual(lacking.length ? [`The city has nothing yet that counts for ${orList(lacking)}.`] : []);
+    expect(t.standstill !== '').toBe(dec.result === 'held');
+    expect(t.notes).toEqual(leanLines(h, way, r.leans, r.foe));
+    for (const line of [t.toldFor, t.toldAgainst, ...t.teaching, ...t.notes, t.standstill].filter((x) => x !== '')) expect(line).toMatch(SENTENCE);
+
+    // Who went, in words.
+    expect(t.goes, t.goes).toMatch(/\.$/);
+    expect(unordinal(t.goes), t.goes).not.toMatch(/\d/);
+    expect(t.goes, t.goes).not.toMatch(/.The chorus/);
+    expect(t.goes).toBe(sentLine(h, way, r.sent));
+    expect(t.meets).toBe(`To meet ${themOf(h, r.foe)}.`);
+    expect(t.sets).toBe(r.sent.bare ? way.party.setsBare : way.party.sets);
+
+    // Marked bare by a way that has no word for it, it still says something.
+    const bare = tell(h, { ...r, sent: { ...r.sent, bare: true } });
+    expect(JSON.stringify(bare), `bare ${what}`).not.toContain('undefined');
+    expect(bare.goes.length).toBeGreaterThan(1);
+    return t;
   }
 
   it('names the city\'s things as they read in the middle of a sentence', () => {
@@ -426,31 +542,223 @@ describe('the telling', () => {
     for (const h of HERITAGE_LIST) for (const t of h.techList) expect(thingName(h, { kind: 'tech', tech: t.id }, 'craft'), t.id).not.toContain('&');
   });
 
+  it('names a discovery in the telling by its own name, in lower case', () => {
+    expect(toldName(H, { kind: 'tech', tech: 'shrines' }, 'faith')).toBe('your ancestor shrines');
+    expect(toldName(H, { kind: 'tech', tech: 'sowing' }, 'plenty')).toBe('your sowing and harvest');
+    expect(toldName(H, { kind: 'tech', tech: 'council' }, 'order')).toBe('your council of elders');
+    expect(AEGEAN.techs.assembly.name).toBe('The Assembly');
+    expect(toldName(AEGEAN, { kind: 'tech', tech: 'assembly' }, 'order')).toBe('your assembly');
+    for (const h of HERITAGE_LIST) {
+      for (const t of h.techList) {
+        const name = toldName(h, { kind: 'tech', tech: t.id }, 'craft');
+        expect(name, t.id).toMatch(/^your [a-z]/);
+        expect(name, t.id).not.toMatch(/knowledge of|&|^your the /);
+      }
+      // Anything else is named as everywhere.
+      const others: ThingRef[] = [{ kind: 'building', building: 'market', level: 3 }, { kind: 'company', unit: 'priest', no: 1 }, { kind: 'host', companies: 2 }, { kind: 'none' }];
+      for (const x of others) expect(toldName(h, x, 'trade')).toBe(thingName(h, x, 'trade'));
+    }
+  });
+
   for (const h of HERITAGE_LIST) {
-    it(`tells every contest of ${h.name} one sentence a beat, with nothing left to fill`, () => {
-      let told = 0;
-      for (let seed = 1; seed <= 100; seed++) {
-        // A new city's first contest, by each way in turn.
-        const city = found(h, seed);
-        pass(city);
-        const way = (['terms', 'awe', 'yield'] as Choice[])[seed % 3]!;
-        check(h, contend(city, way));
-        told++;
-        // And a while later, against whoever comes.
-        for (let i = 0; i < 6; i++) {
-          city.nextRound();
-          pass(city);
-          check(h, contend(city, (['awe', 'terms', 'yield'] as Choice[])[(seed + i) % 3]!));
-          told++;
-        }
+    it(`tells every contest of ${h.name} in three whole sentences, with two plain lines under them`, () => {
+      const all = contests(h);
+      expect(all.length).toBeGreaterThanOrEqual(100);
+      const ways = new Set<string>(), results = new Set<string>(), tails = new Set<string | null>();
+      for (const { record, first } of all) {
+        check(h, record, first);
+        ways.add(record.choice);
+        results.add(record.result);
+        tails.add(tailOf(record));
       }
-      // By arms, with and without singers.
-      for (let seed = 1; seed <= 20; seed++) {
-        const city = host(h, seed, seed % 2 ? ['spear', 'spear'] : ['priest', 'spear']);
-        check(h, contend(city, 'arms'));
-        told++;
-      }
-      expect(told).toBeGreaterThanOrEqual(100);
+      // Every way among them, every ending, and every kind of tail.
+      expect([...ways].sort()).toEqual([...choicesOf(h)].sort());
+      expect([...results].sort()).toEqual(['even', 'lost', 'won', 'yielded']);
+      expect([...tails].sort()).toEqual([null, 'against', 'both', 'for'].sort());
+    }, 60000);
+  }
+
+  it('says who went in words, with no number of men', () => {
+    const host: Sent = {
+      bands: [{ unit: 'spear', heads: 30 }, { unit: 'skirmish', heads: 20 }, { unit: 'spear', heads: 25 }, { unit: 'archer', heads: 20 }, { unit: 'spear', heads: 30, ally: 'upriver', heritage: 'two-rivers' }],
+      bare: false, arms: [],
+    };
+    expect(sentLine(H, H.ways.arms!, host)).toBe('Spearmen, Slingers and Archers, with Spearmen of Ubara.');
+    // A company lent by a city of another people is named as that people names it.
+    expect(sentLine(H, H.ways.arms!, { bands: [{ unit: 'priest', heads: 10 }, { unit: 'spear', heads: 30, ally: 'sealords', heritage: 'aegean' }], bare: false, arms: [] }))
+      .toBe(`${H.units.priest.name}, with Spearmen of the Landing.`);
+    expect(sentLine(AEGEAN, AEGEAN.ways.arms!, { bands: [{ unit: 'spear', heads: 30 }, { unit: 'priest', heads: 10 }], bare: false, arms: [] })).toBe('Spearmen and Chorus.');
+    expect(sentLine(H, H.ways.terms!, { bands: [{ unit: 'envoy', heads: 6, no: 1 }, { unit: 'envoy', heads: 5, no: 2 }], bare: false, arms: [] })).toBe('1st Heralds and 2nd Heralds.');
+    expect(sentLine(AEGEAN, AEGEAN.ways.awe!, { bands: [{ unit: 'priest', heads: 8, no: 1 }], bare: false, arms: [] })).toBe('1st Chorus.');
+    expect(sentLine(H, H.ways.terms!, { bands: [{ unit: null, heads: 3 }], bare: true, arms: [] })).toBe('Elders of the city, for want of heralds.');
+    expect(sentLine(H, H.ways.awe!, { bands: [{ unit: null, heads: 3 }], bare: true, arms: [] })).toBe('Elders of the city, for want of singers.');
+    const traders: Sent = {
+      bands: [{ unit: null, heads: 4 }, { unit: null, heads: 4, by: { kind: 'tech', tech: 'donkeys' } }, { unit: null, heads: 4, by: { kind: 'building', building: 'market', level: 3 } }],
+      bare: false, arms: [],
+    };
+    expect(sentLine(H, H.ways.trade!, traders)).toBe('Your traders, the more of them for your knowledge of pack donkeys and your market hall.');
+    expect(sentLine(H, H.ways.trade!, { bands: [{ unit: null, heads: 4 }], bare: false, arms: [] })).toBe('Your traders.');
+    expect(sentLine(H, H.ways.terms!, { bands: [], bare: false, arms: [] })).toBe('Your heralds.');
+    // Marked bare where the way has no word for it: the plain one.
+    expect(sentLine(H, H.ways.trade!, { bands: [{ unit: null, heads: 4 }], bare: true, arms: [] })).toBe('Your traders.');
+  });
+
+  it('names who went as the passage first names them', () => {
+    const r = (h: Heritage, choice: Choice, sent: Sent): ContestRecord => ({ ...made(h, {}), choice, sent });
+    expect(sentName(H, r(H, 'arms', { bands: [{ unit: 'spear', heads: 30 }], bare: false, arms: [] }))).toBe('your host');
+    expect(sentName(H, r(H, 'terms', { bands: [{ unit: 'envoy', heads: 6, no: 1 }], bare: false, arms: [] }))).toBe('your 1st Heralds');
+    expect(sentName(AEGEAN, r(AEGEAN, 'awe', { bands: [{ unit: 'priest', heads: 8, no: 1 }], bare: false, arms: [] }))).toBe('your 1st Chorus');
+    expect(sentName(H, r(H, 'terms', { bands: [{ unit: null, heads: 3 }], bare: true, arms: [] }))).toBe('your elders');
+    expect(sentName(H, r(H, 'terms', { bands: [], bare: false, arms: [] }))).toBe('your heralds');
+    expect(sentName(H, r(H, 'bounty', { bands: [{ unit: null, heads: 4 }], bare: false, arms: [] }))).toBe('your porters');
+    expect(sentName(H, r(H, 'bounty', { bands: [{ unit: null, heads: 4 }], bare: true, arms: [] }))).toBe('your porters');
+    expect(sentName(H, r(H, YIELD, { bands: [], bare: false, arms: [] }))).toBe('');
+  });
+
+  it('says what leaned on the day: the way at home, and a neighbour proud of what it throws', () => {
+    const trade = H.ways.trade!;
+    expect(leanLines(H, trade, { home: false, proud: false }, 'kesh')).toEqual([]);
+    expect(leanLines(H, trade, { home: true, proud: true }, 'kesh')).toEqual([trade.home, 'Nobody is prouder of their trade than Keshur.']);
+    expect(leanLines(AEGEAN, AEGEAN.ways.works!, { home: false, proud: true }, 'citadel')).toEqual(['Nobody is prouder of their works than Akra.']);
+    // Learning is at home nowhere, and singing is answered by the ear.
+    expect(leanLines(H, H.ways.learning!, { home: true, proud: false }, 'kesh')).toEqual([]);
+    expect(leanLines(H, H.ways.awe!, { home: true, proud: true }, 'kesh')).toEqual([H.ways.awe!.home]);
+  });
+
+  // ---- The brief's own samples (section 7.3), made again from records built by hand.
+
+  const beat = (aspect: AspectId, decisive: boolean, result: Beat['result'], thing: ThingRef, mine: number, theirs: number, line = 0): Beat =>
+    ({ aspect, decisive, weight: 1, mine, theirs, chance: 0.5, held: 0, roll: 0.5, result, thing, line });
+  function made(h: Heritage, change: Partial<ContestRecord>): ContestRecord {
+    return {
+      round: 5, foe: h.rivalList[0]!.id, matter: h.matterList[0]!.id, choice: 'terms', how: null, beats: [], points: [0, 0], result: 'won', sweep: false, rout: false, first: false,
+      spoils: {}, spilt: {}, losses: {}, favour: 0, settlers: 0, renown: 0, damaged: null, standing: null, battle: null, seed: 1,
+      sent: { bands: [], bare: false, arms: [] }, leans: { home: false, proud: false }, knowledge: 0, ...change,
+    };
+  }
+  /** A city's seed that picks these lines of each set on this day: the met line, the tail and the cross words by their salts, and the giving-way line by itself. */
+  function seedFor(round: number, picks: { met?: number; tail?: number; cross?: number; yields?: number }): number {
+    for (let seed = 1; seed < 100000; seed++) {
+      const k = mix32(seed ^ round);
+      if (picks.met !== undefined && mix32(k + 1) % 3 !== picks.met) continue;
+      if (picks.tail !== undefined && mix32(k + 2) % 3 !== picks.tail) continue;
+      if (picks.cross !== undefined && mix32(k + 4) % 3 !== picks.cross) continue;
+      if (picks.yields !== undefined && k % 4 !== picks.yields) continue;
+      return seed;
+    }
+    throw new Error('no such seed');
+  }
+
+  it('tells the toll at the landing, won by terms, as the brief does', () => {
+    const r = made(H, {
+      foe: 'kesh', matter: 'the-landing-toll', choice: 'terms', how: 'terms', result: 'won', seed: seedFor(5, { met: 0, tail: 0 }),
+      beats: [
+        beat('trade', false, 'won', { kind: 'building', building: 'market', level: 3 }, 6, 3),
+        beat('order', false, 'lost', { kind: 'building', building: 'storehouse', level: 1 }, 1, 4),
+        beat('order', true, 'won', { kind: 'company', unit: 'envoy', no: 1 }, 5, 4, 1),
+      ],
+      sent: { bands: [{ unit: 'envoy', heads: 6, no: 1 }], bare: false, arms: [] },
     });
+    const t = tell(H, r);
+    expect(t.passage).toEqual([
+      'Your 1st Heralds went to speak with Keshur by the water, with your market hall on your side, though your raised granary had counted for little.',
+      'Every objection they raised was answered by your heralds, and at last they raised no more.',
+      'The tolls were set by your measure, and the boats paid at your landing.',
+    ]);
+    expect([t.toldFor, t.toldAgainst]).toEqual(['Told for you: your heralds and your market hall.', 'Told against you: your raised granary.']);
+    expect([t.sets, t.goes, t.meets]).toEqual(['The heralds go out', '1st Heralds.', 'To meet Keshur.']);
+    expect([t.teaching, t.standstill, t.notes]).toEqual([[], '', []]);
+  });
+
+  it('tells a new city routed by terms with no heralds, and the same matter given way, as the brief does', () => {
+    const r = made(H, {
+      foe: 'herders', matter: 'flocks-in-the-barley', choice: 'terms', result: 'lost', rout: true, seed: seedFor(1, { met: 0 }), round: 1,
+      beats: [beat('plenty', false, 'lost', { kind: 'none' }, 0, 2), beat('might', false, 'lost', { kind: 'none' }, 0, 2), beat('order', true, 'lost', { kind: 'none' }, 0, 1, 2)],
+      sent: { bands: [{ unit: null, heads: 3 }], bare: true, arms: [] },
+    });
+    const t = tell(H, r);
+    expect(t.passage).toEqual([
+      'Your elders went to speak with the hill herders in the fields.',
+      'When the talking was done, the argument had gone the other way.',
+      'The barley was grazed to the stubble, and the herdsmen kept to their claim.',
+    ]);
+    expect([t.toldFor, t.toldAgainst]).toEqual(['Nothing told for you.', 'Told against you: your elders.']);
+    expect(t.teaching).toEqual(['The city has nothing yet that counts for plenty or might.']);
+    expect([t.sets, t.goes]).toEqual(['The elders go out to speak', 'Elders of the city, for want of heralds.']);
+
+    const gave = tell(H, { ...r, choice: YIELD, result: 'yielded', beats: [], sent: { bands: [], bare: false, arms: [] }, seed: seedFor(1, { yields: 2 }) });
+    expect(gave.passage).toEqual([
+      'You let the hill herders have the matter, and the city went on with its day.',
+      'The barley was grazed to the stubble, and the herdsmen kept to their claim.',
+    ]);
+    expect([gave.toldFor, gave.toldAgainst, gave.standstill, gave.for, gave.against, gave.teaching]).toEqual(['', '', '', [], [], []]);
+  });
+
+  it('names no test the city had nothing for, and says what it lacked in one line', () => {
+    // A new city wins the bounty of the fields with nothing to show for it, and loses the rest.
+    const bareWin = made(H, {
+      foe: 'herders', matter: 'flocks-in-the-barley', choice: 'terms', result: 'lost', seed: seedFor(1, { met: 0 }), round: 1,
+      beats: [beat('plenty', false, 'won', { kind: 'none' }, 0, -1), beat('might', false, 'lost', { kind: 'none' }, 0, 2), beat('order', true, 'lost', { kind: 'none' }, 0, 1, 2)],
+      sent: { bands: [{ unit: null, heads: 3 }], bare: true, arms: [] },
+    });
+    const t = tell(H, bareWin);
+    expect([t.toldFor, t.toldAgainst, t.teaching]).toEqual(['Nothing told for you.', 'Told against you: your elders.', ['The city has nothing yet that counts for plenty or might.']]);
+    expect(t.for).toEqual([]);
+    // Its elders' trial won: they alone are named for it, and only the lack against it.
+    const won = tell(H, { ...bareWin, result: 'even', beats: bareWin.beats.map((b) => (b.decisive ? { ...b, result: 'won' as const } : b)) });
+    expect([won.toldFor, won.toldAgainst]).toEqual(['Told for you: your elders.', 'Told against you: only what the city lacks.']);
+    // Three aspects lacking, in the matter's order.
+    const lady = AEGEAN.matters['festival-of-the-lady']!;
+    expect(lady.aspects).toEqual(['faith', 'craft', 'order']);
+    const square = made(AEGEAN, {
+      foe: 'nextbay', matter: lady.id, choice: 'awe', result: 'lost',
+      beats: [...lady.aspects].reverse().map((a) => beat(a, false, 'lost', { kind: 'none' }, 0, 2)).concat(beat('faith', true, 'lost', { kind: 'none' }, 0, 2)),
+      sent: { bands: [{ unit: null, heads: 3 }], bare: true, arms: [] },
+    });
+    expect(tell(AEGEAN, square).teaching).toEqual(['The city has nothing yet that counts for faith, craft or order.']);
+    // A discovery in the passage and the lines is named by its own name.
+    const levy = tell(H, { ...bareWin, seed: seedFor(1, { met: 0, tail: 0 }), beats: [beat('plenty', false, 'lost', { kind: 'none' }, 0, 2), beat('might', false, 'won', { kind: 'tech', tech: 'levy' }, 2, 1), bareWin.beats[2]!] });
+    expect(levy.passage[0]).toBe('Your elders went to speak with the hill herders in the fields, with your militia levy on your side.');
+    expect([levy.toldFor, levy.teaching]).toEqual(['Told for you: your militia levy.', ['The city has nothing yet that counts for plenty.']]);
+  });
+
+  it('puts the cross words before a trial that went against what stood behind the party, and tells a drawn battle', () => {
+    // Even, by bounty: both things against, and the feast won all the same.
+    const both = made(H, {
+      foe: 'upriver', matter: 'the-boundary-stones', choice: 'bounty', result: 'even', seed: seedFor(5, { met: 0, tail: 0, cross: 0 }),
+      beats: [
+        beat('order', false, 'lost', { kind: 'building', building: 'storehouse', level: 1 }, 1, 3),
+        beat('works', false, 'lost', { kind: 'building', building: 'house', level: 2 }, 1, 2),
+        beat('plenty', true, 'won', { kind: 'none' }, 3, 2, 0),
+      ],
+      sent: { bands: [{ unit: null, heads: 4 }], bare: false, arms: [] },
+    });
+    const t = tell(H, both);
+    // The tail names the thing that told most against: the raised granary, by more than the reed house.
+    expect(t.passage[0]).toBe('Your porters carried bread and full jars to Ubara in the fields, though your raised granary had counted for little.');
+    expect(t.passage[1]).toBe('Even so, the feast was long, and by the end of it Ubara spoke as guests do.');
+    expect(t.passage[2]).toBe('The stones were set in a new line, halfway between the two old claims.');
+    expect([t.toldFor, t.toldAgainst]).toEqual(['Told for you: your porters.', 'Told against you: your raised granary and your reed house.']);
+
+    // A drawn battle, works for and craft against.
+    const drawn = made(H, {
+      foe: 'kesh', matter: h2('works', 'craft', 'gate'), choice: 'arms', result: 'even', seed: seedFor(5, { met: 1, tail: 0 }),
+      beats: [
+        beat('works', false, 'won', { kind: 'building', building: 'ziggurat', level: 2 }, 4, 2),
+        beat('craft', false, 'lost', { kind: 'building', building: 'brickyard', level: 2 }, 1, 3),
+        beat('might', true, 'held', { kind: 'host', companies: 2 }, 5, 5, 0),
+      ],
+      sent: { bands: [{ unit: 'spear', heads: 30 }], bare: false, arms: [] },
+    });
+    const d = tell(H, drawn);
+    expect(d.passage[0]).toBe('The horns were sounded, and your companies formed their ranks in sight of Keshur at the gate, with your second terrace on your side, though your brickfield had counted for little.');
+    expect(d.passage[1]).toBe('All day your host and Keshur struggled, and neither could break the other.');
+    expect([d.toldFor, d.toldAgainst, d.standstill]).toEqual(['Told for you: your second terrace.', 'Told against you: your brickfield.', 'Your host and theirs fought to a standstill.']);
+    expect([d.for.some((x) => x.own), d.against.some((x) => x.own)]).toEqual([false, false]);
+  });
+
+  /** The first matter of the Land of Two Rivers in these aspects at this place. */
+  function h2(a: AspectId, b: AspectId, place: string): string {
+    return H.matterList.find((m) => m.aspects.includes(a) && m.aspects.includes(b) && m.place === place)!.id;
   }
 });

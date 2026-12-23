@@ -2,8 +2,9 @@ import { ASPECTS, type AspectId } from '../data/cards/types';
 import type { Heritage } from '../data/heritage';
 import { heritageOf } from '../data/heritages';
 import { RESOURCES, type Bundle } from '../data/resources';
-import { TEMPERS, type RivalDef, type Tier, type Way } from '../data/rivals';
+import { TEMPERS, type Hold, type RivalDef, type Tier } from '../data/rivals';
 import { VETERANCY, isPeaceful, unitWorth, type FoeDef } from '../data/units';
+import type { Answers, Brings } from '../data/ways';
 import { companyName, foeArmy } from './army';
 import type { ArmySetup, SquadSetup } from './battle/types';
 
@@ -33,12 +34,6 @@ export const DRIFT_LEAST = -60;
 export const ENEMY_AT = -40;
 export const RESPECT_AT = 25;
 
-/**
- * What a contest won against a rival is worth in standing, before its temper
- * is counted. A city is met one round in three at most, so each meeting has to
- * count.
- */
-export const WON: Readonly<Record<Way, number>> = { arms: 90, terms: 75, awe: 70 };
 /** What a contest lost to a rival, or given up, costs with it. */
 export const LOST = -10;
 /** What any lost battle costs with every city held by fear. */
@@ -60,7 +55,7 @@ export const STRONG = 1.3;
 export const WEAK = 0.8;
 
 /** The share of its prize a city in orbit sends each dawn, by what holds it. */
-export const TRIBUTE: Readonly<Record<Way, number>> = { arms: 0.15, terms: 0.12, awe: 0.08 };
+export const TRIBUTE: Readonly<Record<Hold, number>> = { arms: 0.15, terms: 0.12, awe: 0.08 };
 /** Favour a dawn, for each point of its renown, from a city held by admiration. */
 export const ADMIRERS_FAVOUR = 2;
 
@@ -68,7 +63,7 @@ export interface RivalState {
   /** From -100 to 100. */
   standing: number;
   /** What holds it, while it is in the player's orbit. */
-  hold: Way | null;
+  hold: Hold | null;
   /** How many times it has grown. */
   grown: number;
   /** The round at whose dawn it next grows. Set when it first shows itself; 0 until then. */
@@ -128,9 +123,13 @@ export function driftOf(def: RivalDef, st: RivalState, aspects: Readonly<Record<
   return Math.max(raw, Math.min(0, DRIFT_LEAST - st.standing));
 }
 
-/** What a contest won this way is worth with this rival. */
-export function swayOf(def: RivalDef, way: Way): number {
-  return WON[way] * TEMPERS[def.temper].sway[way];
+/**
+ * What a contest won this way is worth with this rival: what the way is worth
+ * in standing, as its temper takes the way it would be held. A city is met one
+ * round in three at most, so each meeting has to count.
+ */
+export function swayOf(def: RivalDef, brings: Pick<Brings, 'standing' | 'hold'>): number {
+  return brings.standing * TEMPERS[def.temper].sway[brings.hold];
 }
 
 export interface Shift {
@@ -142,24 +141,24 @@ export interface Shift {
   left: boolean;
 }
 
-function settle(st: RivalState, before: number, way: Way | null): Shift {
+function settle(st: RivalState, before: number, hold: Hold | null): Shift {
   st.standing = Math.max(-100, Math.min(ORBIT, st.standing));
   const was = st.hold !== null;
-  if (!was && way && st.standing >= ORBIT) st.hold = way;
+  if (!was && hold && st.standing >= ORBIT) st.hold = hold;
   if (was && st.standing < ORBIT_KEEP) st.hold = null;
   return { before, after: st.standing, entered: !was && st.hold !== null, left: was && st.hold === null };
 }
 
-/** The player has bested this rival in a contest, and it is reckoned as won this way. */
-export function won(def: RivalDef, st: RivalState, way: Way, day: number): Shift {
+/** The player has bested this rival in a contest, and it is reckoned as won this way: it is held as the way holds what it wins. */
+export function won(def: RivalDef, st: RivalState, brings: Pick<Brings, 'standing' | 'hold'>, day: number): Shift {
   const before = st.standing;
-  st.standing += swayOf(def, way);
-  if (way === 'arms') {
+  st.standing += swayOf(def, brings);
+  if (brings.hold === 'arms') {
     // A city that has buried its soldiers is years in raising more.
     st.grown = Math.max(0, st.grown - 1);
     st.growAt = day + GROW_DAYS;
   }
-  return settle(st, before, way);
+  return settle(st, before, brings.hold);
 }
 
 /** The player has lost a contest to this rival, or given way to it. */
@@ -213,6 +212,30 @@ export function earOf(foe: FoeDef, grown: number, way: 'awe' | 'terms'): number 
   return (way === 'awe' ? (foe.faith ?? 0) : (foe.order ?? 0)) + grown;
 }
 
+/** How a neighbour answers a way's own trial when it is proud of what the way throws, and when it is not. */
+export const PLAIN = 1.1, PROUD = 1.3;
+
+/** How sure of itself a neighbour is: the mean of its two ears. */
+export function firmnessOf(f: Pick<NeighbourFigures, 'ear'>): number {
+  return (f.ear.awe + f.ear.terms) / 2;
+}
+
+/**
+ * What a neighbour sets against a way's own trial: nothing by arms, where the
+ * battle answers; its ear for song or for talk; or how sure of itself it is,
+ * the more so when the way throws what it is proud of.
+ */
+export function resistanceOf(answers: Answers, f: NeighbourFigures): number {
+  switch (answers.kind) {
+    case 'host':
+      return 0;
+    case 'ear':
+      return f.ear[answers.ear];
+    case 'pride':
+      return firmnessOf(f) * (answers.aspect !== null && f.values.includes(answers.aspect) ? PROUD : PLAIN);
+  }
+}
+
 /** The host a neighbour sends now: its pack's host, a rank better for each time it has grown, and as much surer of itself. */
 export function hostOf(heritage: Heritage, foeId: string, grown: number): ArmySetup {
   const foe = heritage.foes[foeId];
@@ -252,7 +275,7 @@ export function figuresOf(heritage: Heritage, region: RegionState, foeId: string
 }
 
 /** What a city in the player's orbit sends at each dawn, at the rates written for a five-minute day. */
-export function tributeOf(foe: FoeDef, hold: Way): Bundle {
+export function tributeOf(foe: FoeDef, hold: Hold): Bundle {
   const out: Bundle = {};
   for (const r of RESOURCES) {
     const n = Math.round((foe.prize[r] ?? 0) * TRIBUTE[hold]) + (r === 'favour' && hold === 'awe' ? ADMIRERS_FAVOUR * foe.renown : 0);

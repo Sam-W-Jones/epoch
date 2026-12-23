@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { City, type CityState } from '../src/core/city';
 import { kindOf } from '../src/core/region';
-import { CHOICES, RECENT_MATTERS, ROUND_MINUTES, fits, isKnown, pickMeeting, type Choice, type Meeting } from '../src/core/round';
+import { RECENT_MATTERS, ROUND_MINUTES, choicesOf, fits, isKnown, pickMeeting, type Choice, type Meeting } from '../src/core/round';
 import { SAVE_VERSION, parseSave, serialize } from '../src/core/save';
 import type { BuildingId } from '../src/data/buildings';
 import { LAST_PLAYABLE_EPOCH } from '../src/data/epochs';
@@ -183,7 +183,7 @@ describe('the day and the reckoning', () => {
   it('will not meet the neighbour while fortune waits for an answer', () => {
     const city = found();
     expect(city.state.fortune.hand).not.toBeNull();
-    for (const way of CHOICES) expect(city.contend(way)).toEqual({ ok: false, reason: "Fortune's hand is still on the table." });
+    for (const way of choicesOf(H)) expect(city.contend(way)).toEqual({ ok: false, reason: "Fortune's hand is still on the table." });
   });
 
   it('does nothing of the day in the reckoning', () => {
@@ -216,7 +216,7 @@ describe('the day and the reckoning', () => {
     expect(city.setStance('left', 'hold')).toEqual(done);
     expect(city.playCard(0, 0)).toEqual(done);
     expect(city.passHand()).toEqual(done);
-    for (const way of CHOICES) expect(city.contend(way)).toEqual(done);
+    for (const way of choicesOf(H)) expect(city.contend(way)).toEqual(done);
     expect(city.state.round.phase).toBe('reckoning');
     expect(city.nextRound()).toEqual({ ok: true });
     expect(city.state.round.phase).toBe('day');
@@ -588,7 +588,7 @@ describe('saves', () => {
     if (!back.ok) return;
     const s = back.state, no = 1 + Math.floor(1000 / 300 + 0.13142857);
     expect(no).toBe(4);
-    expect(SAVE_VERSION).toBe(7);
+    expect(SAVE_VERSION).toBe(8);
     const r = s.round;
     expect(r.no).toBe(no);
     expect(r.phase).toBe('day');
