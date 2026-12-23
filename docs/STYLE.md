@@ -45,6 +45,7 @@ All colours live in [`src/kit/palette.ts`](../src/kit/palette.ts). Never write a
 | Plant materials | reed `#d2b566`, thatch `#bfa25a`, timber `#7c5837`, palm `#5c8a3a`, barley `#b9b24c` | Early buildings, roofs, scaffolding, vegetation, crops |
 | Accents | lapis `#2c55a6`, gold `#dcab3e`, bronze `#b5803d`, madder `#a93b2e`, indigo `#35508f`, saffron `#dba33a`, wool `#e3d7bd` | Trim, shrines, banners, awnings, clothing |
 | Ground and water | sand `#c4a574`, earth `#b08f62`, path `#dcc594`, soil `#86663f`, grass `#8f9c50`, water (depth-tinted teal to blue) | Terrain |
+| The Middle Sea kit | fieldstone, ashlar and whitewash; terracotta tile; column red; sea blue; olive, pine and cypress greens; pale bay rock, cliff and dust | Everything on the bay (section 8) |
 
 Rules:
 
@@ -103,7 +104,7 @@ Rules:
 
 ## 8. Buildings
 
-Buildings are **recipes**: functions that take a level and a seed and return geometry ([`src/kit/buildings/`](../src/kit/buildings)). See `house.ts` for the pattern, and open `gallery.html` to see every level of every building side by side.
+Buildings are **recipes**: functions that take a level and a seed and return geometry. Each heritage has a kit of its own in [`src/kit/<heritage>/`](../src/kit), which holds a recipe for every building line and public work, the dressing of its ground and its ground colours. See `two-rivers/house.ts` for the pattern, and open `gallery.html` to see every level of every building of each heritage side by side.
 
 - **A level is either an adornment or a rebuild.** An adornment keeps the building and adds to it (a store hut, an awning, a yard wall, a palm). A rebuild replaces it with the next material stage (reed → mudbrick → two-storey courtyard house). Roughly every second level is a rebuild.
 - **Every level must be visible from the default camera.** If you cannot tell level 3 from level 4 at city zoom, level 4 has not earned its place.
@@ -115,6 +116,30 @@ Buildings are **recipes**: functions that take a level and a seed and return geo
 - **Stay on the plot.** The core lies inside the plot and nothing but a palm crown or a banner reaches more than two metres past its edge (jetties over the water excepted). The tests check this for every building on every plot it can stand on.
 - A recipe may also report where its **smoke** rises and where its **lamp** burns at night.
 
+**Public works** are what discoveries add to the valley or the bay (they live in the kit beside the buildings). They follow the same rules as buildings, with four of their own:
+
+- **They take no plot.** Each has a fixed spot on the map with a footprint; plots, roads, other works and the scattered trees and rocks keep clear of it. The tests check every spot.
+- **Small beside a building.** A work is a detail of the city, not a rival to the houses: a well, a fold of sheep, a moored barge. Only the watchtowers stand taller than a reed house.
+- **They sit where their trade is.** Boats at the landing, weirs in the shallows, the donkey yard by the gate, burial mounds across the river.
+- **Works that run along the ground** (canals, flagstones, kerbs) are built outward from where they start, a few metres to a part, so they are seen to be dug or laid. A ranked work adds to what is there and animates only the new length.
+
+**The two kits.** A heritage differs in kind, never only in tint: another material, another roof, another skyline. With the interface hidden you should be able to name the people from the roofs.
+
+| | Land of Two Rivers | The Middle Sea |
+|---|---|---|
+| Epoch I | Reed and timber: bundled reed walls, arched reed roofs, wattle fences | Fieldstone and thatch: rubble walls in proud courses, steep thatch with crossed ridge poles, drystone yard walls |
+| Epoch II | Mudbrick: flat roofs with parapets, beam ends, ladders to the roof, striped awnings | Squared stone and whitewash: an ashlar base course, low gables of terracotta tile, a porch on posts |
+| Accent | Lapis and gold, earned by temples and the rich | Column red, sea-blue doors, shutters and bands, earned the same way |
+| Columns | None: piers and buttresses | Red, tapering downward, with a dark capital, on anything that has a porch |
+| Sacred mark | The stepped mound, and the high shrine in lapis | Horns of consecration on roofs and altars; the round hearth |
+| Wall | Palisade, then a brick wall with stepped merlons and a glazed gate | Stockade on a rubble bank, then fitted boulders with bastions and a gate under a carved lintel |
+| Monument | The ziggurat: three terraces and a stair | The great hall on the rock: a megaron, then wings and a court, then an upper storey and a columned gate |
+| Trees | Date palms, poplar, tamarisk, reeds | Pines, olives, cypresses, scrub |
+| Water's edge | Reed boats, a landing, weirs | Planked boats with a painted strake and an eye, drawn up on the sand; a mole |
+| Ground | Tan earth, green banks, a brown river | Pale dust and rock, retaining walls between the terraces, blue sea |
+
+Rules that hold for both: thatch and reed never meet tile or fired brick on one building; a rebuild changes the roof; nothing uses another kit's accent.
+
 ## 9. Construction
 
 Every change to the city plays the same five beats ([`src/render/site.ts`](../src/render/site.ts)):
@@ -124,6 +149,10 @@ Every change to the city plays the same five beats ([`src/render/site.ts`](../sr
 3. **Build**: parts grow from their base one after another, each with a slight overshoot. Builders hammer; dust puffs at the base.
 4. **Scaffold down**.
 5. **Settle**: a small bounce, a ring of dust, a scatter of golden motes.
+
+A discovery's public work goes up the same way, without scaffolding, in three to fourteen seconds depending on its size.
+
+**A change of epoch** is the one moment the whole city moves at once. A ring of gold light leaves the square and crosses the valley at about eight metres a second. Each building it passes gives the settle bounce and a scatter of motes; ground newly open to the city is drawn as the ring reaches it; whatever the epoch rebuilds city-wide (the founders' camp, the kerbs) starts as the ring sets out. The ring stops at the edge of the diorama.
 
 In the game the simulation sets the pace: a job's progress drives the first three beats, so construction speeds up, slows down and pauses with the game clock, and a city loaded mid-build picks up where it left off. A reed house takes about 10 seconds at normal speed, a mudbrick rebuild 20 to 30, a ziggurat terrace up to a minute. Additions go up without scaffolding. Shadows follow the animation.
 
@@ -137,6 +166,31 @@ People are **puppets**: ten boxy parts (torso, kilt, head, hair, arms, legs, spe
 - People have somewhere to go. Villagers walk the roads between houses, market, well and jetty. Nobody walks through a building.
 - In battle: formations hold ranks while marching, break into a charge, and fight in pairs. Hits flash, the fallen stay down.
 
+### Soldiers and the battlefield
+
+Soldiers are the same puppet with gear hung on it ([`src/kit/warband.ts`](../src/kit/warband.ts)). Each people's gear, cart, standard and battlefield are in `src/kit/<heritage>/soldiers.ts`.
+
+- **Whose side.** Your host is blue and the enemy red, whoever they are, so a battle between two armies of the same people still reads. A people's own colours stay on what is theirs (bronze, leather, fleece, a plume); the army's colour goes on what armies have always painted: the shield's face, a sash, a headband, a cloak, the cart's sides, the cloth of the standard. Those parts are modelled white and tinted.
+- **Gear is small and hangs from six places:** the right hand, the left hand, the shield arm, the head, the body and the hips. A piece is a few dozen triangles. A soldier is told apart at field zoom by one thing: the shape of his shield, what is in his hand, or what is on his head.
+- **A discovery shows.** Shields, bronze and the spear wall change what the soldiers carry as well as their numbers: flint spearheads become bronze, a cap becomes a helmet, the front rank locks shields.
+- **Carts and chariots** are a body, wheels that turn with the ground covered, a team whose legs move, and a crew of two puppets. A wreck tips over and stays.
+- **Standards.** Every company has one behind it, with its people's device on a pole (a gold crescent; a double axe) and cloth in the army's colour. It goes down when the company breaks, which is how a rout is seen from far off.
+- **Motion carries the meaning.** Ranks while marching, a lean and a run in the charge, the front rank heaving in the melee, shields thrown down in a rout. Missiles fly in arcs with a blob of shadow under each, and arrows and javelins stay in the ground, so the field keeps a record of the fight.
+- **The field** is flat where the armies fight and rolls outside it, dressed round the edge as the home country and never in the middle. The camera sits lower and more side-on than the city's (14° round, 37° up), with the player's host on the left, and keeps whoever is still fighting in the picture until the player takes hold of it.
+- **Light.** Battles are fought at mid-morning or late afternoon, when shadows are long enough to pick out the ranks.
+- **Direction is sparing:** dust under moving feet, a jolt of the camera at an impact, and slow motion once, when a line breaks.
+
+### Singers and heralds
+
+The companies that do not fight (section 11.6 of the plan) are the same puppet in the same host, so they follow every rule above. What sets them apart:
+
+- **They read as unarmed at field zoom.** Nothing in the right hand that could be a weapon, no shield, and pale cloth where soldiers show leather and bronze. A singer is known by an instrument or by raised empty hands; a herald by a staff taller than he is, with ribbons in the army's colour.
+- **A third of a company carries each thing.** In a company of singers some have a drum or lyre, some a rattle, some nothing, so it looks like a choir and not a rank.
+- **Song is seen as light.** Warm motes drift from the singers to the company they sing at, a few at a time. It is the only thing on the field that glows, and it is never a beam or a ring. When a company gives way, motes rise from it once.
+- **Kneeling is not falling.** A company that kneels sits back on its heels with a straight back and a bowed head, weapons laid in front, rank by rank from the front. Nobody lies down: on this field lying down means dead. Its standard dips and stays up.
+- **Talk is stillness.** In a parley the herald raises a hand and the company he holds stands easy. No dust, no motes.
+- **Going home is a walk.** A company that leaves under terms turns and walks off in its ranks with its shields. Only the beaten run and throw things down.
+
 ## 11. Terrain and dressing
 
 - The world is a slab with visible strata on its cut edges. The edge is part of the picture.
@@ -148,12 +202,30 @@ People are **puppets**: ten boxy parts (torso, kilt, head, hair, arms, legs, spe
 ## 12. Interface
 
 - Dark lapis panels with thin gold rules, over the scene, never framing it. The city is the screen.
+- **The founding screen** covers everything, once, before there is a city: a card for each heritage with a flat picture of its skyline in its own colours ([`src/game/ui/skylines.tsx`](../src/game/ui/skylines.tsx)), each under its own sky, so the choice is made by eye before a word is read.
 - Display type is a classical serif in capitals with wide tracking. Body type is a plain sans. (System fonts for now.)
 - Gold is for things you can press. Level is shown with pips.
 - **Plots are drawn on the ground**: corner brackets joined by dashes, cream for empty ground, amber for a site waiting for a crew, gold for the selection. Ground that is not yet open is not drawn at all, so a new epoch visibly adds land.
 - Each good has one colour (barley yellow, timber brown, brick orange, lapis for favour), used for its icon and its bar and nowhere else.
 - Numbers that are a problem turn red; a store that is full says so in gold.
+- **Odds are words.** A contest's chances are never shown as a number: no percentage, no count of trial battles, no figure of the city's set against a neighbour's. They are said in a short line, coloured by how good they are (`src/game/odds.ts`). What is at stake (goods, favour, standing) may be in figures.
+- **A card shows what bears on it, not how it will go.** Before an answer is chosen the card names the aspects it judges and the discoveries and buildings it asks after (ticked when the city has them), and what each outcome would bring; it never shows the grade the city would get, a bar of marks, or the city's figure. The grade is told once the card is played.
+- **The discoveries screen** is the one panel allowed to cover the city, because it is read rather than glanced at. Seven columns, one a tree, each with its own accent colour (used for that tree's rules, ticks and rank pips and nowhere else); tiers run downward. A discovery is a small card: name, cost in knowledge, and two tags, a key if it opens a building and a ziggurat glyph if it adds a work to the city. Its left edge says where it stands: bright if it can be begun, gold if in hand, dashed if lined up, tinted and ticked if known, dim if something is still needed. Prerequisites are named on the card and drawn as lines only for the discovery under the pointer, so the screen stays quiet.
+- **Event cards** are the other thing allowed to cover the city, and only while one is being answered. A card is a **tarot card** with its reading beneath it. The face is parchment with an inked double frame: the card's number in the deck in Roman numerals at the head, its suit in the two top corners, one picture in an arched window with rays behind the figure and a band of ground under it, and the name in capitals on the band below, with the kind in small letters under that. Each kind has one colour, used for the sky of the picture, the suit marks and the edge of the reading and nowhere else: sky blue for weather, gold for visitors, green for windfalls, red for troubles (and for anything that looms, which also carries a red seal), violet for stories. A legend is printed on gold. The suits are staves for visitors, coins for windfalls, swords for troubles, cups for stories, the moon for weather and a star for legends. The back is lapis with a gold lattice and a sun; a hand is dealt face down and turned over one card at a time. Beneath the face comes two or three lines of story, then one box for each answer, which always reads in the same order: the grade and a gauge with the two marks, the things it turns on as small pills (lit if the city has them), what it would do in plain amounts (green for gain, red for loss), the button, the price. In lists, a card is a thumbnail of the same parchment.
+- **Emblems** are flat single-colour glyphs on a 48-unit square, printed in sepia ink on the card like a woodcut: one shape you could name from across the room (a wave under a roof for the flood, a pack donkey for the caravan). No outlines, no gradients, no faces. Suit marks are the same on a 16-unit square. They live in [`src/game/ui/emblems.tsx`](../src/game/ui/emblems.tsx).
+- Card text is in the voice of the city's own chronicle: past or present tense, concrete, no numbers and no dashes. The numbers go in the answer's box.
 - Variables live in [`src/ui/theme.css`](../src/ui/theme.css).
+
+### Weather and events in the scene
+
+A card that lasts shows in the valley, and fades in and out over a few seconds:
+
+- **Rain**: thin slanting streaks over the whole slab and a cool cast. **Flood**: a second, browner sheet of water cut for the higher level, thin over the drowned banks. **Drought**: the river sinks a little and the light goes straw-coloured. **Dust**: a tan haze and big soft puffs driven up the valley from the east.
+- **Locusts**: a dark, restless cloud of specks that drifts over the fields and never settles. **Fire**: soot, sparks and an orange glare from one house (nothing is damaged in the model: the card says what was lost).
+- **Festival**: bright scraps of madder, saffron and indigo rising over the square, glowing after dark. **Visitors**: a caravan halted on the roadside outside the gate, with a striped shade, pack donkeys, a cart and a fire. **A new star**: one bright point low over the hills, with a tail.
+- The cast is a tint and a haze in the final grade, so it reaches the sky too. Effects use the shared particle pool; rain is its own line mesh, moved in the shader.
+
+**Legendary buildings** follow section 8 and are allowed two liberties: one accent the rest of the city does not have (lapis glaze and a gold star on the Star Tower, greenery spilling down every wall of the Hanging Garden), and a footprint that leaves the plot when the thing demands it (the Great Weir crosses the river, adding gates until it reaches the far bank).
 
 ## 13. Performance budget
 
@@ -161,7 +233,7 @@ Measured at 2048 × 1536 on an integrated Intel Arc GPU, with the GPU forced to 
 
 - Target 60 fps on integrated graphics at the default view.
 - One material for the whole kit. Static scenery is merged into as few meshes as possible.
-- People are instanced: one draw call per body part, not per person.
+- People are instanced: one draw call per body part, not per person. So is a battle: one draw call per kind of body part and piece of gear, however many soldiers; missiles, their shadows, carts and standards likewise.
 - One shadow-casting light (the sun). Lamps do not cast shadows.
 
 ## 14. Checklist for a new asset
@@ -173,4 +245,4 @@ Measured at 2048 × 1536 on an integrated Intel Arc GPU, with the GPU forced to 
 - [ ] Parts are declared in building order; reports a `core` box
 - [ ] Deterministic for a given seed
 - [ ] Has something that glows at night, if people live or work there
-- [ ] Covered by the recipe tests in [`tests/kit.test.ts`](../tests/kit.test.ts)
+- [ ] Covered by the recipe tests in [`tests/kit.test.ts`](../tests/kit.test.ts), or for soldiers' gear by [`tests/warkit.test.ts`](../tests/warkit.test.ts)

@@ -1,0 +1,330 @@
+/*
+ * The host and the neighbours: the council the W key opens.
+ *
+ * game.css still has the council's frame (.war, .war-head, .war-body, .war-col),
+ * the unit cards, the board, the sectors and the companies. These are the
+ * parts that are new: the two pages, what a muster takes from the city's work,
+ * and the card for each neighbour.
+ */
+
+/* The chip is shut while a contest is still being told: no hand over it. */
+.store.war-chip:disabled { cursor: default; }
+
+.war.host .war-head { gap: 26px; }
+
+.host-title { min-width: 0; }
+
+.host-tabs {
+  display: flex;
+  gap: 6px;
+  margin-top: 1px;
+}
+
+.host-tab {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 1px 10px 3px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ink-faint);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+
+.host-tab:hover:not(:disabled) {
+  color: var(--ink);
+  background: none;
+  border-bottom-color: var(--line);
+}
+
+.host-tab.on {
+  color: var(--gold);
+  border-bottom-color: var(--gold);
+}
+
+.host-tab em {
+  font-family: inherit;
+  font-size: 13px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+
+.war-facts b.short { color: var(--bad); }
+
+.host-closed {
+  margin: 0;
+  padding: 7px 18px;
+  font-size: 12.5px;
+  color: var(--gold);
+  background: rgba(212, 165, 60, 0.09);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+/* Two pages: the muster beside the line, or the neighbours across the whole width. */
+.war.host .war-body.two { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); }
+.war.host .war-body.single { grid-template-columns: minmax(0, 1fr); }
+.war.host .war-body.single .war-note { margin-top: 0; }
+
+@media (max-width: 1280px) {
+  .war.host .war-body.two { grid-template-columns: 262px minmax(0, 1fr); }
+}
+
+/* What a muster takes from the city's work. */
+.host-work {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-faint);
+}
+
+.host-warn {
+  padding: 5px 8px 6px;
+  color: #f3d27d;
+  background: rgba(212, 165, 60, 0.1);
+  border-left: 2px solid var(--gold);
+  border-radius: 0 3px 3px 0;
+}
+
+.coy-card .host-work { margin-top: 10px; }
+
+/* What the host brings to each way of meeting a neighbour. */
+.host-brings {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0 0 12px;
+  padding: 8px 11px;
+  font-size: 12.5px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line-soft);
+  border-radius: 3px;
+}
+
+.host-brings > div { display: flex; align-items: baseline; gap: 10px; }
+.host-brings span { flex: none; width: 62px; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-faint); }
+.host-brings b { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); }
+.host-brings b.none { color: var(--bad); }
+.host-brings em { font-style: normal; color: var(--gold); }
+
+/* The neighbours. */
+.nb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.nb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line-soft);
+  border-top: 3px solid var(--line);
+  border-radius: 3px;
+}
+
+.nb-card.t-enemy { border-top-color: var(--theirs, #e0644c); }
+.nb-card.t-respectful { border-top-color: var(--good); }
+.nb-card.t-orbit { border-top-color: var(--gold); }
+
+.nb-card.soon {
+  gap: 4px;
+  border-top-color: var(--line-soft);
+  border-style: dashed;
+  opacity: 0.8;
+}
+
+.nb-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.nb-head small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--ink-faint); }
+.nb-head small span { color: var(--ink-soft); }
+
+.nb-name {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 19px;
+  line-height: 1.2;
+  color: var(--gold);
+}
+
+.nb-card.soon .nb-name { font-size: 16px; color: var(--ink-soft); }
+
+.nb-when {
+  flex: none;
+  margin-left: auto;
+  max-width: 12em;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+  color: #1a1408;
+  background: var(--gold);
+  border-radius: 9px;
+}
+
+.nb-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.nb-bandnote { font-size: 11.5px; font-style: italic; color: var(--ink-faint); }
+
+.nb-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+/* Standing: a track from -100 to 100 with its tiers marked. */
+.nb-stand { display: flex; flex-direction: column; gap: 5px; }
+
+.nb-stand-line { display: flex; align-items: baseline; gap: 9px; font-size: 13px; }
+.nb-stand-line b { font-weight: 600; }
+.nb-stand-line span { color: var(--gold); }
+.nb-stand-line em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+
+.nb-track {
+  position: relative;
+  height: 7px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.nb-track i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #8a5a2a, #d4a53c);
+}
+
+.nb-card.t-enemy .nb-track i { background: linear-gradient(90deg, #8c2f20, var(--theirs, #e0644c)); }
+.nb-card.t-respectful .nb-track i { background: linear-gradient(90deg, #5c8a4a, var(--good)); }
+.nb-card.t-orbit .nb-track i { background: linear-gradient(90deg, #b98826, #f3d27d); }
+
+.nb-track u {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.nb-slip { font-size: 11.5px; color: var(--bad); }
+.nb-drift { font-size: 11.5px; color: var(--ink-faint); }
+
+/* Met, won and lost. */
+.nb-tally {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.nb-tally b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.nb-tally .won b { color: var(--good); }
+.nb-tally .lost b { color: var(--bad); }
+
+.nb-tribute small { display: block; margin-bottom: 4px; font-size: 11px; color: var(--ink-faint); }
+
+/*
+ * Strength in each aspect: a picture of the neighbour alone, and a word for how
+ * the city stands against it. No figure of either is shown.
+ */
+.nb-aspect {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: 8px;
+  padding: 1px 0;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.nb-aspect b { text-align: right; font-weight: 500; white-space: nowrap; color: var(--ink-soft); }
+.nb-aspect.strong > span { color: var(--ink); }
+
+/* How the city stands, by the tone of the word. */
+.said.good { color: var(--good); }
+.said.fair { color: var(--gold); }
+.said.poor { color: #f0a36a; }
+.said.grim { color: var(--bad); }
+
+.nb-bar {
+  position: relative;
+  height: 7px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 4px;
+}
+
+.nb-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 4px;
+  background: rgba(224, 100, 76, 0.55);
+}
+
+.nb-aspect.strong .nb-bar i { background: var(--theirs, #e0644c); }
+
+/* How hard it is to move by awe and by terms, in words. */
+.nb-ear {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: 12px;
+}
+
+.nb-ear span { color: var(--ink-faint); }
+.nb-ear b { font-weight: 500; color: var(--ink); }
+.nb-softer { display: block; margin-top: 3px; font-size: 11.5px; font-style: italic; color: var(--ink-faint); }
+
+/* Their host, folded away until asked for. */
+.nb-host { border-top: 1px solid var(--line-soft); margin: 0 -14px -4px; padding: 4px 8px 0; }
+.nb-host > button { width: 100%; text-align: left; font-size: 12px; }
+
+.nb-host ul {
+  margin: 4px 6px 8px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.nb-host li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.nb-host li small { font-size: 11px; color: var(--ink-faint); }
+.nb-host .unit-glyph { width: 18px; height: 18px; }
+.nb-host .unit-glyph svg { width: 11px; height: 11px; }

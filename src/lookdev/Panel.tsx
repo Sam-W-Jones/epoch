@@ -1,7 +1,7 @@
 import { useStore } from 'zustand';
-import { HOUSE_MAX_LEVEL } from '../kit/buildings/house';
-import { WALL_MAX_TIER } from '../kit/buildings/wall';
-import { ZIGGURAT_MAX_LEVEL } from '../kit/buildings/ziggurat';
+import { HOUSE_MAX_LEVEL } from '../kit/two-rivers/house';
+import { WALL_MAX_TIER } from '../kit/two-rivers/wall';
+import { ZIGGURAT_MAX_LEVEL } from '../kit/two-rivers/ziggurat';
 import type { LookdevScene } from './scene';
 import { store } from './store';
 

@@ -1,30 +1,51 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
-import { dayAt, hourAt, isNight } from '../../core/clock';
-import { GOALS, currentGoal } from '../../core/goals';
-import { BUILDINGS, levelDef } from '../../data/buildings';
+import { currentGoal } from '../../core/goals';
+import { ROUND_MINUTES, crewDays } from '../../core/round';
 import { AGES, EPOCHS, epochDef } from '../../data/epochs';
-import { RESOURCES, RESOURCE_INFO } from '../../data/resources';
-import { GROUND, clock, rate, whole } from '../describe';
-import type { Game, Speed } from '../game';
+import { RESOURCES } from '../../data/resources';
+import { amount, rate, whole } from '../describe';
+import type { Game } from '../game';
 import { ui } from '../store';
+import { BattleHud } from './Battle';
+import { Chronicle, FortuneStrip, HandPanel } from './Fortune';
+import { Founding } from './Founding';
 import { ICON } from './icons';
-import { Bar, Cost } from './parts';
+import { Bar, Cost, closePanel, homePanel } from './parts';
+import { Contest, Tidings, TidingsCard } from './Round';
 import { SidePanel } from './SidePanel';
+import { TechTree } from './TechTree';
+import { WarChip, WarCouncil } from './War';
 
 /** Everything drawn over the city. */
 export function Hud({ game }: { game: Game }): ReactNode {
   const state = useStore(ui);
+  // Sheets that take the screen: the city's own corner cards step aside for them.
+  const overlay = state.panel === 'tech' || state.panel === 'hand' || state.panel === 'war' || state.panel === 'tidings' || state.panel === 'contest';
+  // The city view is clear: nothing but the side panel and the menu is on top of it.
+  const clear = state.panel === 'none' || state.panel === 'menu';
+  if (state.panel === 'found') return <Founding game={game} />;
+  // A battle has the whole screen: the city waits underneath.
+  if (state.battle) return <BattleHud game={game} show={state.battle} key={state.battle.id} />;
   return (
     <>
       <TopBar game={game} />
-      <GoalCard game={game} />
+      {clear && <FortuneStrip game={game} />}
+      {clear && <TidingsCard game={game} />}
+      {/* The goal reads the live city, so it waits for the telling: a win could move it on before the last beat. */}
+      {!overlay && !game.telling && <GoalCard game={game} />}
       {state.panel === 'epoch' && <EpochPanel game={game} />}
       {state.panel === 'menu' && <Menu game={game} fps={state.fps} />}
+      {state.panel === 'tech' && <TechTree game={game} />}
+      {state.panel === 'war' && <WarCouncil game={game} />}
+      {state.panel === 'chronicle' && <Chronicle game={game} />}
+      {state.panel === 'hand' && <HandPanel game={game} />}
+      {state.panel === 'tidings' && <Tidings game={game} />}
+      {state.panel === 'contest' && <Contest game={game} />}
       {state.selected && state.panel === 'none' && <SidePanel game={game} plotId={state.selected} />}
       {state.banner && (
-        <div className="banner" key={state.banner.title}>
-          <small>A new epoch</small>
+        <div className="banner" key={`${state.banner.kicker}/${state.banner.title}`}>
+          <small>{state.banner.kicker}</small>
           <h1>{state.banner.title}</h1>
           <p>{state.banner.text}</p>
         </div>
@@ -37,101 +58,135 @@ export function Hud({ game }: { game: Game }): ReactNode {
         ))}
       </div>
       <HoverTip game={game} plotId={state.hover} />
-      <div className="hint">Drag to move · scroll to zoom · right-drag to turn · click ground to build</div>
+      {!overlay && (
+        <div className="hint">
+          Drag to move · scroll to zoom · right-drag to turn · click ground to build · T discoveries · F fortune · W the host · Enter for {game.city.state.round.phase === 'reckoning' ? 'the next dawn' : "today's tidings"}
+        </div>
+      )}
     </>
   );
 }
 
-const SPEEDS: { speed: Speed; label: string; title: string }[] = [
-  { speed: 0, label: '❙❙', title: 'Pause (space)' },
-  { speed: 1, label: '▶', title: 'Normal speed (1)' },
-  { speed: 2, label: '▶▶', title: 'Double speed (2)' },
-  { speed: 4, label: '▶▶▶', title: 'Four times speed (3)' },
-];
-
 function TopBar({ game }: { game: Game }): ReactNode {
-  const city = game.city, s = city.state, eco = city.economy;
+  const h = game.heritage;
+  const city = game.city, s = city.state, round = s.round;
+  // While a contest is being told, the city stands as it did before it: the stores, the people and the economy behind their rates, so that nothing gives the result away.
+  const contest = ui.getState().contest;
+  const before = contest && contest.before && contest.shown < contest.record.beats.length ? contest.before : null;
+  const eco = before?.economy ?? city.economy;
+  const telling = game.telling;
+  const awaiting = 'Awaiting word: the contest is still being told.';
+  // Whether the city can enter the next epoch depends on its stores, which the contest has changed: not said until it is told.
+  const ready = !telling && city.canAdvance().ok;
   const epoch = epochDef(s.epoch);
   const panel = ui.getState().panel;
-  const hour = hourAt(s.time);
   const idle = eco.workforce - eco.employed;
   const short = eco.wanted - eco.employed;
-  let busy = 0, waiting = 0;
-  for (const p of city.map.plots) {
-    const job = city.plot(p.id)?.job;
-    if (job) job.active ? busy++ : waiting++;
-  }
-  const toggle = (which: 'epoch' | 'menu'): void => ui.setState({ panel: panel === which ? 'none' : which });
+  const toggle = (which: 'epoch' | 'menu' | 'tech' | 'war'): void =>
+    ui.setState({ panel: panel === which ? homePanel(game) : which, ...(which === 'tech' || which === 'war' ? { selected: null } : {}) });
+  const choices = city.masteryOpen().length;
+  const wanted = s.queue.length;
+  // Crew-days in the day, and how many are still free.
+  const days = crewDays(round.carry, eco.crews, eco.buildSpeed);
+  const mending = round.phase === 'day' ? (round.dawn?.mended.length ?? 0) : 0;
+  // What a dawn adds is what there is room for: the store stops at its cap.
+  const brings = Math.min(eco.knowledge * ROUND_MINUTES, Math.max(0, eco.insightCap - s.insight));
+  const kept = s.insight >= eco.insightCap - 0.5;
+  const reckoning = round.phase === 'reckoning';
+  const crewNote = reckoning ? 'Resting until dawn' : eco.crewsLeft <= 0 ? "The day's work is done" : mending > 0 ? `${mending} mended at dawn` : 'Ready to build';
+  const posts = short === 1 ? 'post' : 'posts';
+  // The crews still free today: none in the reckoning.
+  const free = reckoning ? 0 : eco.crewsLeft;
 
   return (
     <header className="topbar">
-      <button className={`epoch-chip${city.canAdvance().ok ? ' ready' : ''}`} onClick={() => toggle('epoch')} title="The epochs of the city">
+      <button className={`epoch-chip${ready ? ' ready' : ''}`} onClick={() => toggle('epoch')} disabled={telling} title={telling ? awaiting : 'The epochs of the city'}>
         <span className="numeral">{epoch.numeral}</span>
         <span className="names">
           <small>Epoch</small>
           <b>{epoch.name}</b>
         </span>
-        {city.canAdvance().ok && <em>Ready</em>}
+        {ready && <em>Ready</em>}
       </button>
 
       <div className="stores">
         {RESOURCES.map((r) => {
-          const amount = s.resources[r], cap = eco.caps[r], net = eco.net[r];
-          const full = amount >= cap - 0.5;
-          const low = r === 'food' && (s.starving || (net < 0 && amount / Math.max(1, -net) < 2));
+          const have = before ? before.resources[r] : s.resources[r], cap = eco.caps[r], net = eco.net[r];
+          // What a round brings: the economy's rates are per minute, a round is ROUND_MINUTES of them.
+          const change = net * ROUND_MINUTES;
+          const full = have >= cap - 0.5;
+          const low = (r === 'food' && s.starving) || (net < 0 && have + change < 0.5);
           return (
-            <div key={r} className={`store res-${r}${full ? ' full' : ''}${low ? ' low' : ''}`} title={`${RESOURCE_INFO[r].name}. ${RESOURCE_INFO[r].blurb}`}>
+            <div
+              key={r}
+              className={`store res-${r}${full ? ' full' : ''}${low ? ' low' : ''}`}
+              title={`${h.resources[r].name}. ${h.resources[r].blurb} ${full && net > 0 ? 'The store is full.' : `A round brings ${rate(change)}.`}${low ? (r === 'food' && s.starving ? ' The city is starving.' : ' A round would empty it.') : ''}`}
+            >
               <span className="glyph">{ICON[r]}</span>
               <div>
                 <div className="store-line">
-                  <b>{whole(amount)}</b>
+                  <b>{whole(have)}</b>
                   <span>/ {whole(cap)}</span>
-                  <em className={net < -0.05 ? 'neg' : ''}>{full && net > 0 ? 'full' : rate(net)}</em>
+                  <em className={change < -0.05 ? 'neg' : ''}>{full && net > 0 ? 'full' : rate(change)}</em>
                 </div>
-                <Bar value={amount / cap} />
+                <Bar value={have / cap} />
               </div>
             </div>
           );
         })}
       </div>
 
-      <div className={`store people${s.starving ? ' low' : ''}`} title="People living in the city, and the room there is for them">
+      <div className={`store people${s.starving ? ' low' : ''}`} title={`People living in the city, and the room there is for them.${eco.soldiers > 0 ? (eco.soldiers === 1 ? ' 1 is under arms and does no other work.' : ` ${eco.soldiers} are under arms and do no other work.`) : ''}`}>
         <span className="glyph">{ICON.people}</span>
         <div>
           <div className="store-line">
-            <b>{whole(s.population)}</b>
+            <b>{whole(before ? before.population : s.population)}</b>
             <span>/ {eco.housing}</span>
           </div>
-          <small className={short > 0 ? 'warn' : ''}>{short > 0 ? `${short} posts unfilled` : `${idle} idle`}</small>
+          <small className={short > 0 ? 'warn' : ''}>{short > 0 ? `${short} ${posts} unfilled` : `${idle} idle`}</small>
         </div>
       </div>
 
-      <div className="store crews" title="Building crews at work. Each crew builds one thing at a time.">
+      <div className={`store crews${!reckoning && eco.crewsLeft <= 0 ? ' spent' : ''}`} title={`Building crews. Each does one day's work: raising, improving or mending one building. ${free} of ${days} ${free === 1 ? 'is' : 'are'} free. ${crewNote}.`}>
         <span className="glyph">{ICON.crew}</span>
         <div>
           <div className="store-line">
-            <b>{busy}</b>
-            <span data-n={eco.crews}>/ {eco.crews} crews</span>
+            <b>{free}</b>
+            <span data-n={days}>of {days} {days === 1 ? 'crew' : 'crews'} free</span>
           </div>
-          <small>{waiting > 0 ? `${waiting} waiting` : busy > 0 ? 'at work' : 'free'}</small>
+          <small>{crewNote}</small>
         </div>
       </div>
 
+      <button
+        className={`store study${panel === 'tech' ? ' on' : ''}${kept && eco.knowledge > 0 ? ' idle' : ''}${choices > 0 ? ' choice' : ''}`}
+        onClick={() => toggle('tech')}
+        disabled={telling}
+        title={telling ? awaiting : `Discoveries (T). The city has ${whole(s.insight)} knowledge in hand and room for ${whole(eco.insightCap)}. ${kept ? 'The store is full, so a dawn brings nothing more until some is spent.' : `A dawn brings ${amount(brings)} more.`} ${wanted > 0 ? `${wanted} ${wanted === 1 ? 'discovery is' : 'discoveries are'} wanted. ` : ''}A discovery is bought at once; one the city cannot yet pay for can be wanted, and is bought at the first dawn that can.`}
+      >
+        <span className="glyph">{ICON.knowledge}</span>
+        <div>
+          <div className="store-line">
+            <b>{whole(s.insight)}</b>
+            <span>/ {whole(eco.insightCap)}</span>
+            <em>
+              {kept ? 'full' : `+${amount(brings)}`}
+              {wanted > 0 && <span className="wants"> · {wanted} wanted</span>}
+            </em>
+          </div>
+          <Bar value={s.insight / Math.max(1, eco.insightCap)} />
+          <small>{choices > 0 ? 'A mastery is waiting to be chosen' : `knowledge · ${wanted > 0 ? `${wanted} wanted` : 'none wanted'}`}</small>
+        </div>
+        {choices > 0 && <em className="badge">{choices}</em>}
+      </button>
+
+      <WarChip game={game} on={panel === 'war'} onClick={() => toggle('war')} />
+
       <div className="spacer" />
 
-      <div className="clock" title="One day and night lasts five minutes at normal speed">
-        <b>Day {dayAt(s.time)}</b>
-        <small>
-          {isNight(hour) ? '☾' : '☀'} {clock(hour)}
-        </small>
-      </div>
-
-      <div className="speeds" role="group" aria-label="Game speed">
-        {SPEEDS.map((sp) => (
-          <button key={sp.speed} className={game.speed === sp.speed ? 'on' : ''} onClick={() => game.setSpeed(sp.speed)} title={sp.title}>
-            {sp.label}
-          </button>
-        ))}
+      <div className={`round-chip${reckoning ? ' done' : ''}`} title="The city's days are told in rounds: the dawn, the tidings, the building, one contest, and the reckoning. Nothing moves on until you say so.">
+        <b>Round {round.no}</b>
+        <small>{reckoning ? '☾ The day is done' : '☀ The day is open'}</small>
       </div>
 
       <button className={`menu-btn${panel === 'menu' ? ' on' : ''}`} onClick={() => toggle('menu')} title="Save, load and settings" aria-label="Menu">
@@ -142,6 +197,7 @@ function TopBar({ game }: { game: Game }): ReactNode {
 }
 
 function GoalCard({ game }: { game: Game }): ReactNode {
+  const h = game.heritage;
   const cur = currentGoal(game.city);
   if (!cur) {
     return (
@@ -155,7 +211,7 @@ function GoalCard({ game }: { game: Game }): ReactNode {
   return (
     <aside className="goal">
       <small>
-        Next · {cur.index + 1} of {GOALS.length}
+        Next · {cur.index + 1} of {h.goals.length}
       </small>
       <b>{cur.goal.text}</b>
       <p>{cur.goal.hint}</p>
@@ -174,7 +230,7 @@ function EpochPanel({ game }: { game: Game }): ReactNode {
 
   return (
     <aside className="panel epochs">
-      <button className="close" onClick={() => ui.setState({ panel: 'none' })} aria-label="Close">
+      <button className="close" onClick={() => closePanel(game)} aria-label="Close">
         ×
       </button>
       <small className="eyebrow">
@@ -201,7 +257,7 @@ function EpochPanel({ game }: { game: Game }): ReactNode {
                 ))}
               </ul>
               <p className="note">
-                Brings another building crew, {opens} new plots of ground, and the next two levels of every building.
+                Brings another building crew, {opens} new plots of ground, the next two levels of every building, and a second tier of discoveries in every field.
               </p>
               <Cost cost={next.gate.cost} city={city} />
               <button className="primary" disabled={!can.ok} onClick={() => game.advanceEpoch()}>
@@ -238,7 +294,6 @@ function EpochPanel({ game }: { game: Game }): ReactNode {
 function Menu({ game, fps }: { game: Game; fps: number }): ReactNode {
   const [code, setCode] = useState('');
   const [note, setNote] = useState('');
-  const [armed, setArmed] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
 
   const exportCity = (): void => {
@@ -256,7 +311,7 @@ function Menu({ game, fps }: { game: Game; fps: number }): ReactNode {
 
   return (
     <aside className="panel menu">
-      <button className="close" onClick={() => ui.setState({ panel: 'none' })} aria-label="Close">
+      <button className="close" onClick={() => closePanel(game)} aria-label="Close">
         ×
       </button>
       <small className="eyebrow">Epoch</small>
@@ -273,34 +328,17 @@ function Menu({ game, fps }: { game: Game; fps: number }): ReactNode {
       {note && <p className="note">{note}</p>}
 
       <div className="row">
-        {armed ? (
-          <>
-            <span>Abandon this city for good?</span>
-            <button
-              className="danger"
-              onClick={() => {
-                setArmed(false);
-                game.newCity();
-              }}
-            >
-              Found a new city
-            </button>
-            <button className="quiet" onClick={() => setArmed(false)}>
-              Keep it
-            </button>
-          </>
-        ) : (
-          <button className="quiet" onClick={() => setArmed(true)}>
-            Found a new city…
-          </button>
-        )}
+        <button className="quiet" onClick={() => game.openFounding()} title="Choose a people and begin again. Nothing is lost until you choose.">
+          Found a new city…
+        </button>
+        <span className="whose">This is a city of {game.heritage.people.replace(/^the people of /, '')}.</span>
       </div>
 
       <p className="keys">
-        <b>Space</b> pause · <b>1 2 3</b> speed · <b>Esc</b> close
+        <b>T</b> discoveries · <b>F</b> fortune · <b>W</b> the host · <b>Enter</b> today's tidings, or the next dawn once the day is done · <b>Space</b> shows the rest of the telling · <b>Esc</b> close
       </p>
       <p className="keys">
-        <a href="./lookdev.html">Art look-dev scene</a> · <a href="./gallery.html">Building gallery</a> · {fps} frames a second
+        <a href="./lookdev.html">Art look-dev scene</a> · <a href="./gallery.html">Building and works gallery</a> · {fps} frames a second
       </p>
     </aside>
   );
@@ -308,6 +346,7 @@ function Menu({ game, fps }: { game: Game; fps: number }): ReactNode {
 
 /** A label that follows the pointer, naming the plot beneath it. */
 function HoverTip({ game, plotId }: { game: Game; plotId: string | null }): ReactNode {
+  const h = game.heritage;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const move = (e: PointerEvent): void => {
@@ -319,18 +358,20 @@ function HoverTip({ game, plotId }: { game: Game; plotId: string | null }): Reac
   }, []);
 
   const city = game.city;
+  // The building a rout damaged looks whole until the telling has got that far.
+  const hush = game.telling && !!plotId && ui.getState().contest?.record.damaged === plotId;
   const def = plotId ? city.plotDef(plotId) : undefined, ps = plotId ? city.plot(plotId) : undefined;
   let title = '', sub = '';
   if (def && ps && plotId) {
     if (!city.unlocked(plotId)) {
-      title = GROUND[def.kind].name;
+      title = h.grounds[def.kind].name;
       sub = `Opens in the ${epochDef(def.epoch).name} epoch`;
     } else if (ps.building) {
-      const b = BUILDINGS[ps.building];
-      title = (ps.level > 0 ? levelDef(ps.building, ps.level)?.name : levelDef(ps.building, 1)?.name) ?? b.name;
-      sub = ps.job ? (ps.job.active ? `Building · ${Math.floor((ps.job.done / ps.job.total) * 100)}%` : 'Waiting for a crew') : b.name;
+      const b = h.buildings[ps.building];
+      title = (ps.level > 0 ? h.level(ps.building, ps.level)?.name : h.level(ps.building, 1)?.name) ?? b.name;
+      sub = ps.damaged && !hush ? 'Damaged · a crew mends it at dawn' : b.name;
     } else {
-      title = GROUND[def.kind].name;
+      title = h.grounds[def.kind].name;
       sub = 'Empty · click to build';
     }
   }

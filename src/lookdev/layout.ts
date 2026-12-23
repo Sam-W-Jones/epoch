@@ -118,7 +118,7 @@ export const LOOKDEV_GROUND: Ground = {
   slab: SLAB,
   waterY: WATER_Y,
   heightAt,
-  riverDistance,
+  waterDistance: riverDistance,
   townMask,
   roadness,
   soil: (x, z) => (inField(x, z, 0.4) ? 0.85 : 0),

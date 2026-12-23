@@ -27,6 +27,8 @@ export interface EpochGate {
   cost: Bundle;
   /** A building that must stand at (at least) this level. */
   keystone?: { building: string; level: number };
+  /** Discoveries the city must have made, spread over at least this many trees. */
+  techs?: { count: number; trees: number };
 }
 
 export interface EpochDef {
@@ -48,7 +50,7 @@ export const EPOCHS: readonly EpochDef[] = [
     look: 'Reed houses, a timber palisade and dirt paths.' },
   { id: 2, numeral: 'II', name: 'City-State', age: 'ancient', period: 'Middle Bronze Age', playable: true,
     look: 'Mudbrick quarters, a stepped temple platform and brick walls.',
-    gate: { population: 40, cost: { food: 150, timber: 100, brick: 60, favour: 40 }, keystone: { building: 'ziggurat', level: 1 } } },
+    gate: { population: 40, cost: { food: 150, timber: 100, brick: 60, favour: 40 }, keystone: { building: 'ziggurat', level: 1 }, techs: { count: 8, trees: 4 } } },
   { id: 3, numeral: 'III', name: 'Kingdom', age: 'ancient', period: 'Late Bronze Age', playable: false,
     look: 'A palace, stone walls with towers, a harbour and chariot yards.' },
   { id: 4, numeral: 'IV', name: 'Empire', age: 'ancient', period: 'Iron Age', playable: false,

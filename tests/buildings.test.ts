@@ -1,27 +1,48 @@
 import type { BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, BUILDING_IDS, levelDef, maxLevel, type BuildingId } from '../src/data/buildings';
+import { LINEAGE_IDS, type BuildingDef, type BuildingId, type LevelDef } from '../src/data/buildings';
 import { plotDistance, plotToWorld, type PlotDef } from '../src/data/map';
-import { RIVER_VALLEY as MAP } from '../src/data/maps/riverValley';
-import { buildModel, type ModelSite } from '../src/kit/buildings';
-import { stageOf } from '../src/kit/buildings/model';
+import { stageOf, type ModelSite } from '../src/kit/model';
+import { HERITAGE_LIST } from '../src/data/heritages';
+import { KITS } from '../src/kit/kits';
 
 /**
  * Every building the game can raise has a model at every level, the model is
  * sound, and it fits the plots it can stand on.
  */
-const siteOf = (p: PlotDef): ModelSite => ({ w: p.w, d: p.d, length: p.length, gateZ: p.gateZ, water: MAP.waterY - MAP.heightAt(p.x, p.z) });
-
-/** One plot of the right kind for each building. */
-const home = (id: BuildingId): PlotDef => MAP.plots.find((p) => p.kind === BUILDINGS[id].kind) as PlotDef;
-
 function attr(geometry: BufferGeometry, name: string): Float32Array {
   return geometry.getAttribute(name).array as Float32Array;
 }
 
-const cases = BUILDING_IDS.flatMap((id) => Array.from({ length: maxLevel(id) }, (_, i) => ({ id, level: i + 1 })));
+describe.each(HERITAGE_LIST.map((h) => ({ name: h.name, h })))('buildings of the $name', ({ h }) => {
+  const MAP = h.map, BUILDINGS = h.buildings as Record<BuildingId, BuildingDef>, BUILDING_IDS = h.buildingIds;
+  const levelDef = (id: BuildingId, level: number): LevelDef | undefined => h.level(id, level);
+  const maxLevel = (id: BuildingId): number => h.maxLevel(id);
+  const buildModel = KITS[h.id].building;
+  const siteOf = (p: PlotDef): ModelSite => ({ w: p.w, d: p.d, length: p.length, gateZ: p.gateZ, water: MAP.waterY - MAP.heightAt(p.x, p.z) });
+  /** One plot of the right kind for each building. */
+  const home = (id: BuildingId): PlotDef => MAP.plots.find((p) => p.kind === BUILDINGS[id].kind) as PlotDef;
+  const cases = BUILDING_IDS.flatMap((id) => Array.from({ length: maxLevel(id) }, (_, i) => ({ id, level: i + 1 })));
+  /** Tall things: the monument and the towers among the legends. */
+  const tall = (id: BuildingId): boolean => id === 'ziggurat' || id === 'tower' || id === 'beacon';
 
-describe('building models', () => {
+  it('has all ten lineages, named, and a model for each legend', () => {
+    for (const id of LINEAGE_IDS) expect(BUILDINGS[id], id).toBeDefined();
+    expect(h.legendIds.length).toBeGreaterThanOrEqual(3);
+    for (const id of BUILDING_IDS) {
+      const def = BUILDINGS[id];
+      expect(def.id).toBe(id);
+      expect(def.name.length, id).toBeGreaterThan(2);
+      expect(def.many.length, id).toBeGreaterThan(2);
+      expect(def.blurb.length, id).toBeGreaterThan(20);
+      for (const level of def.levels) {
+        expect(level.name.length, id).toBeGreaterThan(2);
+        expect(level.adds.length, `${id} ${level.name}`).toBeGreaterThan(15);
+      }
+      if (def.legend) expect(def.aspect, id).toBeDefined();
+    }
+  });
+
   it.each(cases)('$id level $level is sound geometry', ({ id, level }) => {
     const plot = home(id);
     const m = buildModel(id, level, plot.seed, 0, siteOf(plot));
@@ -55,7 +76,7 @@ describe('building models', () => {
       maxY = Math.max(maxY, pos[i] as number);
     }
     expect(minY).toBeGreaterThan(-2.6);
-    expect(maxY).toBeLessThan(id === 'ziggurat' ? 16 : id === 'wall' ? 11 : 9);
+    expect(maxY).toBeLessThan(tall(id) ? 16 : id === 'wall' || id === 'garden' ? 11 : 9);
     // A quarter of a million vertices would be a recipe gone wrong.
     expect(pos.length / 3).toBeLessThan(id === 'wall' ? 90000 : 40000);
   });
@@ -94,9 +115,7 @@ describe('building models', () => {
     expect(Array.from(a)).toEqual(Array.from(b));
     expect(Array.from(a)).not.toEqual(Array.from(c));
   });
-});
 
-describe('buildings on the map', () => {
   const placements = MAP.plots.flatMap((plot) =>
     BUILDING_IDS.filter((id) => BUILDINGS[id].kind === plot.kind).flatMap((id) => Array.from({ length: maxLevel(id) }, (_, i) => ({ plot, id, level: i + 1 }))),
   );
@@ -114,8 +133,8 @@ describe('buildings on the map', () => {
   it('keeps every building, props and all, off its neighbours and out of the road', () => {
     for (const { plot, id, level } of placements) {
       const pos = attr(buildModel(id, level, plot.seed, 0, siteOf(plot)).geometry, 'position');
-      // Jetties and boats are meant to reach out over the water.
-      const reach = plot.kind === 'river' ? 14 : 2.0;
+      // Jetties and boats are meant to reach out over the water, and the weir to cross it.
+      const reach = id === 'weir' ? 15 : plot.kind === 'river' ? 14 : 2.0;
       let worst = -Infinity;
       for (let i = 0; i < pos.length; i += 3) {
         if ((pos[i + 1] as number) > 2.6) continue; // palm crowns and banners may overhang

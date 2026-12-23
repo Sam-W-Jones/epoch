@@ -1,11 +1,11 @@
 import type { BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Geo } from '../src/kit/geo';
-import { HOUSE_MAX_LEVEL, buildHouse, houseStage } from '../src/kit/buildings/house';
-import type { BuildingModel } from '../src/kit/buildings/model';
-import { buildScaffold } from '../src/kit/buildings/scaffold';
-import { WALL_MAX_TIER, buildWall } from '../src/kit/buildings/wall';
-import { ZIGGURAT_MAX_LEVEL, buildZiggurat } from '../src/kit/buildings/ziggurat';
+import { HOUSE_MAX_LEVEL, buildHouse, houseStage } from '../src/kit/two-rivers/house';
+import type { BuildingModel } from '../src/kit/model';
+import { buildScaffold } from '../src/kit/scaffold';
+import { WALL_MAX_TIER, buildWall } from '../src/kit/two-rivers/wall';
+import { ZIGGURAT_MAX_LEVEL, buildZiggurat } from '../src/kit/two-rivers/ziggurat';
 import { Pal } from '../src/kit/palette';
 
 function attr(g: BufferGeometry, name: string): ArrayLike<number> {

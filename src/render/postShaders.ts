@@ -1,4 +1,4 @@
-import { Vector2 } from 'three';
+import { Color, Vector2 } from 'three';
 
 const FULLSCREEN_VERTEX = /* glsl */ `
 varying vec2 vUv;
@@ -75,6 +75,9 @@ export const GradeShader = {
     uVignette: { value: 0.34 },
     uSaturation: { value: 1.08 },
     uContrast: { value: 1.06 },
+    uTint: { value: new Color(1, 1, 1) },
+    uHaze: { value: new Color(0.7, 0.55, 0.35) },
+    uHazeAmount: { value: 0 },
   },
   vertexShader: FULLSCREEN_VERTEX,
   fragmentShader: /* glsl */ `
@@ -84,6 +87,9 @@ uniform float uNight;
 uniform float uVignette;
 uniform float uSaturation;
 uniform float uContrast;
+uniform vec3 uTint;
+uniform vec3 uHaze;
+uniform float uHazeAmount;
 varying vec2 vUv;
 
 float hash(vec2 p) {
@@ -101,6 +107,10 @@ void main() {
   // Split tone: lift shadows toward warm umber by day, toward blue at night.
   vec3 shadowTint = mix(vec3(0.035, 0.012, -0.02), vec3(-0.015, 0.0, 0.04), uNight);
   c += shadowTint * (1.0 - smoothstep(0.0, 0.55, luma));
+
+  // Weather: a cast over the whole picture, and dust or murk hanging in the air.
+  c *= uTint;
+  c = mix(c, uHaze * (0.45 + 0.75 * luma), uHazeAmount);
 
   vec2 q = vUv - 0.5;
   float vig = smoothstep(0.85, 0.25, length(q * vec2(1.0, 1.15)));

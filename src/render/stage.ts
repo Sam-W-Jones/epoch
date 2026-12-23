@@ -5,11 +5,17 @@ import {
   DirectionalLight,
   HalfFloatType,
   HemisphereLight,
+  type InstancedMesh,
+  type Light,
+  type Material,
   MathUtils,
+  type Mesh,
   OrthographicCamera,
   PCFShadowMap,
   Scene,
+  type ShaderMaterial,
   SRGBColorSpace,
+  type Texture,
   Vector2,
   Vector3,
   WebGLRenderTarget,
@@ -65,6 +71,9 @@ export interface StageOptions {
   /** Half the width of the square the sun's shadow covers. */
   shadowExtent?: number;
   minZoom?: number;
+  /** Where the opening camera stands, in degrees: round from the south toward the east, and up from the ground. */
+  azimuth?: number;
+  elevation?: number;
 }
 
 /**
@@ -85,7 +94,19 @@ export class Stage {
   readonly sunDir = new Vector3();
   /** Rough colour of ambient light, for tinting unlit effects such as smoke. */
   readonly ambientTint = new Color();
+  /** Moves the picture for one frame without moving the camera: a jolt. In world units, across and up the screen. */
+  readonly jolt = new Vector2();
   hour = 15.5;
+  /**
+   * How lit the windows and lamps are at this stage's hour, 0 by day to 1 at
+   * night. The kit's glow uniform is shared by every stage, a battlefield's as
+   * well as the city's, so each puts its own back before it draws.
+   */
+  private glowing = 0;
+
+  get glow(): number {
+    return this.glowing;
+  }
 
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
@@ -100,6 +121,41 @@ export class Stage {
   private size = new Vector2(1, 1);
   private pixelRatio = 1;
 
+  /**
+   * Let go of the canvas and everything drawn on it: every geometry, every
+   * material (shadow materials too) and its textures, the lights' shadow maps,
+   * the sky, the post-processing passes and the renderer. A material the
+   * renderer has drawn keeps the renderer alive until it is disposed, and some
+   * are shared at module level (the kit's static material), so all of them
+   * go. A disposed material can still be drawn again by another renderer.
+   */
+  dispose(): void {
+    this.controls.dispose();
+    const freed = new Set<Material>();
+    const free = (m: Material | Material[] | null | undefined): void => {
+      for (const one of Array.isArray(m) ? m : m ? [m] : []) {
+        if (freed.has(one)) continue;
+        freed.add(one);
+        disposeMaterial(one);
+      }
+    };
+    this.scene.traverse((o) => {
+      const mesh = o as Mesh;
+      mesh.geometry?.dispose();
+      free(mesh.material);
+      free(mesh.customDepthMaterial);
+      free(mesh.customDistanceMaterial);
+      if ((o as InstancedMesh).isInstancedMesh) (o as InstancedMesh).dispose();
+      if ((o as Light).isLight) (o as Light).dispose();
+    });
+    this.scene.background = null;
+    this.skyTexture.dispose();
+    for (const pass of this.composer.passes) pass.dispose();
+    this.composer.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+
   constructor(canvas: HTMLCanvasElement, options: StageOptions = {}) {
     if (options.focus) this.focus.set(options.focus[0], options.focus[1], options.focus[2]);
     this.fitWidth = options.fitWidth ?? this.fitWidth;
@@ -112,7 +168,7 @@ export class Stage {
     this.renderer.outputColorSpace = SRGBColorSpace;
 
     this.camera = new OrthographicCamera(-1, 1, 1, -1, 1, 700);
-    const az = MathUtils.degToRad(42), el = MathUtils.degToRad(34);
+    const az = MathUtils.degToRad(options.azimuth ?? 42), el = MathUtils.degToRad(options.elevation ?? 34);
     this.camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(260).add(this.focus);
     this.camera.lookAt(this.focus);
 
@@ -216,7 +272,8 @@ export class Stage {
     this.fill.intensity = 0.28 * num(a.ambient, b.ambient);
     this.fill.color.copy(this.hemi.color);
     this.renderer.toneMappingExposure = num(a.exposure, b.exposure);
-    kitGlobals.uGlow.value = num(a.glow, b.glow);
+    this.glowing = num(a.glow, b.glow);
+    kitGlobals.uGlow.value = this.glowing;
     this.ambientTint.copy(this.hemi.color).multiplyScalar(0.35 * this.hemi.intensity).add(_c1.copy(this.sun.color).multiplyScalar(0.12 * this.sun.intensity));
 
     // Sky gradient behind the diorama.
@@ -242,17 +299,49 @@ export class Stage {
     }
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 180);
 
-    const night = kitGlobals.uGlow.value;
+    const night = this.glowing;
     this.bloom.strength = 0.16 + 0.34 * night;
     (this.grade.uniforms.uNight as { value: number }).value = night;
   }
 
+  /** The weather's cast over the picture: a tint, and a haze of the given colour and thickness (0–1). */
+  setWeather(tint: Color, haze: Color, amount: number): void {
+    (this.grade.uniforms.uTint as { value: Color }).value.copy(tint);
+    (this.grade.uniforms.uHaze as { value: Color }).value.copy(haze);
+    (this.grade.uniforms.uHazeAmount as { value: number }).value = amount;
+  }
+
   render(timeSeconds: number): void {
     kitGlobals.uTime.value = timeSeconds;
+    kitGlobals.uGlow.value = this.glowing;
     this.controls.update();
     (this.grade.uniforms.uTime as { value: number }).value = timeSeconds;
+    if (this.jolt.x !== 0 || this.jolt.y !== 0) {
+      // Slide the view sideways for this frame only, and put it back before the controls look again.
+      const { left, right, top, bottom } = this.camera;
+      this.camera.left = left + this.jolt.x;
+      this.camera.right = right + this.jolt.x;
+      this.camera.top = top + this.jolt.y;
+      this.camera.bottom = bottom + this.jolt.y;
+      this.camera.updateProjectionMatrix();
+      this.composer.render();
+      this.camera.left = left;
+      this.camera.right = right;
+      this.camera.top = top;
+      this.camera.bottom = bottom;
+      this.camera.updateProjectionMatrix();
+      return;
+    }
     this.composer.render();
   }
 }
 
 const _c1 = new Color(), _c2 = new Color();
+
+/** Dispose a material and any texture it holds, as a property or in a uniform. */
+function disposeMaterial(material: Material): void {
+  for (const value of Object.values(material)) if ((value as Texture | null)?.isTexture) (value as Texture).dispose();
+  const uniforms = (material as ShaderMaterial).uniforms;
+  if (uniforms) for (const u of Object.values(uniforms)) if ((u?.value as Texture | null)?.isTexture) (u.value as Texture).dispose();
+  material.dispose();
+}

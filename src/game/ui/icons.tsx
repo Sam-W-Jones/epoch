@@ -8,7 +8,31 @@ const svg = (children: ReactNode): ReactNode => (
 );
 
 /** Small glyphs for the four goods, for people and for building crews. */
-export const ICON: Record<ResourceId | 'people' | 'crew' | 'time', ReactNode> = {
+export const ICON: Record<ResourceId | 'people' | 'crew' | 'time' | 'knowledge' | 'city' | 'key', ReactNode> = {
+  // A clay tablet, written on.
+  knowledge: svg(
+    <g>
+      <rect x="2.6" y="1.6" width="10.8" height="12.8" rx="1.8" fill="currentColor" />
+      <g stroke="#0e1424" strokeWidth="1.1" strokeLinecap="round" opacity="0.65">
+        <path d="M5.200 5h5.600M5.200 8h5.600M5.200 11h3.400" />
+      </g>
+    </g>,
+  ),
+  // A stepped tower: something this adds to the city.
+  city: svg(
+    <g fill="currentColor">
+      <rect x="1.5" y="10.5" width="13" height="3.5" rx="0.5" />
+      <rect x="4" y="6.800" width="8" height="3.200" rx="0.5" opacity="0.85" />
+      <rect x="6.200" y="3" width="3.600" height="3.300" rx="0.5" opacity="0.7" />
+    </g>,
+  ),
+  // A key: something this lets you build.
+  key: svg(
+    <g fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+      <circle cx="5" cy="8" r="2.900" />
+      <path d="M7.900 8h6.300M11.700 8v2.600M14 8v2" />
+    </g>,
+  ),
   // An ear of barley.
   food: svg(
     <g fill="currentColor">
