@@ -14,8 +14,10 @@ export function Founding({ game }: { game: Game }): ReactNode {
   return (
     <section className="found" aria-label="Found a city">
       <header className="found-head">
-        <small className="eyebrow">{first ? 'A game of ages' : 'A new beginning'}</small>
-        <h1>Epoch</h1>
+        <div className="found-banner paper">
+          <small className="eyebrow">{first ? 'A game of ages' : 'A new beginning'}</small>
+          <h1>Epoch</h1>
+        </div>
         <p>
           Choose a people. Each has its own land, its own way of building, its own discoveries and its own fortunes; the city you raise with one could not be mistaken for the
           other's.
@@ -27,7 +29,7 @@ export function Founding({ game }: { game: Game }): ReactNode {
           const Skyline = SKYLINES[h.id];
           const here = !first && game.heritage === h;
           return (
-            <article key={h.id} className={`found-card found-${h.id}`}>
+            <article key={h.id} className={`found-card paper found-${h.id}`}>
               <div className="found-art">
                 <Skyline />
                 {here && <span className="found-tag">Your city now</span>}
@@ -60,11 +62,11 @@ export function Founding({ game }: { game: Game }): ReactNode {
           );
         })}
       </div>
-      <footer className="found-foot">
+      <footer className="found-foot paper">
         {first ? (
           <span>The city is saved in this browser as you play. A third people, of the northern forests, comes in a later version.</span>
         ) : (
-          <button className="quiet" onClick={() => game.closeFounding()}>
+          <button onClick={() => game.closeFounding()}>
             Keep my city
           </button>
         )}

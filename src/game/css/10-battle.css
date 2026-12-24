@@ -1,0 +1,545 @@
+/* ------------------------------------------------------------ the battlefield */
+
+#field {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+  animation: unveil 0.7s ease-out;
+}
+
+#field:active { cursor: grabbing; }
+
+@keyframes unveil {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/*
+ * The charred tablet (docs/briefs/P1-parchment.md, "Materials" 11): the battlefield's own surface, the one dark thing in
+ * the interface. Dark fired clay (--char) under a 1px gilt hairline, light ink, no blur: the field top, the plates and the
+ * transport bar. It is not `.paper`. Its inks are pinned here, on .field-ui, so a tablet that ever nested inside a paper
+ * scope would still read light on dark; the report (which is paper) re-points them for itself. --ink-faint is lifted from
+ * #8d846f to #b0a58c, because the tablet's ground over bright sand is as light as #3d3223 and the old faint reads only 3.3:1 there.
+ */
+.field-ui {
+  --ink: #f0e6d2;
+  --ink-soft: #c9bda4;
+  --ink-faint: #b0a58c;
+  position: absolute;
+  inset: 0;
+  pointer-events: none !important;
+}
+
+.field-ui > * { pointer-events: auto; }
+
+.field-top {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(760px, calc(100vw - 40px));
+  padding: 8px 16px;
+  background: linear-gradient(rgba(255, 226, 170, 0.05), transparent 45%), var(--char);
+  border: 1px solid var(--char-edge);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 226, 170, 0.1), 0 6px 16px rgba(10, 6, 2, 0.45);
+}
+
+.field-side-name { flex: none; min-width: 150px; }
+.field-side-name.theirs { text-align: right; }
+.field-side-name b { display: block; font-family: var(--font-display); font-weight: 500; font-size: 17px; white-space: nowrap; }
+.field-side-name.ours b { color: #a9c4f5; }
+.field-side-name.theirs b { color: #f5b3a4; }
+.field-side-name small { font-size: 11.5px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+
+/* The balance: a ruled trough in the tablet, the centre mark in gilt. */
+.field-balance {
+  position: relative;
+  flex: 1;
+  height: 10px;
+  border: 1px solid var(--char-edge);
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.42);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.field-balance::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  bottom: -4px;
+  width: 1px;
+  background: var(--gilt);
+}
+
+.field-balance i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  transition: width 0.3s linear;
+}
+
+.field-balance i.ours { right: 50%; border-radius: 1px 0 0 1px; background: linear-gradient(90deg, var(--ours-deep), var(--ours)); }
+.field-balance i.theirs { left: 50%; border-radius: 0 1px 1px 0; background: linear-gradient(90deg, var(--theirs), var(--theirs-deep)); }
+
+.plates {
+  position: absolute;
+  top: 78px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 190px;
+  pointer-events: none !important;
+}
+
+.plates.ours { left: 12px; }
+.plates.theirs { right: 12px; }
+
+/* A plate: a small tablet of its own, the side's pale colour down its left edge. No blur, so a dozen a side cost nothing. */
+.plate {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 7px;
+  padding: 4px 8px 5px 5px;
+  background: var(--char);
+  border: 1px solid var(--char-edge);
+  border-left: 3px solid var(--ours);
+  border-radius: 2px;
+  box-shadow: 0 2px 5px rgba(10, 6, 2, 0.35);
+  transition: opacity 0.4s;
+}
+
+.plates.theirs .plate { border-left-color: var(--theirs); }
+.plate.gone { opacity: 0.45; }
+/* Knelt or gone home: out of the fight, and nobody beat them. */
+.plate.swayed { opacity: 0.6; border-left-color: #e6c66a; }
+.plate.swayed small { color: #e6c66a; }
+.plates.dense { gap: 3px; }
+.plates.dense .plate { padding: 3px 8px 4px 5px; }
+.plates.dense .plate small { display: none; }
+.plates.dense .plate .unit-glyph { grid-row: auto; width: 18px; height: 18px; }
+.plates.dense .plate .unit-glyph svg { width: 11px; height: 11px; }
+.plates.dense .plate-men { grid-row: auto; font-size: 12.5px; }
+.plates.dense .plate-bars { margin-top: 2px; }
+.plate .unit-glyph { grid-row: span 2; }
+.plate b { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plate small { grid-column: 2; font-size: 10.5px; color: var(--ink-faint); min-height: 13px; }
+.plate-men { grid-row: 1 / 3; grid-column: 3; font-size: 14px; font-variant-numeric: lining-nums tabular-nums; }
+
+.plate-bars {
+  grid-column: 1 / 4;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 3px;
+}
+
+.plate-bars i { display: block; height: 3px; border-radius: 1px; transition: width 0.25s linear; }
+.plate-bars .men { background: var(--ours); }
+.plates.theirs .plate-bars .men { background: var(--theirs); }
+.plate-bars .nerve { background: #e7c063; }
+
+/* The caption: paper-coloured display capitals with an umber shadow (a ring of hard offsets so it holds over bright sand, then a soft pool). */
+.field-caption {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  transform: translateX(-50%);
+  padding: 6px 30px;
+  font-family: var(--font-display);
+  /* Capitals run wider than the mixed case they replace: from 30px at 1250px and up, down to 18px, so the longest ("Your captains take their terms") clears the plates at 800. */
+  font-size: clamp(18px, 2.4vw, 30px);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--paper);
+  text-shadow:
+    0 2px 0 #2b1a08, 0 -1px 0 #2b1a08, 1px 0 0 #2b1a08, -1px 0 0 #2b1a08,
+    0 3px 14px rgba(43, 26, 8, 0.9);
+  white-space: nowrap;
+  pointer-events: none !important;
+  animation: caption 3.2s ease-out both;
+}
+
+.field-caption.slow { color: var(--gilt-hi); }
+
+@keyframes caption {
+  0% { opacity: 0; letter-spacing: 0.34em; }
+  14% { opacity: 1; letter-spacing: 0.12em; }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* The reduced-motion caption: no letter-spacing run, only the fade. */
+@keyframes caption-still {
+  0% { opacity: 0; }
+  14% { opacity: 1; }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.field-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(900px, calc(100vw - 40px));
+  padding: 8px 12px;
+  background: linear-gradient(rgba(255, 226, 170, 0.05), transparent 45%), var(--char);
+  border: 1px solid var(--char-edge);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 226, 170, 0.1), 0 6px 16px rgba(10, 6, 2, 0.45);
+}
+
+.field-time { font-size: 12.5px; font-variant-numeric: lining-nums tabular-nums; color: var(--ink-soft); }
+
+/*
+ * The tablet's pressables, in the press language's own terms but dark: a stamped tab (a faint light fill, a gilt hairline,
+ * a hard under-edge) that lifts 1px on hover and sinks when pressed. The speed in use is pressed in with a gilt ring, and
+ * keeps it on hover. (The base `button:hover:not(:disabled)` is (0,2,1), so the hover rules here are written (0,3,1).)
+ */
+.field-bar button {
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.1em;
+  color: var(--ink);
+  background: rgba(240, 230, 210, 0.08);
+  border: 1px solid var(--char-edge);
+  border-radius: 2px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+  transition: background-color 0.12s, border-color 0.12s, box-shadow 0.12s, transform 0.08s;
+}
+
+.field-bar button:hover:not(:disabled) {
+  background: rgba(240, 230, 210, 0.15);
+  border-color: var(--gilt);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5);
+  transform: translateY(-1px);
+}
+
+.field-bar button:active:not(:disabled) {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+  transform: translateY(1px);
+}
+
+.field-bar .speeds { display: flex; gap: 4px; }
+
+.field-bar .speeds button {
+  min-width: 36px;
+  padding: 4px 8px;
+  font-family: var(--font-text);
+  font-variant-caps: normal;
+  letter-spacing: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* The speed in use: pressed in, a gilt ring (the border and one inset line), no lift, the same on hover. */
+.field-bar .speeds button.on,
+.field-bar .speeds button.on:hover:not(:disabled),
+.field-bar .speeds button.on:active:not(:disabled) {
+  color: var(--gilt-hi);
+  background: rgba(0, 0, 0, 0.45);
+  border-color: var(--gilt);
+  box-shadow: inset 0 0 0 1px var(--gilt), inset 0 2px 4px rgba(0, 0, 0, 0.6);
+  transform: translateY(1px);
+}
+
+/* Focus on the tablet is a gold ring. */
+.field-bar button:focus-visible,
+.field-bar input:focus-visible {
+  outline: 2px solid var(--gilt-hi);
+  outline-offset: 2px;
+}
+
+.field-scrub {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+/*
+ * The scrubber: a ruled groove (a gilt-edged trough, tenths ruled across it, filled in gilt as far as the battle has run, --p set
+ * by Battle.tsx) and a wax drop for a thumb. Written twice, since WebKit and Gecko name the parts differently.
+ */
+.field-scrub input {
+  --groove: 6px;
+  --thumb: 18px;
+  width: 100%;
+  height: var(--thumb);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.field-scrub input::-webkit-slider-runnable-track {
+  height: var(--groove);
+  border: 1px solid var(--char-edge);
+  border-radius: 1px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(240, 230, 210, 0.3) calc(10% - 1px) 10%),
+    linear-gradient(90deg, rgba(201, 150, 47, 0.7) var(--p, 0%), rgba(0, 0, 0, 0.5) var(--p, 0%));
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.field-scrub input::-moz-range-track {
+  height: var(--groove);
+  box-sizing: border-box;
+  border: 1px solid var(--char-edge);
+  border-radius: 1px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(240, 230, 210, 0.3) calc(10% - 1px) 10%),
+    linear-gradient(90deg, rgba(201, 150, 47, 0.7) var(--p, 0%), rgba(0, 0, 0, 0.5) var(--p, 0%));
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.field-scrub input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((var(--groove) + 2px - var(--thumb)) / 2);
+  border: 1px solid var(--wax-deep);
+  border-radius: var(--wax-shape);
+  background: var(--wax-disc);
+  box-shadow: var(--wax-ring), 0 2px 0 rgba(0, 0, 0, 0.55);
+}
+
+.field-scrub input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 1px solid var(--wax-deep);
+  border-radius: var(--wax-shape);
+  background: var(--wax-disc);
+  box-shadow: var(--wax-ring), 0 2px 0 rgba(0, 0, 0, 0.55);
+}
+
+.field-scrub input:hover::-webkit-slider-thumb { background: radial-gradient(circle at 35% 30%, #dba14a, var(--wax-hi) 45%, var(--wax)); }
+.field-scrub input:hover::-moz-range-thumb { background: radial-gradient(circle at 35% 30%, #dba14a, var(--wax-hi) 45%, var(--wax)); }
+
+/* A phase of the battle: a pale gilt rule across the groove, over the track and under nobody's click. */
+.field-scrub i {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 14px;
+  margin: -7px 0 0 -1px;
+  background: var(--gilt-hi);
+  opacity: 0.85;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/*
+ * The report: a paper despatch scroll over the table veil (docs/briefs/P1-parchment.md, "Battle"). The rods stand in
+ * its border-image and the sheet scrolls under them. It is `.paper`, and the two armies are in their paper inks again.
+ * The tablet's pale colours are for the field; on paper they are indigo and madder.
+ */
+.report-veil {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--veil);
+  animation: unveil 0.5s ease-out;
+}
+
+/* The rods take 8px of border top and bottom, so the padding gives back 7px there (20/22 before). */
+.report-veil > .report.paper {
+  --cut: var(--paper);
+  width: min(880px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 13px 26px 15px;
+  background: var(--scroll-bg);
+  background-clip: padding-box;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 8px 1px;
+  border-image: var(--rollers-wood) var(--rollers-fit);
+  border-radius: 0;
+  box-shadow: var(--shadow-leaf), 0 0 70px rgba(20, 12, 4, 0.35);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 35%, transparent) transparent;
+  animation: rise 0.3s ease-out;
+}
+
+/* The headline: ink capitals under a double rule, and in bad ink when the battle was lost. */
+.report-veil > .report.paper h2 {
+  margin: 2px 0 8px;
+  padding-bottom: 7px;
+  border-bottom: 3px double var(--rule);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 30px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
+
+.report-veil > .report.paper.bad h2 { color: var(--bad); }
+
+.report-sum {
+  margin: 0 0 12px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.report-graph { margin: 0 0 14px; }
+
+/* The graph sits in a ruled well: --shade, four ruled lines across it, an inked rim. */
+.report-graph svg {
+  display: block;
+  width: 100%;
+  height: 120px;
+  background: repeating-linear-gradient(to bottom, transparent 0 29px, color-mix(in srgb, var(--rule-soft) 64%, transparent) 29px 30px), var(--shade);
+  border: 1px solid var(--rule);
+  border-radius: 1px;
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--ink) 30%, transparent);
+}
+
+.report-graph path { fill: none; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.report-graph .ours { stroke: var(--ours-ink); }
+.report-graph .theirs { stroke: var(--theirs-ink); }
+.report-graph .axis { stroke: var(--ink); stroke-width: 1.5; }
+.report-graph .mark { stroke: var(--rubric); stroke-width: 1.5; stroke-dasharray: 5 4; }
+
+.report-graph figcaption {
+  display: flex;
+  gap: 18px;
+  margin-top: 6px;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.report-graph figcaption span::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  margin-right: 6px;
+  vertical-align: middle;
+  background: var(--ours-ink);
+}
+
+.report-graph figcaption .theirs::before { background: var(--theirs-ink); }
+
+.report-tables {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 18px;
+}
+
+/* The rolls: ruled ledgers. The army's name over a 2px rule in its own ink, a ruled head, lined rows, a double rule above the total. */
+.roll {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.roll caption {
+  padding-bottom: 4px;
+  border-bottom: 2px solid var(--side);
+  text-align: left;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-variant-caps: small-caps;
+  letter-spacing: 0.06em;
+  color: var(--side);
+}
+
+.roll.ours { --side: var(--ours-ink); }
+.roll.theirs { --side: var(--theirs-ink); }
+.roll th, .roll td { padding: 4px 6px; border-bottom: 1px solid var(--rule-soft); }
+.roll thead th { border-bottom: 1px solid var(--rule); font-family: var(--font-display); font-size: 12px; font-weight: 500; font-variant-caps: all-small-caps; letter-spacing: 0.1em; color: var(--ink-faint); }
+.roll th { text-align: left; font-weight: 500; }
+.roll td, .roll thead th:not(:first-child) { text-align: right; width: 48px; }
+.roll tbody th { white-space: nowrap; }
+.roll-who { display: flex; align-items: center; gap: 7px; }
+.roll tbody th em { font-style: normal; font-size: 11px; color: var(--bad); }
+.roll .routed { color: var(--ink-faint); }
+.roll .swayed em { color: var(--gilt-deep); }
+.roll tfoot th, .roll tfoot td { border-bottom: none; border-top: 3px double var(--rule); font-weight: 600; color: var(--ink); }
+.roll .unit-glyph { width: 18px; height: 18px; }
+.roll .unit-glyph svg { width: 11px; height: 11px; }
+
+/* A company's glyph on paper: in ink, in an impressed ring (the same as the council's). */
+.report.paper .unit-glyph {
+  color: var(--ink);
+  background: var(--shade);
+  border: 1px solid var(--rule-soft);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ink) 38%, transparent);
+}
+
+.report-gains {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 30px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 3px double var(--rule);
+}
+
+.report-gains small { display: block; margin-bottom: 5px; font-family: var(--font-display); font-size: 13px; font-variant-caps: all-small-caps; letter-spacing: 0.14em; color: var(--rubric); }
+.report-gains ul { margin: 0; padding: 0; list-style: none; font-family: var(--font-body); font-size: 13.5px; color: var(--ink-soft); }
+.report-gains b { font-weight: 700; color: var(--ink); }
+.report-gains .lost li { color: var(--bad); }
+
+.report-acts {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.report-acts .primary { width: auto; margin: 0; padding: 9px 26px; }
+
+/* Narrower, the serif ledgers are tightened (never cut) so that a roll with the Turned column and a long name still fits its half of the sheet (at 800px it was 12px over, then 8px). */
+@media (max-width: 900px) {
+  .report-veil > .report.paper { padding-left: 20px; padding-right: 20px; }
+  .report-tables { gap: 12px; }
+  .roll { font-size: 12.5px; }
+  .roll th, .roll td { padding: 4px 4px; }
+  .roll td, .roll thead th:not(:first-child) { width: 42px; }
+}
+
+/* Every animation here has a still version: the field's unveil, the report's rise and the caption's letter-spacing run. */
+@media (prefers-reduced-motion: reduce) {
+  #field, .report-veil, .report-veil > .report.paper { animation: none; }
+  .field-caption { animation-name: caption-still; }
+  .field-balance i, .plate-bars i { transition: none; }
+}
+
+@media (max-width: 1280px) {
+  .store.war-chip { min-width: 0; }
+  .store.war-chip .store-line b span, .store.war-chip .store-line em { display: none; }
+  .war { inset: calc(var(--topbar-h) - 16px) 8px 8px; }
+  .war-body { grid-template-columns: 262px minmax(0, 1fr) 270px; }
+  .war-col { padding: 12px 12px 16px; }
+  .plates { width: 158px; }
+}
+

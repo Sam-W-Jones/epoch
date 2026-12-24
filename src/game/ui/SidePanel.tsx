@@ -28,7 +28,7 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
 
   if (!city.unlocked(plotId)) {
     return (
-      <aside className="panel side">
+      <aside className="panel side paper">
         {close}
         <small className="eyebrow">{ground.name}</small>
         <h2>Not yet yours</h2>
@@ -46,7 +46,7 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
     // The wall's and the monument's sites take nothing else.
     const kept = def.kind === 'wall' || def.kind === 'monument';
     return (
-      <aside className="panel side">
+      <aside className="panel side paper">
         {close}
         <small className="eyebrow">Empty ground</small>
         <h2>{ground.name}</h2>
@@ -89,7 +89,7 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
   const standing = under ? h.standing[under] : '';
 
   return (
-    <aside className="panel side">
+    <aside className="panel side paper">
       {close}
       <small className="eyebrow">{b.name}</small>
       <h2>{cur ? cur.name : b.name}</h2>

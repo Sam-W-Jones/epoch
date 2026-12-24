@@ -11,7 +11,7 @@ import { ui } from '../store';
 import { BattleHud } from './Battle';
 import { Chronicle, FortuneStrip, HandPanel } from './Fortune';
 import { Founding } from './Founding';
-import { ICON } from './icons';
+import { ICON, MoonGlyph, ScrollGlyph, SunGlyph } from './icons';
 import { Bar, Cost, chipsMini, closePanel, homePanel } from './parts';
 import { Contest, Tidings, TidingsCard } from './Round';
 import { SidePanel } from './SidePanel';
@@ -21,6 +21,18 @@ import { WarChip, WarCouncil } from './War';
 /** Everything drawn over the city. */
 export function Hud({ game }: { game: Game }): ReactNode {
   const state = useStore(ui);
+  // The city's heritage and epoch, written on #ui so that stylesheets can dress each differently. Read on every render, since a new, imported or advanced city changes them.
+  const heritageId = game.city.heritage.id, epochId = game.city.state.epoch;
+  useEffect(() => {
+    const root = document.getElementById('ui');
+    if (!root) return;
+    root.dataset.heritage = heritageId;
+    root.dataset.epoch = String(epochId);
+    return () => {
+      delete root.dataset.heritage;
+      delete root.dataset.epoch;
+    };
+  }, [heritageId, epochId]);
   // Sheets that take the screen: the city's own corner cards step aside for them.
   const overlay = state.panel === 'tech' || state.panel === 'hand' || state.panel === 'war' || state.panel === 'tidings' || state.panel === 'contest';
   // The city view is clear: nothing but the side panel and the menu is on top of it.
@@ -45,7 +57,7 @@ export function Hud({ game }: { game: Game }): ReactNode {
       {state.panel === 'contest' && <Contest game={game} />}
       {state.selected && state.panel === 'none' && <SidePanel game={game} plotId={state.selected} />}
       {state.banner && (
-        <div className="banner" key={`${state.banner.kicker}/${state.banner.title}`}>
+        <div className="banner paper" key={`${state.banner.kicker}/${state.banner.title}`}>
           <small>{state.banner.kicker}</small>
           <h1>{state.banner.title}</h1>
           <p>{state.banner.text}</p>
@@ -53,7 +65,7 @@ export function Hud({ game }: { game: Game }): ReactNode {
       )}
       <div className="toasts">
         {state.toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.tone}`}>
+          <div key={t.id} className={`toast paper ${t.tone} ${t.id % 2 ? 'tilt-a' : 'tilt-b'}`}>
             {t.text}
           </div>
         ))}
@@ -105,7 +117,7 @@ function TopBar({ game }: { game: Game }): ReactNode {
   const free = reckoning ? 0 : eco.crewsLeft;
 
   return (
-    <header className="topbar">
+    <header className="topbar paper">
       <button className={`epoch-chip${ready ? ' ready' : ''}`} onClick={() => toggle('epoch')} disabled={marching} title={marching ? awaiting : 'The epochs of the city'}>
         <span className="numeral">{epoch.numeral}</span>
         <span className="names">
@@ -202,13 +214,32 @@ function TopBar({ game }: { game: Game }): ReactNode {
 
       <div className={`round-chip${reckoning ? ' done' : ''}`} title="The city's days are told in rounds: the dawn, the tidings, the building, one contest, and the reckoning. Nothing moves on until you say so.">
         <b>Round {round.no}</b>
-        <small>{reckoning ? '☾ The day is done' : '☀ The day is open'}</small>
+        <small>
+          {reckoning ? <MoonGlyph /> : <SunGlyph />} {reckoning ? 'The day is done' : 'The day is open'}
+        </small>
       </div>
 
       <button className={`menu-btn${panel === 'menu' ? ' on' : ''}`} onClick={() => toggle('menu')} title="Save, load and settings" aria-label="Menu">
-        ☰
+        <ScrollGlyph />
       </button>
     </header>
+  );
+}
+
+/** An inked tick and an inked ring, drawn so that no system font has to carry them. They take the colour of the text. */
+function Tick(): ReactNode {
+  return (
+    <svg className="tick" viewBox="0 0 14 14" aria-hidden="true">
+      <path d="M2.4 7.6 5.5 10.9C6.6 8 9 5 11.8 2.6" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Ring(): ReactNode {
+  return (
+    <svg className="ring" viewBox="0 0 14 14" aria-hidden="true">
+      <path d="M7.2 2.6C9.8 2.5 11.5 4.5 11.4 7.1 11.3 9.7 9.4 11.5 6.9 11.4 4.4 11.3 2.6 9.5 2.7 6.9 2.8 4.5 4.7 2.6 7.2 2.6Z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
   );
 }
 
@@ -217,15 +248,18 @@ function GoalCard({ game }: { game: Game }): ReactNode {
   const cur = currentGoal(game.city);
   if (!cur) {
     return (
-      <aside className="goal done">
-        <small>The valley is yours</small>
+      <aside className="goal paper done">
+        <small>
+          <Tick />
+          The valley is yours
+        </small>
         <b>Every goal of these first epochs is met.</b>
         <p>The Kingdom and all that follows are still being built.</p>
       </aside>
     );
   }
   return (
-    <aside className="goal">
+    <aside className="goal paper">
       <small>
         Next · {cur.index + 1} of {h.goals.length}
       </small>
@@ -235,7 +269,7 @@ function GoalCard({ game }: { game: Game }): ReactNode {
   );
 }
 
-function EpochPanel({ game }: { game: Game }): ReactNode {
+export function EpochPanel({ game }: { game: Game }): ReactNode {
   const city = game.city;
   const epoch = epochDef(city.state.epoch);
   const next = city.nextEpoch;
@@ -245,7 +279,7 @@ function EpochPanel({ game }: { game: Game }): ReactNode {
   const ages = Object.keys(AGES) as (keyof typeof AGES)[];
 
   return (
-    <aside className="panel epochs">
+    <aside className="panel epochs paper">
       <button className="close" onClick={() => closePanel(game)} aria-label="Close">
         ×
       </button>
@@ -253,7 +287,7 @@ function EpochPanel({ game }: { game: Game }): ReactNode {
         Epoch {epoch.numeral} · {epoch.period}
       </small>
       <h2>{epoch.name}</h2>
-      <p>{epoch.look}</p>
+      <p>{city.heritage.look(epoch.id)}</p>
 
       {next && (
         <section className="card">
@@ -261,13 +295,14 @@ function EpochPanel({ game }: { game: Game }): ReactNode {
             Next · Epoch {next.numeral} · {next.period}
           </small>
           <h3>{next.name}</h3>
-          <p>{next.look}</p>
+          <p>{city.heritage.look(next.id)}</p>
           {next.playable && next.gate ? (
             <>
               <ul className="checks">
                 {checks.map((c) => (
                   <li key={c.label} className={c.met ? 'met' : ''}>
-                    <i>{c.met ? '✓' : '○'}</i>
+                    <i aria-hidden="true">{c.met ? <Tick /> : <Ring />}</i>
+                    <span className="sr">{c.met ? 'Met: ' : 'Not yet: '}</span>
                     {c.label}
                   </li>
                 ))}
@@ -294,7 +329,7 @@ function EpochPanel({ game }: { game: Game }): ReactNode {
             <small>{AGES[age].name}</small>
             <ol>
               {EPOCHS.filter((e) => e.age === age).map((e) => (
-                <li key={e.id} className={e.id === epoch.id ? 'here' : e.id < epoch.id ? 'past' : e.playable ? 'open' : ''} title={`${e.period}. ${e.look}`}>
+                <li key={e.id} className={e.id === epoch.id ? 'here' : e.id < epoch.id ? 'past' : e.playable ? 'open' : ''} title={`${e.period}. ${city.heritage.look(e.id)}`}>
                   <i>{e.numeral}</i>
                   <span>{e.name}</span>
                 </li>
@@ -326,7 +361,7 @@ function Menu({ game, fps }: { game: Game; fps: number }): ReactNode {
   };
 
   return (
-    <aside className="panel menu">
+    <aside className="panel menu paper">
       <button className="close" onClick={() => closePanel(game)} aria-label="Close">
         ×
       </button>
@@ -434,7 +469,7 @@ function HoverTip({ game, plotId }: { game: Game; plotId: string | null }): Reac
     }
   }
   return (
-    <div ref={ref} className={`tip${title ? '' : ' off'}`}>
+    <div ref={ref} className={`tip paper${title ? '' : ' off'}`}>
       <b>{title}</b>
       <small>{sub}</small>
     </div>

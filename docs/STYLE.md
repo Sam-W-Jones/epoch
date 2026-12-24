@@ -202,23 +202,70 @@ The companies that do not fight (section 11.6 of the plan) are the same puppet i
 
 ## 12. Interface
 
-- Dark lapis panels with thin gold rules, over the scene, never framing it. The city is the screen.
-- **The founding screen** covers everything, once, before there is a city: a card for each heritage with a flat picture of its skyline in its own colours ([`src/game/ui/skylines.tsx`](../src/game/ui/skylines.tsx)), each under its own sky, so the choice is made by eye before a word is read.
-- Display type is a classical serif in capitals with wide tracking. Body type is a plain sans. (System fonts for now.)
-- Gold is for things you can press. Level is shown with pips.
-- **A site lists what it takes in three groups:** at home here (full cards), can also stand here (compact rows, each saying what it gives on this ground and what it stands on), and cannot stand here (a name and its reason, muted, with no button).
-- **A quarter is a banner, not a button.** Its chip in the top bar comes straight after the epoch chip and is not gold. It shows the rank's whole name, or a ◆ alone when the bar has no room, never a name cut short.
+- **Papers on the city.** The city is the table and the screen. Every panel is a document laid over it, never a frame round it. Sheets keep a margin so the valley shows at their edges. The top bar is a row of separate slips, not a strip.
+- **One form per kind of document.**
+  - A **scroll** is parchment between turned rollers, wood or (for discoveries) bone. It is for anything that scrolls and is read: the side panel, chronicle, contest, report, discoveries, the war council, and the epoch banner, which unrolls once.
+  - A **leaf** is one deckled sheet with a soft shadow, for a fixed card: the tidings card, the menu, the epochs panel, the goal, the way pane, the neighbour dossiers, the reading under each tarot card and the founding cards.
+  - A **slip** is a small piece of lighter paper with square-cut corners, for what comes and goes: toasts, strip notes, the tip, tallies, top-bar chips.
+  - Only seals, coins and pips are round.
+- **Paper and ink.**
+  - Paper is parchment with a faint grain, darkening at its deckled edge and where a scroll curls toward its rollers.
+  - Text is sepia iron-gall ink at 4.5:1 or better on its paper, faint labels included, checked by [`tests/paper.test.ts`](../tests/paper.test.ts).
+  - Rubrication in red ochre is decoration only (first letters, eyebrows, ◆ and ¶ marks, margin rules) and never colours a number or a sentence.
+- **What may cover the city**: the founding screen (once, before there is a city), the discoveries screen, the war council and the tidings (read, not glanced at), the battle report, and the hand of cards while one is being answered. The hand, the tidings and the report lie on the table veil, a warm umber shade; the discoveries and the war council are large sheets with a wide soft shadow; the founding screen's veil is darker. Nothing is blurred, so the city is felt beneath.
+- **The battlefield HUD is a charred tablet**: dark fired clay at 86% under a 1px gilt hairline, with no blur, light ink (its faint ink lifted so it holds over sand) and the pale side colours, small enough to keep the fight in view. The speed buttons sit pressed in when on, the scrubber's thumb is a wax drop, and focus there is gold. Nothing else is dark, apart from the backs of the cards.
+- **The founding screen** is a dark table with a leaf for each heritage, carrying a flat picture of its skyline in its own colours under its own sky ([`src/game/ui/skylines.tsx`](../src/game/ui/skylines.tsx)), aged by the paper's grain but not recoloured, so the choice is made by eye before a word is read. Each leaf already wears its heritage's trim.
+- **Each heritage dresses the same paper in its own trim**: a divider, the rules, the mark ink and the shape of the epoch seal. It changes no size.
+  - Two Rivers: a cuneiform sign for the divider, bitumen rules, red ochre marks, and a clay bulla for the seal with a band of wedges rolled across it.
+  - The Aegean: a running spiral in woad for the divider, woad rules, fresco-red marks (deepened to `#92301f`, because marks are text), and a lentoid sealstone for the seal.
+  - A heritage is one block of tokens in [`src/game/paper.css`](../src/game/paper.css), keyed on `#ui[data-heritage="<id>"]` and on its founding card, `.found-<id>`: `--fleuron`, `--rubric`, `--trim-rule`, `--trim-rule-soft`, `--trim-band`, `--trim-band-h`, `--seal-shape` and `--seal-face`. A new heritage adds one block and no selector; its mark ink must pass the contrast test.
+  - **From epoch II** the large sheets (side panel, chronicle, discoveries, war council and the contest's head) carry the heritage's frieze as a band under the top roller, over a double rubric rule. It fades in once, after the epoch banner.
+- **Type.**
+  - Display type is a classical serif in capitals or small capitals with wide tracking, inked and never gilt; a sheet title's first letter may be rubricated.
+  - Prose on paper is a book serif at 13px or more.
+  - The top bar and measured labels keep the plain sans so their widths never move.
+  - Figures are always lining and tabular.
+  - System fonts, unless an open-licence face has been approved and bundled.
+- **Gilt and wax are for things you can press, and a pressable stands up off the paper.**
+  - The commit in any choice is a gilt-leaf bar. Other buttons are ink-stamped tabs with an inner gilt line. Links are ink with a gilt underline. Small pressables (the epoch seal, count badges, the scrubber) are amber wax.
+  - The numeral on the epoch seal is light (`--seal-mark`) with a dark wax shadow, because a numeral pressed in dark wax would not read.
+  - A chosen or open thing sits pressed in with a gilt ring.
+  - Nothing that cannot be pressed carries gilt, wax or a raised edge.
+  - Gold is never a text colour on paper, and red wax is never a press, because red is for trouble.
+  - Keyboard focus is a dark blue ring.
+- Level is shown with pips: ink lozenges, hollow when empty, filled in rubric when earned.
+- **A site lists what it takes in three groups:** at home here (full slips), can also stand here (compact rows, each saying what it gives on this ground and what it stands on), and cannot stand here (a name and its reason in the margin, muted, with no button).
+- **A quarter is a banner, not a button.** Its chip in the top bar comes straight after the epoch seal, is a flat cloth banner, and carries no gilt and no raised edge. It shows the rank's whole name, or a ◆ alone when the bar has no room, never a name cut short.
 - **Plots are drawn on the ground**: corner brackets joined by dashes, cream for empty ground, amber for a site waiting for a crew, gold for the selection. Ground that is not yet open is not drawn at all, so a new epoch visibly adds land.
-- Each good has one colour (barley yellow, timber brown, brick orange, lapis for favour), used for its icon and its bar and nowhere else.
-- Numbers that are a problem turn red; a store that is full says so in gold.
-- **Odds are words.** A contest's chances are never shown as a number: no percentage, no count of trial battles, no figure of the city's set against a neighbour's. They are said in a short line, coloured by how good they are (`src/game/odds.ts`). What is at stake (goods, favour, standing) may be in figures.
-- **A contest is one choice and one outcome.** The ways are a list of rows, each with its outlook in words; the one looked at opens below with who goes and what a win and a loss would bring. Sending shows a small card at top left (what set out and whom it meets) and the city's own people leaving by the gate for about five seconds, the camera closed in so a man stands about 28 px tall, in the late light whatever the hour. Nothing in the setting-out, the top bar or the streets says how the day went. The outcome is one sheet: a parchment passage of three sentences, one word in a box edged in its colour (green for a win, gold for an even day, red for a loss), two plain lines of what told for and against, then what changed hands.
-- **A card shows what bears on it, not how it will go.** Before an answer is chosen the card names the aspects it judges and the discoveries and buildings it asks after (ticked when the city has them), and what each outcome would bring; it never shows the grade the city would get, a bar of marks, or the city's figure. The grade is told once the card is played.
-- **The discoveries screen** is the one panel allowed to cover the city, because it is read rather than glanced at. Seven columns, one a tree, each with its own accent colour (used for that tree's rules, ticks and rank pips and nowhere else); tiers run downward. A discovery is a small card: name, cost in knowledge, and two tags, a key if it opens a building and a ziggurat glyph if it adds a work to the city. Its left edge says where it stands: bright if it can be begun, gold if in hand, dashed if lined up, tinted and ticked if known, dim if something is still needed. Prerequisites are named on the card and drawn as lines only for the discovery under the pointer, so the screen stays quiet.
-- **Event cards** are the other thing allowed to cover the city, and only while one is being answered. A card is a **tarot card** with its reading beneath it. The face is parchment with an inked double frame: the card's number in the deck in Roman numerals at the head, its suit in the two top corners, one picture in an arched window with rays behind the figure and a band of ground under it, and the name in capitals on the band below, with the kind in small letters under that. Each kind has one colour, used for the sky of the picture, the suit marks and the edge of the reading and nowhere else: sky blue for weather, gold for visitors, green for windfalls, red for troubles (and for anything that looms, which also carries a red seal), violet for stories. A legend is printed on gold. The suits are staves for visitors, coins for windfalls, swords for troubles, cups for stories, the moon for weather and a star for legends. The back is lapis with a gold lattice and a sun; a hand is dealt face down and turned over one card at a time. Beneath the face comes two or three lines of story, then one box for each answer, which always reads in the same order: the grade and a gauge with the two marks, the things it turns on as small pills (lit if the city has them), what it would do in plain amounts (green for gain, red for loss), the button, the price. In lists, a card is a thumbnail of the same parchment.
-- **Emblems** are flat single-colour glyphs on a 48-unit square, printed in sepia ink on the card like a woodcut: one shape you could name from across the room (a wave under a roof for the flood, a pack donkey for the caravan). No outlines, no gradients, no faces. Suit marks are the same on a 16-unit square. They live in [`src/game/ui/emblems.tsx`](../src/game/ui/emblems.tsx).
+- **Each good has one ink** (barley, timber brown, brick orange, lapis for favour), used for its icon and its bar and nowhere else, with a pale tint of it on the charred tablet. Amounts are in plain ink. Holds, trees, card kinds and sides have their own inks, never a good's.
+- Numbers that are a problem are in vermilion-madder ink. A store that is full says so in gilt.
+- **Odds are words.** A contest's chances are never shown as a number: no percentage, no count of trial battles, no figure of the city's set against a neighbour's. They are said in a short line in one of four inks, good (green), fair or even (ochre), poor (rust) and grim (oxblood), the same four on every screen (`src/game/odds.ts`). The words carry the meaning: to red-green colour-blind eyes good, fair and poor look alike. What is at stake (goods, favour, standing) may be in figures.
+- **A contest is one choice and one outcome.**
+  - The ways are stamped tabs, each ribboned in its hold's ink with its outlook in words. The one looked at is dealt below as a leaf with who goes and what a win and a loss would bring.
+  - Sending shows a small dusk-toned slip at top left (what set out and whom it meets) and the city's own people leaving by the gate for about five seconds, the camera closed in so a man stands about 28 px tall, in the late light whatever the hour.
+  - Nothing in the setting-out, the top bar or the streets says how the day went.
+  - The outcome is one scroll: a parchment passage of three sentences, then one word stamped in a double-ruled box in its ink (green for a win, ochre for an even day, red for a loss), then two plain lines of what told for and against, then what changed hands.
+- **Armies are indigo and madder**: your host in indigo ink and theirs in madder on paper, pale on the charred tablet (sections 4 and 10).
+- **A card shows what bears on it, not how it will go.** Before an answer is chosen the card names the aspects it judges and the discoveries and buildings it asks after (ticked in ink when the city has them), and what each outcome would bring. It never shows the grade the city would get, a bar of marks, or the city's figure. The grade is told once the card is played.
+- **The discoveries screen** is a large bone-rolled sheet.
+  - Seven ruled columns, one per tree, each with its own ink (used for that tree's rules, ticks and rank pips and nowhere else); tiers run downward.
+  - A discovery is a small slip: name, cost in knowledge, and two tags, a key if it opens a building and a ziggurat glyph if it adds a work to the city.
+  - Its left edge says where it stands: tree ink if it can be begun, gilt if in hand, dashed gilt if lined up, tinted and ticked if known, faint if something is still needed.
+  - Prerequisites are named on the slip and drawn as ink lines only for the discovery under the pointer.
+- **Event cards are tarot cards**, and their face is the reference parchment for the whole interface.
+  - The face is parchment with an inked double frame: the number in Roman numerals at the head, the suit in the two top corners, one picture in an arched window with rays behind the figure and a band of ground under it, and the name in capitals below with the kind in small letters under that.
+  - Each kind has one colour for the sky and a darker ink of it for the suit marks and the reading's edge: sky blue for weather, gold for visitors, green for windfalls, red for troubles (and anything that looms, which also carries a red seal), violet for stories. A legend is printed on gold.
+  - The suits are staves for visitors, coins for windfalls, swords for troubles, cups for stories, the moon for weather and a star for legends.
+  - The back is lapis with a gold lattice and a sun. A hand is dealt face down and turned one card at a time.
+  - Beneath the face lies a parchment leaf: two or three lines of story, then one ruled box per answer, always in the same order: the aspects it is judged on, the things it turns on as underlined terms (ticked if the city has them), what each grade would bring in plain amounts (green ink for gain, red for loss), the gilt button, the price. The box names what the answer asks for, never the grade the city would get.
+  - In lists, a card is a thumbnail of the same parchment.
+- **Emblems** are flat single-colour glyphs on a 48-unit square, printed in sepia ink like a woodcut: one shape you could name from across the room. No outlines, no gradients, no faces. Their cut-outs are holes showing the ground beneath (`--cut`), never a painted colour. Suit marks are the same on a 16-unit square ([`src/game/ui/emblems.tsx`](../src/game/ui/emblems.tsx)).
+- **Textures are drawn, not downloaded.**
+  - Grain, deckle, rollers, gilt and wax are static gradients and inline SVG.
+  - No backdrop blur, no animated filter, no blend mode over a large area, nothing looping on a large area.
+  - Every animation stops when the player asks for reduced motion (the list is in [`src/game/css/99-last.css`](../src/game/css/99-last.css)). The battle caption keeps its fade, which is not motion.
 - Card text is in the voice of the city's own chronicle: past or present tense, concrete, no numbers and no dashes. The numbers go in the answer's box.
-- Variables live in [`src/ui/theme.css`](../src/ui/theme.css).
+- Variables live in [`src/game/paper.css`](../src/game/paper.css) (the game interface: its tokens, the paper materials, the `.paper` scope that re-points them to ink on paper, and the heritage trim) and [`src/ui/theme.css`](../src/ui/theme.css) (faces and colours shared with the look-dev tools).
 
 ### Weather and events in the scene
 
@@ -239,6 +286,7 @@ Measured at 2048 × 1536 on an integrated Intel Arc GPU, with the GPU forced to 
 - One material for the whole kit. Static scenery is merged into as few meshes as possible.
 - People are instanced: one draw call per body part, not per person. So is a battle: one draw call per kind of body part and piece of gear, however many soldiers; missiles, their shadows, carts and standards likewise.
 - One shadow-casting light (the sun). Lamps do not cast shadows.
+- The interface draws no blur and nothing that loops on a large area (section 12). With the side panel, a hand or a battle of twelve companies a side open, the paper costs the same per frame as the glass it replaced.
 
 ## 14. Checklist for a new asset
 

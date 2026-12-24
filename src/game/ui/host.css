@@ -1,69 +1,114 @@
 /*
  * The host and the neighbours: the council the W key opens.
  *
- * game.css still has the council's frame (.war, .war-head, .war-body, .war-col),
- * the unit cards, the board, the sectors and the companies. These are the
- * parts that are new: the two pages, what a muster takes from the city's work,
- * and the card for each neighbour.
+ * css/09-war.css has the council's frame (.war, .war-head, .war-body, .war-col, the unit cards, the board, the sectors and
+ * the companies). These are the parts that are new: the two pages, what a muster takes from the city's work, and the
+ * dossier for each neighbour. The council is paper (WarCouncil carries `paper`); a pressable's rule is written under
+ * `.paper`, so that it outranks the base button rule and `.paper button` by specificity, not by order.
  */
 
 /* The chip is shut while a contest is still being told: no hand over it. */
 .store.war-chip:disabled { cursor: default; }
 
-.war.host .war-head { gap: 26px; }
+.war.host .war-head { gap: 8px 26px; flex-wrap: wrap; }
 
 .host-title { min-width: 0; }
 
 .host-tabs {
   display: flex;
-  gap: 6px;
-  margin-top: 1px;
+  gap: 8px;
+  margin-top: 3px;
 }
 
-.host-tab {
+/*
+ * Bookmark ribbons: a slip with a rubric head and a swallowtail (a paper-coloured notch drawn by ::before, so nothing is
+ * clipped). The page in view is pressed in with the generic .on look (a gilt-edge ring) and a gilt-edge underline (::after).
+ */
+.paper .host-tab {
+  position: relative;
   display: inline-flex;
   align-items: baseline;
   gap: 7px;
-  padding: 1px 10px 3px;
-  font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 500;
+  padding: 2px 15px 5px;
+  font-size: 18px;
+  letter-spacing: 0.08em;
   white-space: nowrap;
-  color: var(--ink-faint);
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
+  color: var(--ink-soft);
+  background: var(--grain), var(--slip);
+  border: 1px solid var(--rule);
+  border-top: 4px solid var(--rubric);
   border-radius: 0;
+  box-shadow: 0 2px 0 var(--press-foot);
 }
 
-.host-tab:hover:not(:disabled) {
+.paper .host-tab::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 8px solid var(--paper);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.paper .host-tab:hover:not(:disabled) {
   color: var(--ink);
-  background: none;
-  border-bottom-color: var(--line);
+  background: var(--grain), var(--press-fill-hover);
+  border-color: var(--ink-soft);
+  border-top-color: var(--rubric);
 }
 
-.host-tab.on {
-  color: var(--gold);
-  border-bottom-color: var(--gold);
+.paper .host-tab.on,
+.paper .host-tab.on:hover:not(:disabled),
+.paper .host-tab.on:active:not(:disabled) {
+  color: var(--ink);
+  background: var(--grain), color-mix(in srgb, var(--ink) 10%, var(--slip));
+  border-color: var(--gilt-edge);
 }
 
-.host-tab em {
+.paper .host-tab.on::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 3px;
+  background: var(--gilt-edge);
+  pointer-events: none;
+}
+
+.paper .host-tab em {
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-style: normal;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-faint);
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--ink-soft);
 }
 
+/* Under 1000px the head's two halves are set smaller, and the facts drop to a second row if they still do not fit beside the tabs. */
+@media (max-width: 1000px) {
+  .paper .host-tab { padding: 2px 9px 5px; font-size: 15px; letter-spacing: 0.06em; }
+  .paper .host-tab em { font-size: 12.5px; }
+  .war-facts > div { padding: 0 11px; }
+  .war-facts b { font-size: 17px; }
+  .war-facts small { font-size: 11.5px; letter-spacing: 0.07em; }
+}
+
+/* The posts a muster leaves unfilled, in the loss ink. */
 .war-facts b.short { color: var(--bad); }
 
+/* The day is done: a ruled note under the head. */
 .host-closed {
   margin: 0;
   padding: 7px 18px;
-  font-size: 12.5px;
-  color: var(--gold);
-  background: rgba(212, 165, 60, 0.09);
-  border-bottom: 1px solid var(--line-soft);
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--tint);
+  border-bottom: 1px solid var(--rule-soft);
+  border-left: 3px solid var(--rubric);
 }
 
 /* Two pages: the muster beside the line, or the neighbours across the whole width. */
@@ -75,75 +120,117 @@
   .war.host .war-body.two { grid-template-columns: 262px minmax(0, 1fr); }
 }
 
+/* The plan needs the room below 1000px: three wings and three stance tabs in each. */
+@media (max-width: 1000px) {
+  .war.host .war-body.two { grid-template-columns: 240px minmax(0, 1fr); }
+}
+
 /* What a muster takes from the city's work. */
 .host-work {
   display: flex;
   flex-direction: column;
   gap: 4px;
   margin-top: 8px;
-  font-size: 11.5px;
+  font-family: var(--font-body);
+  font-size: 12.5px;
   line-height: 1.4;
   color: var(--ink-faint);
 }
 
+/* A warning is a note ruled in rubric, in ink. */
 .host-warn {
   padding: 5px 8px 6px;
-  color: #f3d27d;
-  background: rgba(212, 165, 60, 0.1);
-  border-left: 2px solid var(--gold);
-  border-radius: 0 3px 3px 0;
+  color: var(--ink);
+  background: var(--tint);
+  border-left: 2px solid var(--rubric);
+  border-radius: 0;
 }
 
 .coy-card .host-work { margin-top: 10px; }
 
-/* What the host brings to each way of meeting a neighbour. */
+/* What the host brings to each way of meeting a neighbour: a small ruled ledger. */
 .host-brings {
   display: flex;
   flex-direction: column;
   gap: 3px;
   margin: 0 0 12px;
   padding: 8px 11px;
-  font-size: 12.5px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--line-soft);
-  border-radius: 3px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  background: var(--tint);
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
 }
 
 .host-brings > div { display: flex; align-items: baseline; gap: 10px; }
-.host-brings span { flex: none; width: 62px; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-faint); }
-.host-brings b { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); }
-.host-brings b.none { color: var(--bad); }
-.host-brings em { font-style: normal; color: var(--gold); }
 
-/* The neighbours. */
+/* A measured column (62px): the label's size and tracking are set to fit it. */
+.host-brings span {
+  flex: none;
+  width: 62px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.05em;
+  color: var(--ink-faint);
+}
+
+.host-brings b { font-weight: 500; font-variant-numeric: lining-nums tabular-nums; color: var(--ink); }
+.host-brings b.none { color: var(--bad); }
+.host-brings em { font-style: italic; color: var(--ink-soft); }
+
+/* The neighbours. Each is a dossier leaf; the deckle stands 8px outside its box, so the gap is wider than the outset on both sides. */
 .nb-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
   align-items: start;
-  gap: 12px;
+  gap: 20px 18px;
+  padding: 6px 7px 2px;
 }
 
 .nb-card {
+  --tier: var(--tier-neutral);
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 14px 12px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--line-soft);
-  border-top: 3px solid var(--line);
-  border-radius: 3px;
+  padding: 16px 14px 12px;
 }
 
-.nb-card.t-enemy { border-top-color: var(--theirs, #e0644c); }
-.nb-card.t-respectful { border-top-color: var(--good); }
-.nb-card.t-orbit { border-top-color: var(--gold); }
+.war.paper .nb-card {
+  --cut: var(--paper);
+  background: var(--paper-bg);
+  background-clip: padding-box;
+  border: 1px solid transparent;
+  border-image: var(--deckle) 24 / 8px / 7px round;
+  border-radius: 0;
+  box-shadow: var(--shadow-slip);
+}
 
-.nb-card.soon {
+/* The tier's ink: a 4px rule across the head of the leaf. */
+.nb-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: var(--tier);
+  pointer-events: none;
+}
+
+.nb-card.t-enemy { --tier: var(--tier-enemy); }
+.nb-card.t-respectful { --tier: var(--tier-respectful); }
+.nb-card.t-orbit { --tier: var(--tier-orbit); }
+
+/* One still to come: a pasted slip, ruled dashed, with nothing to read yet. */
+.war.paper .nb-card.soon {
   gap: 4px;
-  border-top-color: var(--line-soft);
-  border-style: dashed;
-  opacity: 0.8;
+  background: var(--tint);
+  border: 1px dashed var(--ink-faint);
+  border-image: none;
+  box-shadow: none;
 }
+
+.nb-card.soon::before { display: none; }
 
 .nb-head {
   display: flex;
@@ -151,105 +238,115 @@
   gap: 10px;
 }
 
-.nb-head small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--ink-faint); }
+.nb-head small { display: block; margin-top: 1px; font-size: 12px; color: var(--ink-faint); }
 .nb-head small span { color: var(--ink-soft); }
 
+/* The name in ink capitals. */
 .nb-name {
   display: block;
   font-family: var(--font-display);
-  font-weight: 500;
-  font-size: 19px;
+  font-weight: 600;
+  font-size: 20px;
+  font-variant-caps: small-caps;
+  letter-spacing: 0.06em;
   line-height: 1.2;
-  color: var(--gold);
+  color: var(--ink);
 }
 
 .nb-card.soon .nb-name { font-size: 16px; color: var(--ink-soft); }
 
+/* Today (and tomorrow): a rubric stamp, a little askew. */
 .nb-when {
   flex: none;
   margin-left: auto;
-  max-width: 12em;
+  max-width: 11em;
   padding: 2px 8px;
-  font-size: 10.5px;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.12em;
   line-height: 1.3;
-  letter-spacing: 0.08em;
   text-align: center;
-  text-transform: uppercase;
-  color: #1a1408;
-  background: var(--gold);
-  border-radius: 9px;
+  color: var(--rubric);
+  background: none;
+  border: 3px double var(--rubric);
+  border-radius: 1px;
+  transform: rotate(-2deg);
 }
 
 .nb-text {
   margin: 0;
-  font-size: 12.5px;
+  font-family: var(--font-body);
+  font-size: 13px;
   line-height: 1.5;
   color: var(--ink-soft);
 }
 
-.nb-bandnote { font-size: 11.5px; font-style: italic; color: var(--ink-faint); }
+.nb-bandnote { font-family: var(--font-body); font-size: 12.5px; font-style: italic; color: var(--ink-faint); }
 
 .nb-label {
   display: block;
   margin-bottom: 4px;
-  font-size: 10.5px;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-variant-caps: all-small-caps;
   letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
+  color: var(--rubric);
 }
 
-/* Standing: a track from -100 to 100 with its tiers marked. */
+/* Standing: a ruled scale from -100 to 100, its tiers marked. */
 .nb-stand { display: flex; flex-direction: column; gap: 5px; }
 
 .nb-stand-line { display: flex; align-items: baseline; gap: 9px; font-size: 13px; }
-.nb-stand-line b { font-weight: 600; }
-.nb-stand-line span { color: var(--gold); }
-.nb-stand-line em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+.nb-stand-line b { font-family: var(--font-display); font-weight: 600; font-variant-caps: all-small-caps; letter-spacing: 0.08em; font-size: 14px; }
+.nb-stand-line span { font-style: italic; color: var(--ink-soft); }
+.nb-stand-line em { margin-left: auto; font-style: normal; font-variant-numeric: lining-nums tabular-nums; color: var(--ink-soft); }
 
 .nb-track {
   position: relative;
-  height: 7px;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 4px;
-  overflow: hidden;
+  height: 9px;
+  margin: 3px 0;
+  color: var(--tier);
+  /* a scale: a fine tick every 10 points, and the ink trough */
+  background: repeating-linear-gradient(90deg, var(--rule-soft) 0 1px, transparent 1px 10%), var(--shade);
+  border: 1px solid var(--ink-soft);
+  border-radius: 0;
 }
 
 .nb-track i {
   position: absolute;
   inset: 0 auto 0 0;
-  background: linear-gradient(90deg, #8a5a2a, #d4a53c);
+  background: var(--hatch), color-mix(in srgb, var(--tier) 16%, transparent);
 }
 
-.nb-card.t-enemy .nb-track i { background: linear-gradient(90deg, #8c2f20, var(--theirs, #e0644c)); }
-.nb-card.t-respectful .nb-track i { background: linear-gradient(90deg, #5c8a4a, var(--good)); }
-.nb-card.t-orbit .nb-track i { background: linear-gradient(90deg, #b98826, #f3d27d); }
-
+/* The two tier marks stand clear of the trough, like the long strokes on a rule. */
 .nb-track u {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: rgba(255, 255, 255, 0.4);
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink-soft);
 }
 
-.nb-slip { font-size: 11.5px; color: var(--bad); }
-.nb-drift { font-size: 11.5px; color: var(--ink-faint); }
+.nb-slip { font-size: 12px; color: var(--bad); }
+.nb-drift { font-size: 12px; color: var(--ink-faint); }
 
 /* Met, won and lost. */
 .nb-tally {
   display: flex;
   flex-wrap: wrap;
   gap: 3px 14px;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--ink-faint);
 }
 
-.nb-tally b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.nb-tally b { color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
 .nb-tally .won b { color: var(--good); }
 .nb-tally .lost b { color: var(--bad); }
 
-.nb-tribute small { display: block; margin-bottom: 4px; font-size: 11px; color: var(--ink-faint); }
+.nb-tribute small { display: block; margin-bottom: 4px; font-size: 12px; color: var(--ink-faint); }
 
 /*
  * Strength in each aspect: a picture of the neighbour alone, and a word for how
@@ -265,30 +362,45 @@
   color: var(--ink-faint);
 }
 
+/* Two measured columns (52 and 96): set to fit them. */
+.nb-aspect > span {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
 .nb-aspect b { text-align: right; font-weight: 500; white-space: nowrap; color: var(--ink-soft); }
-.nb-aspect.strong > span { color: var(--ink); }
+.nb-aspect.strong > span { font-weight: 700; color: var(--ink); }
 
-/* How the city stands, by the tone of the word. */
-.said.good { color: var(--good); }
-.said.fair { color: var(--gold); }
-.said.poor { color: #f0a36a; }
-.said.grim { color: var(--bad); }
+/* How the city stands, by the tone of the word: the same four as everywhere (paper.css, src/game/odds.ts). */
+.said.good { color: var(--odds-good); }
+.said.fair { color: var(--odds-fair); }
+.said.poor { color: var(--odds-poor); }
+.said.grim { color: var(--odds-grim); }
 
+.nb-aspect b.said { font-family: var(--font-body); font-size: 12.5px; font-style: italic; letter-spacing: 0; }
+
+/* Strength: hatched madder in an ink trough; the aspects it is strong in are hatched in full madder over a wash. */
 .nb-bar {
   position: relative;
-  height: 7px;
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 4px;
+  height: 9px;
+  box-sizing: border-box;
+  background: var(--shade);
+  border: 1px solid var(--ink-soft);
+  border-radius: 0;
 }
 
 .nb-bar i {
   position: absolute;
   inset: 0 auto 0 0;
-  border-radius: 4px;
-  background: rgba(224, 100, 76, 0.55);
+  border-radius: 0;
+  color: color-mix(in srgb, var(--theirs-ink) 62%, transparent);
+  background: var(--hatch);
 }
 
-.nb-aspect.strong .nb-bar i { background: var(--theirs, #e0644c); }
+.nb-aspect.strong .nb-bar i { color: var(--theirs-ink); background: var(--hatch), color-mix(in srgb, var(--theirs-ink) 20%, transparent); }
 
 /* How hard it is to move by awe and by terms, in words. */
 .nb-ear {
@@ -297,16 +409,24 @@
   align-items: baseline;
   gap: 8px;
   padding: 2px 0;
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
-.nb-ear span { color: var(--ink-faint); }
-.nb-ear b { font-weight: 500; color: var(--ink); }
-.nb-softer { display: block; margin-top: 3px; font-size: 11.5px; font-style: italic; color: var(--ink-faint); }
+.nb-ear span {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: var(--ink-faint);
+}
+
+.nb-ear b { font-family: var(--font-body); font-weight: 500; color: var(--ink); }
+.nb-softer { display: block; margin-top: 3px; font-family: var(--font-body); font-size: 12.5px; font-style: italic; color: var(--ink-faint); }
 
 /* Their host, folded away until asked for. */
-.nb-host { border-top: 1px solid var(--line-soft); margin: 0 -14px -4px; padding: 4px 8px 0; }
-.nb-host > button { width: 100%; text-align: left; font-size: 12px; }
+.nb-host { border-top: 1px solid var(--rule-soft); margin: 0 -14px -4px; padding: 4px 8px 0; }
+.nb-host > button { width: 100%; text-align: left; font-size: 13px; }
 
 .nb-host ul {
   margin: 4px 6px 8px;
@@ -322,9 +442,9 @@
   grid-template-columns: 22px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
-.nb-host li small { font-size: 11px; color: var(--ink-faint); }
-.nb-host .unit-glyph { width: 18px; height: 18px; }
-.nb-host .unit-glyph svg { width: 11px; height: 11px; }
+.nb-host li small { font-size: 11.5px; color: var(--ink-faint); }
+.war.paper .nb-host .unit-glyph { width: 20px; height: 20px; }
+.war.paper .nb-host .unit-glyph svg { width: 12px; height: 12px; }

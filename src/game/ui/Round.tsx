@@ -165,6 +165,20 @@ const LOCK = (
   </svg>
 );
 
+/** An inked tick, for a thing the city has: drawn, because a system face may not have one. */
+const TICK = (
+  <svg viewBox="0 0 13 13" aria-hidden="true" focusable="false">
+    <path d="M2.200 6.800 5.200 9.800 10.800 3.200" fill="none" stroke="currentColor" strokeWidth="1.900" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/** An ink star, for renown. */
+const STAR = (
+  <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+    <path d="M8 1.200 9.900 5.800 14.800 6.200 11 9.400 12.200 14.200 8 11.600 3.800 14.200 5 9.400 1.200 6.200 6.100 5.800Z" fill="currentColor" />
+  </svg>
+);
+
 /** Goods as chips, with their names. `sign` marks what came in and what went out. */
 function Chips({ bundle, h, sign, spilt }: { bundle: Bundle; h: Heritage; sign: '+' | '−' | ''; spilt?: boolean }): ReactNode {
   const goods = RESOURCES.filter((r) => (bundle[r] ?? 0) > 0);
@@ -209,10 +223,10 @@ function Meter({ before, after }: { before: number; after: number }): ReactNode 
   const tone = !moved ? 'still' : after > before ? 'rose' : 'fell';
   const lo = Math.min(before, after), hi = Math.max(before, after);
   return (
-    <div className={`rd-meter ${tone}`} aria-hidden="true">
+    <div className={`rd-meter ${tone}`} style={{ '--enemy-at': meterAt(ENEMY_AT), '--respect-at': meterAt(RESPECT_AT) } as CSSProperties} aria-hidden="true">
       <div className="rd-track">
-        <u style={{ left: meterAt(ENEMY_AT) }} />
-        <u style={{ left: meterAt(RESPECT_AT) }} />
+        <u className="enemy" />
+        <u className="respect" />
         {moved && <span className="run" style={{ left: meterAt(lo), width: `${(Math.min(100, hi) - Math.max(-100, lo)) / 2}%` }} />}
         {moved && <b className="dot from" style={{ left: meterAt(before) }} />}
         <b className="dot to" style={{ left: meterAt(after) }} />
@@ -257,7 +271,7 @@ export function TidingsCard({ game }: { game: Game }): ReactNode {
     const today = meetOf(city, 'today');
     const can = city.canContend(YIELD);
     return (
-      <aside className={`rd-card day${shifted}`} aria-label="Today's tidings">
+      <aside className={`rd-card paper day${shifted}`} aria-label="Today's tidings">
         <small className="rd-eyebrow">Today · round {r.no}</small>
         <h3>{today ? capital(today.n.them) : 'No one'}</h3>
         {today?.matter && <p className="rd-over">{today.matter.name}</p>}
@@ -281,7 +295,7 @@ export function TidingsCard({ game }: { game: Game }): ReactNode {
   const rec = r.contest;
   const line: { text: string; tone: Tone } = rec ? resultLine(h, rec) : { text: 'The day is done.', tone: 'plain' };
   return (
-    <aside className={`rd-card done ${line.tone}${shifted}`} aria-label="The day is done">
+    <aside className={`rd-card paper done ${line.tone}${shifted}`} aria-label="The day is done">
       <small className="rd-eyebrow">The day is done · round {r.no}</small>
       <h3 className="rd-result">{line.text}</h3>
       <button className="primary" onClick={() => game.nextRound()}>
@@ -567,7 +581,7 @@ function WayPane({ row, n, h, city, game, later, hand, round }: PaneProps): Reac
               const lit = cityHas(city, o);
               return (
                 <span key={i} className={`rd-need${lit ? ' lit' : ''}`} title={lit ? 'The city has this.' : 'The city does not have this yet.'}>
-                  <i aria-hidden="true">{lit ? '✓' : ''}</i>
+                  <i aria-hidden="true">{lit ? TICK : null}</i>
                   {hasName(h, o)}
                 </span>
               );
@@ -685,7 +699,7 @@ export function Tidings({ game }: { game: Game }): ReactNode {
   const close = (): void => ui.setState({ panel: 'none' });
   if (!meet) {
     return (
-      <section className="rd-tidings" role="dialog" aria-label="Tidings">
+      <section className="rd-tidings paper" role="dialog" aria-label="Tidings">
         <div className="rd-scroll">
           <p className="rd-later">No one has come to the city today.</p>
         </div>
@@ -707,7 +721,7 @@ export function Tidings({ game }: { game: Game }): ReactNode {
   const at = rows.find((r) => r.def.id === pick) ?? first;
 
   return (
-    <section className="rd-tidings" role="dialog" aria-label={later ? "Tomorrow's tidings" : "Today's tidings"}>
+    <section className="rd-tidings paper" role="dialog" aria-label={later ? "Tomorrow's tidings" : "Today's tidings"}>
       <div
         key={when}
         className="rd-scroll"
@@ -740,7 +754,7 @@ export function Tidings({ game }: { game: Game }): ReactNode {
         </div>
         <YieldCard f={give} n={n} h={h} can={giveCan} readOnly={later} hand={hand} game={game} />
         <div className="rd-links">
-          <button className="quiet" onClick={() => setLater(!later)}>
+          <button onClick={() => setLater(!later)}>
             {later ? 'Back to today' : 'How would tomorrow go?'}
           </button>
         </div>
@@ -857,7 +871,9 @@ function Ledger({ game, record, fresh }: { game: Game; record: ContestRecord; fr
       key: 'renown', label: 'Renown', tone: 'good',
       body: (
         <p>
-          <span className="rd-renown">★ +{record.renown}</span> {record.first ? `The first time your city has bested ${them}.` : ''}
+          <span className="rd-renown">
+            {STAR}+{record.renown}
+          </span> {record.first ? `The first time your city has bested ${them}.` : ''}
         </p>
       ),
     });
@@ -946,7 +962,7 @@ function ContestSheet({ game, contest }: { game: Game; contest: ContestShow }): 
   if (march) {
     return (
       <section
-        className="rd-contest setting-out"
+        className="rd-contest paper setting-out"
         role="dialog"
         aria-label="The party sets out"
         onClick={(e) => {
@@ -968,7 +984,7 @@ function ContestSheet({ game, contest }: { game: Game; contest: ContestShow }): 
   const matter = h.matters[record.matter];
   const them = themOf(h, record.foe);
   return (
-    <section className="rd-contest" role="dialog" aria-label="The contest">
+    <section className="rd-contest paper" role="dialog" aria-label="The contest">
       <header className="rd-chead">
         <small className="rd-eyebrow">
           Round {record.round} · {matter ? PLACE[matter.place] : 'The quarrel'}

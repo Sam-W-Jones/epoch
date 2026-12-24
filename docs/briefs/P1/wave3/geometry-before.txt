@@ -1,0 +1,70 @@
+# Top-bar geometry BEFORE wave 3 (offsetWidth of each chip; h = chip height; q = quarters group state)
+# Row key: W<viewport width> <variant><quarters>. Variant A = plain day-one city; B = epoch ready, food full, starving (food + people "low").
+# Quarters are given by patching city.quarters() (shrine, market, storehouse, woodcutter, farm at rank 1). Pane height 800.
+# The full dump (width, height, offsetLeft, offsetTop of every chip, bar and spacer) is compared in the browser; this is its width digest.
+W1920 A1 h=54 q=full bar=1920 epoch=157 quarters=123 q0=123 food=143 timber=143 brick=132 favour=132 people=112 crews=139 study=190 war-chip.idle=176 spacer=193 round=123 menu=44
+W1920 A3 h=54 q=mini bar=1920 epoch=157 quarters=85 q0=24 q1=24 q2=24 food=143 timber=143 brick=132 favour=132 people=112 crews=139 study=190 war-chip.idle=176 spacer=231 round=123 menu=44
+W1920 A5 h=54 q=mini bar=1920 epoch=157 quarters=146 q0=24 q1=24 q2=24 q3=24 q4=24 food=143 timber=143 brick=132 favour=132 people=112 crews=139 study=190 war-chip.idle=176 spacer=171 round=123 menu=44
+W1920 B1 h=54 q=full bar=1920 epoch=216 quarters=123 q0=123 food.full.low=136 timber=132 brick=132 favour=132 people.low=112 crews=139 study=190 war-chip.idle=176 spacer=152 round=123 menu=44
+W1920 B3 h=54 q=mini bar=1920 epoch=216 quarters=85 q0=24 q1=24 q2=24 food.full.low=136 timber=132 brick=132 favour=132 people.low=112 crews=139 study=190 war-chip.idle=176 spacer=190 round=123 menu=44
+W1920 B5 h=54 q=mini bar=1920 epoch=216 quarters=146 q0=24 q1=24 q2=24 q3=24 q4=24 food.full.low=136 timber=132 brick=132 favour=132 people.low=112 crews=139 study=190 war-chip.idle=176 spacer=129 round=123 menu=44
+W1800 A1 h=40 q=full bar=1800 epoch=128 quarters=123 q0=123 food=125 timber=125 brick=93 favour=87 people=65 crews=65 study=190 war-chip.idle=150 spacer=421 round=115 menu=36
+W1800 A3 h=40 q=full bar=1800 epoch=128 quarters=387 q0=123 q1=106 q2=145 food=125 timber=125 brick=93 favour=87 people=65 crews=65 study=190 war-chip.idle=150 spacer=157 round=115 menu=36
+W1800 A5 h=40 q=mini bar=1800 epoch=128 quarters=146 q0=24 q1=24 q2=24 q3=24 q4=24 food=125 timber=125 brick=93 favour=87 people=65 crews=65 study=190 war-chip.idle=150 spacer=398 round=115 menu=36
+W1800 B1 h=40 q=full bar=1800 epoch=184 quarters=123 q0=123 food.full.low=118 timber=109 brick=93 favour=87 people.low=65 crews=65 study=190 war-chip.idle=150 spacer=388 round=115 menu=36
+W1800 B3 h=40 q=full bar=1800 epoch=184 quarters=387 q0=123 q1=106 q2=145 food.full.low=118 timber=109 brick=93 favour=87 people.low=65 crews=65 study=190 war-chip.idle=150 spacer=124 round=115 menu=36
+W1800 B5 h=40 q=mini bar=1800 epoch=184 quarters=146 q0=24 q1=24 q2=24 q3=24 q4=24 food.full.low=118 timber=109 brick=93 favour=87 people.low=65 crews=65 study=190 war-chip.idle=150 spacer=365 round=115 menu=36
+W1540 A1 h=40 q=full bar=1540 epoch=128 quarters=123 q0=123 food=125 timber=125 brick=93 favour=87 people=65 crews=65 study=190 war-chip.idle=150 spacer=161 round=115 menu=36
+W1540 A3 h=40 q=mini bar=1540 epoch=128 quarters=85 q0=24 q1=24 q2=24 food=125 timber=125 brick=93 favour=87 people=65 crews=65 study=190 war-chip.idle=150 spacer=199 round=115 menu=36
+W1540 A5 h=40 q=mini bar=1540 epoch=128 quarters=146 q0=24 q1=24 q2=24 q3=24 q4=24 food=125 timber=125 brick=93 favour=87 people=65 crews=65 study=190 war-chip.idle=150 spacer=138 round=115 menu=36
+W1540 B1 h=40 q=full bar=1540 epoch=184 quarters=123 q0=123 food.full.low=118 timber=109 brick=93 favour=87 people.low=65 crews=65 study=190 war-chip.idle=150 spacer=128 round=115 menu=36
+W1540 B3 h=40 q=mini bar=1540 epoch=184 quarters=85 q0=24 q1=24 q2=24 food.full.low=118 timber=109 brick=93 favour=87 people.low=65 crews=65 study=190 war-chip.idle=150 spacer=166 round=115 menu=36
+W1540 B5 h=40 q=mini bar=1540 epoch=184 quarters=146 q0=24 q1=24 q2=24 q3=24 q4=24 food.full.low=118 timber=109 brick=93 favour=87 people.low=65 crews=65 study=190 war-chip.idle=150 spacer=105 round=115 menu=36
+W1400 A1 h=40 q=full bar=1400 epoch=128 quarters=123 q0=123 food=125 timber=125 brick=93 favour=87 people=65 crews=65 study=190 war-chip.idle=150 spacer=21 round=115 menu=36
+W1400 A3 h=40 q=mini bar=1400 epoch=128 quarters=85 q0=24 q1=24 q2=24 food=125 timber=125 brick=93 favour=87 people=65 crews=65 study=190 war-chip.idle=150 spacer=59 round=115 menu=36
+W1400 A5 h=40 q=mini bar=1400 epoch=128 quarters=146 q0=24 q1=24 q2=24 q3=24 q4=24 food=125 timber=125 brick=93 favour=87 people=64 crews=64 study=190 war-chip.idle=150 spacer=0 round=115 menu=36
+W1400 B1 h=40 q=mini bar=1400 epoch=184 quarters=24 q0=24 food.full.low=118 timber=109 brick=93 favour=87 people.low=65 crews=65 study=190 war-chip.idle=150 spacer=86 round=115 menu=36
+W1400 B3 h=40 q=mini bar=1400 epoch=184 quarters=85 q0=24 q1=24 q2=24 food.full.low=118 timber=109 brick=93 favour=87 people.low=65 crews=65 study=190 war-chip.idle=150 spacer=26 round=115 menu=36
+W1400 B5 h=40 q=mini bar=1400 epoch=184 quarters=146 q0=24 q1=24 q2=24 q3=24 q4=24 food.full.low=118 timber=109 brick=93 favour=87 people.low=48 crews=48 study=190 war-chip.idle=150 spacer=0 round=115 menu=36
+W1280 A1 h=40 q=full bar=1280 epoch=128 quarters=110 q0=110 food=125 timber=125 brick=93 favour=87 people=65 crews=65 study=115 war-chip.idle=69 spacer=70 round=115 menu=36
+W1280 A3 h=40 q=mini bar=1280 epoch=128 quarters=81 q0=24 q1=24 q2=24 food=125 timber=125 brick=93 favour=87 people=65 crews=65 study=115 war-chip.idle=69 spacer=100 round=115 menu=36
+W1280 A5 h=40 q=mini bar=1280 epoch=128 quarters=138 q0=24 q1=24 q2=24 q3=24 q4=24 food=125 timber=125 brick=93 favour=87 people=65 crews=65 study=115 war-chip.idle=69 spacer=43 round=115 menu=36
+W1280 B1 h=40 q=full bar=1280 epoch=184 quarters=110 q0=110 food.full.low=118 timber=109 brick=93 favour=87 people.low=65 crews=65 study=115 war-chip.idle=69 spacer=37 round=115 menu=36
+W1280 B3 h=40 q=mini bar=1280 epoch=184 quarters=81 q0=24 q1=24 q2=24 food.full.low=118 timber=109 brick=93 favour=87 people.low=65 crews=65 study=115 war-chip.idle=69 spacer=66 round=115 menu=36
+W1280 B5 h=40 q=mini bar=1280 epoch=184 quarters=138 q0=24 q1=24 q2=24 q3=24 q4=24 food.full.low=118 timber=109 brick=93 favour=87 people.low=65 crews=65 study=115 war-chip.idle=69 spacer=10 round=115 menu=36
+W1140 A1 h=38 q=full bar=1140 epoch=128 quarters=110 q0=110 food=92 timber=92 brick=61 favour=61 people=65 crews=65 study=84 war-chip.idle=69 spacer=126 round=74 menu=36
+W1140 A3 h=38 q=mini bar=1140 epoch=128 quarters=81 q0=24 q1=24 q2=24 food=92 timber=92 brick=61 favour=61 people=65 crews=65 study=84 war-chip.idle=69 spacer=155 round=74 menu=36
+W1140 A5 h=38 q=mini bar=1140 epoch=128 quarters=138 q0=24 q1=24 q2=24 q3=24 q4=24 food=92 timber=92 brick=61 favour=61 people=65 crews=65 study=84 war-chip.idle=69 spacer=99 round=74 menu=36
+W1140 B1 h=38 q=full bar=1140 epoch=172 quarters=110 q0=110 food.full.low=85 timber=76 brick=61 favour=61 people.low=65 crews=65 study=84 war-chip.idle=69 spacer=106 round=74 menu=36
+W1140 B3 h=38 q=mini bar=1140 epoch=172 quarters=81 q0=24 q1=24 q2=24 food.full.low=85 timber=76 brick=61 favour=61 people.low=65 crews=65 study=84 war-chip.idle=69 spacer=135 round=74 menu=36
+W1140 B5 h=38 q=mini bar=1140 epoch=172 quarters=138 q0=24 q1=24 q2=24 q3=24 q4=24 food.full.low=85 timber=76 brick=61 favour=61 people.low=65 crews=65 study=84 war-chip.idle=69 spacer=78 round=74 menu=36
+W1000 A1 h=38 q=mini bar=1000 epoch=128 quarters=24 q0=24 food=92 timber=92 brick=61 favour=61 people=65 crews=65 study=84 war-chip.idle=69 spacer=72 round=74 menu=36
+W1000 A3 h=38 q=mini bar=1000 epoch=128 quarters=81 q0=24 q1=24 q2=24 food=92 timber=92 brick=61 favour=61 people=65 crews=65 study=84 war-chip.idle=69 spacer=15 round=74 menu=36
+W1000 A5 h=38 q=mini bar=1000 epoch=128 quarters=138 q0=24 q1=24 q2=24 q3=24 q4=24 food=92 timber=92 brick=61 favour=61 people=56 crews=56 study=71 war-chip.idle=59 spacer=0 round=74 menu=36
+W1000 B1 h=38 q=mini bar=1000 epoch=172 quarters=24 q0=24 food.full.low=85 timber=76 brick=61 favour=61 people.low=65 crews=65 study=84 war-chip.idle=69 spacer=52 round=74 menu=36
+W1000 B3 h=38 q=mini bar=1000 epoch=172 quarters=81 q0=24 q1=24 q2=24 food.full.low=85 timber=76 brick=61 favour=61 people.low=64 crews=64 study=83 war-chip.idle=67 spacer=0 round=74 menu=36
+W1000 B5 h=38 q=mini bar=1000 epoch=172 quarters=138 q0=24 q1=24 q2=24 q3=24 q4=24 food.full.low=85 timber=76 brick=61 favour=61 people.low=51 crews=51 study=65 war-chip.idle=54 spacer=0 round=74 menu=36
+W960 A1 h=38 q=full bar=960 epoch=40 quarters=110 q0=110 food=88 timber=88 brick=57 favour=57 people=61 crews=61 study=51 war-chip.idle=65 spacer=117 round=69 menu=36
+W960 A3 h=38 q=mini bar=960 epoch=40 quarters=81 q0=24 q1=24 q2=24 food=88 timber=88 brick=57 favour=57 people=61 crews=61 study=51 war-chip.idle=65 spacer=147 round=69 menu=36
+W960 A5 h=38 q=mini bar=960 epoch=40 quarters=138 q0=24 q1=24 q2=24 q3=24 q4=24 food=88 timber=88 brick=57 favour=57 people=61 crews=61 study=51 war-chip.idle=65 spacer=90 round=69 menu=36
+W960 B1 h=38 q=full bar=960 epoch=40 quarters=110 q0=110 food.full.low=81 timber=72 brick=57 favour=57 people.low=61 crews=61 study=51 war-chip.idle=65 spacer=140 round=69 menu=36
+W960 B3 h=38 q=mini bar=960 epoch=40 quarters=81 q0=24 q1=24 q2=24 food.full.low=81 timber=72 brick=57 favour=57 people.low=61 crews=61 study=51 war-chip.idle=65 spacer=169 round=69 menu=36
+W960 B5 h=38 q=mini bar=960 epoch=40 quarters=138 q0=24 q1=24 q2=24 q3=24 q4=24 food.full.low=81 timber=72 brick=57 favour=57 people.low=61 crews=61 study=51 war-chip.idle=65 spacer=112 round=69 menu=36
+W900 A1 h=38 q=full bar=900 epoch=40 quarters=110 q0=110 food=88 timber=88 brick=57 favour=57 people=61 crews=61 study=51 war-chip.idle=65 spacer=57 round=69 menu=36
+W900 A3 h=38 q=mini bar=900 epoch=40 quarters=81 q0=24 q1=24 q2=24 food=88 timber=88 brick=57 favour=57 people=61 crews=61 study=51 war-chip.idle=65 spacer=87 round=69 menu=36
+W900 A5 h=38 q=mini bar=900 epoch=40 quarters=138 q0=24 q1=24 q2=24 q3=24 q4=24 food=88 timber=88 brick=57 favour=57 people=61 crews=61 study=51 war-chip.idle=65 spacer=30 round=69 menu=36
+W900 B1 h=38 q=full bar=900 epoch=40 quarters=110 q0=110 food.full.low=81 timber=72 brick=57 favour=57 people.low=61 crews=61 study=51 war-chip.idle=65 spacer=80 round=69 menu=36
+W900 B3 h=38 q=mini bar=900 epoch=40 quarters=81 q0=24 q1=24 q2=24 food.full.low=81 timber=72 brick=57 favour=57 people.low=61 crews=61 study=51 war-chip.idle=65 spacer=109 round=69 menu=36
+W900 B5 h=38 q=mini bar=900 epoch=40 quarters=138 q0=24 q1=24 q2=24 q3=24 q4=24 food.full.low=81 timber=72 brick=57 favour=57 people.low=61 crews=61 study=51 war-chip.idle=65 spacer=52 round=69 menu=36
+W800 A1 h=38 q=full bar=800 epoch=40 quarters=110 q0=110 food=88 timber=88 brick=57 favour=57 people=61 crews=61 study=51 war-chip.idle=65 spacer=0 round=69 menu=36
+W800 A3 h=38 q=full bar=800 epoch=40 quarters=344 q0=110 q1=95 q2=131 food=88 timber=88 brick=57 favour=57 people=61 crews=61 study=51 war-chip.idle=65 spacer=0 round=69 menu=36
+W800 A5 h=38 q=full bar=800 epoch=40 quarters=570 q0=110 q1=95 q2=131 q3=99 q4=118 food=88 timber=88 brick=57 favour=57 people=61 crews=61 study=51 war-chip.idle=65 spacer=0 round=69 menu=36
+W800 B1 h=38 q=full bar=800 epoch=40 quarters=110 q0=110 food.full.low=81 timber=72 brick=57 favour=57 people.low=61 crews=61 study=51 war-chip.idle=65 spacer=0 round=69 menu=36
+W800 B3 h=38 q=full bar=800 epoch=40 quarters=344 q0=110 q1=95 q2=131 food.full.low=81 timber=72 brick=57 favour=57 people.low=61 crews=61 study=51 war-chip.idle=65 spacer=0 round=69 menu=36
+W800 B5 h=38 q=full bar=800 epoch=40 quarters=570 q0=110 q1=95 q2=131 q3=99 q4=118 food.full.low=81 timber=72 brick=57 favour=57 people.low=61 crews=61 study=51 war-chip.idle=65 spacer=0 round=69 menu=36
+W780 A1 h=38 q=full bar=780 epoch=40 quarters=110 q0=110 food=88 timber=88 brick=57 favour=57 people=61 crews=61 study=51 war-chip.idle=65 spacer=0 round=69 menu=36
+W780 A3 h=38 q=full bar=780 epoch=40 quarters=344 q0=110 q1=95 q2=131 food=88 timber=88 brick=57 favour=57 people=61 crews=61 study=51 war-chip.idle=65 spacer=0 round=69 menu=36
+W780 A5 h=38 q=full bar=780 epoch=40 quarters=570 q0=110 q1=95 q2=131 q3=99 q4=118 food=88 timber=88 brick=57 favour=57 people=61 crews=61 study=51 war-chip.idle=65 spacer=0 round=69 menu=36
+W780 B1 h=38 q=full bar=780 epoch=40 quarters=110 q0=110 food.full.low=81 timber=72 brick=57 favour=57 people.low=61 crews=61 study=51 war-chip.idle=65 spacer=0 round=69 menu=36
+W780 B3 h=38 q=full bar=780 epoch=40 quarters=344 q0=110 q1=95 q2=131 food.full.low=81 timber=72 brick=57 favour=57 people.low=61 crews=61 study=51 war-chip.idle=65 spacer=0 round=69 menu=36
+W780 B5 h=38 q=full bar=780 epoch=40 quarters=570 q0=110 q1=95 q2=131 q3=99 q4=118 food.full.low=81 timber=72 brick=57 favour=57 people.low=61 crews=61 study=51 war-chip.idle=65 spacer=0 round=69 menu=36

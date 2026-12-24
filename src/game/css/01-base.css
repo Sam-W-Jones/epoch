@@ -1,0 +1,281 @@
+/* The game's interface: papers on the city table, sepia ink, gilt and wax for what can be pressed. Its tokens live in ../paper.css. */
+
+body {
+  overflow: hidden;
+  user-select: none;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+
+#stage:active {
+  cursor: grabbing;
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+#ui > * {
+  pointer-events: auto;
+}
+
+/* Cut-outs: glyph parts painted in the ground they sit on, so they read as holes. Each scope sets --cut to its own ground; the fill/stroke attribute on the node is the fallback where this sheet is not loaded. */
+.cut {
+  fill: var(--cut, #0e1424);
+}
+
+.cut-stroke {
+  stroke: var(--cut, #0e1424);
+}
+
+/* A pressable reads only the --press-* tokens (paper.css), so a scope can restyle every button at once. */
+button {
+  font: inherit;
+  color: var(--press-text);
+  background: var(--press-fill);
+  border: 1px solid var(--press-edge);
+  border-radius: 3px;
+  padding: 6px 12px;
+  box-shadow: var(--press-shadow);
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, filter 0.12s;
+}
+
+button:hover:not(:disabled) {
+  background: var(--press-fill-hover);
+  border-color: var(--press-edge-hover);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button:focus-visible,
+a:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--press-focus);
+  outline-offset: 2px;
+}
+
+button.primary {
+  width: 100%;
+  margin-top: 10px;
+  padding: 9px 12px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  color: #1a1408;
+  background: var(--gilt-leaf);
+  border-color: var(--gilt-edge);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--gilt-leaf-hi);
+  filter: brightness(1.05);
+}
+
+button.primary:disabled {
+  color: var(--ink-faint);
+  background: var(--tint);
+  border-color: var(--rule-soft);
+  opacity: 1;
+}
+
+button.quiet {
+  background: none;
+  border-color: transparent;
+  color: var(--ink-soft);
+  padding: 4px 8px;
+}
+
+button.danger {
+  background: rgba(168, 71, 47, 0.55);
+  border-color: #c9603f;
+}
+
+button.danger:hover:not(:disabled) {
+  background: rgba(168, 71, 47, 0.9);
+  border-color: #ff9a78;
+}
+
+
+/*
+ * The press language on paper (docs/briefs/P1-parchment.md, "Pressables"): gilt and wax are for things you can press,
+ * and a pressable stands up off the paper. The base rule above already draws the ink-stamped tab from the --press-*
+ * tokens the `.paper` scope re-points; these rules add what tokens cannot: the display small capitals, the 1px lift on
+ * hover, the stamp-sink on press, and the variants. Every reset of the base rule (.pick, .close, .link and the rest)
+ * still works, and those that live on paper restyle themselves under `.paper` with selectors of their own.
+ */
+.paper button {
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.1em;
+  border-radius: 2px;
+  transition: background-color 0.12s, border-color 0.12s, box-shadow 0.12s, transform 0.08s;
+}
+
+.paper button:hover:not(:disabled) {
+  box-shadow: var(--stamp-hover);
+  transform: translateY(-1px);
+}
+
+.paper button:active:not(:disabled) {
+  box-shadow: var(--stamp-sink);
+  transform: translateY(1px);
+}
+
+/* Disabled: flat, dashed, faint, with no gilt and no shadow; the ink says so, not an opacity. */
+.paper button:disabled {
+  color: var(--ink-faint);
+  background: transparent;
+  border: 1px dashed var(--ink-faint);
+  box-shadow: none;
+  opacity: 1;
+}
+
+/* Primary, the commit in any choice: the gilt-leaf bar in sepia small capitals. */
+.paper button.primary {
+  font-size: 14px;
+  letter-spacing: 0.18em;
+  color: var(--ink);
+  background: var(--gilt-leaf);
+  border: 1px solid var(--gilt-edge);
+  box-shadow: var(--gilt-sheen), 0 2px 0 var(--press-foot);
+}
+
+.paper button.primary:hover:not(:disabled) {
+  background: var(--gilt-leaf-hi);
+  border-color: var(--gilt-edge);
+  box-shadow: var(--gilt-sheen), 0 3px 0 var(--press-foot);
+  filter: none;
+}
+
+.paper button.primary:active:not(:disabled) {
+  box-shadow: var(--stamp-sink);
+}
+
+.paper button.primary:disabled {
+  color: var(--ink-faint);
+  background: var(--shade);
+  border: 1px dashed var(--rule-soft);
+  box-shadow: none;
+}
+
+/* Quiet, and links: ink with a gilt underline, set in the text's own face. Hover inks the text and thickens the gilt. */
+.paper button.quiet,
+.paper button.link {
+  font: inherit;
+  letter-spacing: normal;
+  color: var(--ink-soft);
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  text-decoration: underline;
+  text-decoration-color: var(--gilt-deep);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.paper button.link {
+  border: 0;
+}
+
+.paper button.quiet:hover:not(:disabled),
+.paper button.link:hover:not(:disabled) {
+  color: var(--ink);
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  transform: none;
+  text-decoration-color: var(--gilt);
+  text-decoration-thickness: 2px;
+}
+
+.paper button.quiet:active:not(:disabled),
+.paper button.link:active:not(:disabled) {
+  box-shadow: none;
+  transform: none;
+}
+
+/* Danger (Pull down, Disband): a stamped tab in the loss ink, with no gilt and no fill. Red stays "a loss", never "go". */
+.paper button.danger {
+  color: var(--bad);
+  background: none;
+  border: 1px solid var(--bad);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--bad) 45%, transparent);
+}
+
+.paper button.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
+  border-color: var(--bad);
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--bad) 45%, transparent);
+}
+
+.paper button.danger:active:not(:disabled) {
+  box-shadow: var(--stamp-sink);
+}
+
+/*
+ * Selected or open: pressed in, with a 2px --gilt-edge ring (the border and one inset line; gilt alone is 2.5:1, below
+ * what a state needs) and no lift. A surface whose own rule sets `.x button.on` repeats this under `.paper` (see .pick).
+ */
+.paper button.on,
+.paper button.on:hover:not(:disabled),
+.paper button.on:active:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 10%, var(--slip));
+  border-color: var(--gilt-edge);
+  box-shadow: inset 0 0 0 1px var(--gilt-edge), inset 0 2px 3px color-mix(in srgb, var(--ink) 28%, transparent);
+  transform: translateY(1px);
+}
+
+/* The close ×: a small stamped slip with an inked saltire. The × in the markup stays for the accessible name's sake; the saltire is drawn. */
+.paper button.close {
+  width: 28px;
+  height: 28px;
+  font-size: 0;
+  color: var(--ink-soft);
+  background: var(--slip);
+  border: 1px solid var(--rule);
+  border-radius: 1px;
+  box-shadow: var(--stamp);
+}
+
+.paper button.close::before,
+.paper button.close::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: translate(-50%, -50%) rotate(45deg);
+  pointer-events: none;
+}
+
+.paper button.close::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.paper button.close:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--press-fill-hover);
+  border-color: var(--ink-soft);
+  box-shadow: var(--stamp-hover);
+}
+
+.paper button.close:active:not(:disabled) {
+  box-shadow: var(--stamp-sink);
+}

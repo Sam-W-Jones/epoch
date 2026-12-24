@@ -1,0 +1,1015 @@
+/* ------------------------------------------------------------------- panels */
+
+.panel {
+  position: absolute;
+  top: var(--topbar-h);
+  width: 340px;
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  box-shadow: var(--shadow-leaf);
+  scrollbar-width: thin;
+  scrollbar-color: var(--gilt-deep) transparent;
+  animation: rise 0.16s ease-out;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.panel.side, .panel.menu {
+  right: 12px;
+}
+
+.panel.epochs {
+  left: 12px;
+  width: 400px;
+}
+
+.panel h2 {
+  margin: 2px 26px 6px 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 25px;
+  letter-spacing: 0.03em;
+  color: var(--gold);
+}
+
+.panel h3 {
+  margin: 2px 0 4px;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 18px;
+  color: var(--ink);
+}
+
+.panel p {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.eyebrow {
+  display: block;
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  background: none;
+  border-color: transparent;
+  color: var(--ink-soft);
+}
+
+.card {
+  margin-top: 12px;
+  padding: 12px 13px 13px;
+  background: color-mix(in srgb, var(--wash) 4%, transparent);
+  border: 1px solid var(--rule-soft);
+  border-radius: 3px;
+}
+
+.effects {
+  margin: 6px 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.effects li {
+  padding-left: 14px;
+  position: relative;
+  line-height: 1.55;
+}
+
+.effects li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.62em;
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: var(--gilt);
+}
+
+.effects li.warn {
+  color: var(--bad);
+}
+
+.effects li.warn::before {
+  background: var(--bad);
+}
+
+/* An empty site: what stands at home here, what may also stand, and what may not. */
+.panel h4.group {
+  margin: 16px 0 0;
+  padding-bottom: 4px;
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+.panel h4.group + .card {
+  margin-top: 8px;
+}
+
+.card.away {
+  padding: 9px 11px 11px;
+}
+
+.card.away h3 {
+  font-size: 16px;
+}
+
+.card.away .effects {
+  margin: 3px 0 6px;
+  font-size: 12.5px;
+}
+
+.panel p.ground {
+  margin: 0 0 5px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.closed-row {
+  margin-top: 8px;
+  padding: 5px 2px 5px 11px;
+  border-left: 2px solid var(--rule-soft);
+}
+
+.closed-row b {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.panel .closed-row p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-faint);
+}
+
+/* The quarter a building's lineage makes. */
+.quarter {
+  margin: 10px 0 4px;
+  padding: 9px 11px;
+  background: color-mix(in srgb, var(--wash) 3%, transparent);
+  border-left: 2px solid var(--rule-soft);
+}
+
+.quarter.held {
+  border-left-color: var(--rule);
+}
+
+.panel .quarter h4 {
+  margin: 0 0 2px;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.panel .quarter p {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+}
+
+.panel .quarter p.progress {
+  margin: 4px 0 0;
+  color: var(--ink-faint);
+}
+
+.quarter .effects {
+  margin: 4px 0 6px;
+  font-size: 12.5px;
+}
+
+.effects.now {
+  padding: 9px 11px;
+  background: var(--tint);
+  border-radius: 3px;
+}
+
+.cost {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  background: var(--shade);
+  border: 1px solid color-mix(in srgb, var(--wash) 8%, transparent);
+  border-radius: 12px;
+}
+
+.chip svg {
+  width: 14px;
+  height: 14px;
+}
+
+.chip.short {
+  color: var(--bad);
+  border-color: rgba(255, 143, 115, 0.5);
+}
+
+.chip.time {
+  color: var(--ink-soft);
+  margin-left: auto;
+}
+
+/* The crew a building takes for the rest of the day. */
+.chip.crew {
+  color: var(--ink-soft);
+}
+
+.chip.crew.short {
+  color: var(--bad);
+  border-color: rgba(255, 143, 115, 0.5);
+}
+
+/* Doubled classes, so that these outrank `.panel p` and `.tech-detail p` (0,1,1) without !important. */
+.reason.reason {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--bad);
+}
+
+.note.note {
+  font-size: 12.5px;
+  color: var(--ink-faint);
+}
+
+.pips {
+  display: flex;
+  gap: 5px;
+  margin: 0 0 10px;
+}
+
+.pips i {
+  width: 22px;
+  height: 5px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--wash) 13%, transparent);
+}
+
+.pips i.on {
+  background: var(--gilt);
+}
+
+/* A building a lost quarrel has damaged, until a crew mends it at dawn. */
+.damage {
+  margin: 10px 0;
+  padding: 10px 11px;
+  background: rgba(168, 71, 47, 0.16);
+  border: 1px solid rgba(255, 143, 115, 0.45);
+  border-left-width: 3px;
+  border-radius: 3px;
+}
+
+.damage b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #ffb39e;
+}
+
+.panel .damage p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.effects.damaged {
+  opacity: 0.75;
+}
+
+.demolish {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule-soft);
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.barter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.barter-row > button {
+  flex: 1;
+  padding: 6px 4px;
+  font-size: 12.5px;
+}
+
+.pick {
+  display: flex;
+  border: 1px solid var(--rule-soft);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.pick button {
+  display: grid;
+  place-items: center;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  opacity: 0.5;
+}
+
+.pick button.on {
+  opacity: 1;
+  background: color-mix(in srgb, var(--gilt) 25%, transparent);
+}
+
+/*
+ * Paper (docs/briefs/P1-parchment.md, "Side panel"). The side panel is a scroll: parchment between two turned wooden
+ * rollers, deckled down the sides. The rollers and the deckle are one border image, so they do not scroll with the
+ * content and add no layout width; the panel keeps its width, its top and its margins.
+ *
+ * The cards, effects, chips, pips and notes below are written for any `.paper` surface, so a sheet that turns to paper
+ * later gets them as they are. Each selector outranks the rule it restyles (the doubled classes are 0,2,0), never by order.
+ */
+.panel.side.paper {
+  /* Today: 1px border, padding 16 18 18. The rods need 8px of border top and bottom, so the padding gives back 7px there. */
+  padding: 9px 18px 11px;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 8px 1px;
+  border-image: var(--rollers-wood) var(--rollers-fit);
+  border-radius: 0;
+  background: var(--scroll-bg);
+  background-clip: padding-box;
+  box-shadow: var(--shadow-leaf);
+  scrollbar-color: color-mix(in srgb, var(--ink) 35%, transparent) transparent;
+}
+
+/* The close × keeps its place: the padding box now starts 7px lower. */
+.panel.side.paper > button.close {
+  top: 1px;
+}
+
+.paper .eyebrow {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.14em;
+  text-transform: none;
+  color: var(--rubric);
+}
+
+/* The title: ink capitals and small capitals, its first letter in ochre. Headings are ink, never gold. */
+.paper.panel h2 {
+  font-variant-caps: small-caps;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+}
+
+.paper.panel h2::first-letter {
+  font-size: 1.25em;
+  color: var(--rubric);
+}
+
+/* Prose is the book serif, 13px or more; figures are lining and tabular (the scope sets that). */
+.paper.panel p {
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.paper.panel p.ground {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.paper.panel h3 {
+  letter-spacing: 0.03em;
+  color: var(--ink);
+}
+
+/* A group head: small capitals over the fleuron rule. */
+.paper.panel h4.group {
+  margin-top: 18px;
+  padding-bottom: 15px;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.16em;
+  text-transform: none;
+  color: var(--ink-soft);
+  border-bottom: 0;
+  background: var(--fleuron-rule);
+  background-position: center bottom 2px, center bottom 7px;
+}
+
+.paper.panel h4.group + .card {
+  margin-top: 6px;
+}
+
+/* A card is a slip laid on the sheet, at a slight fixed tilt. */
+.paper .card {
+  background: var(--grain), var(--slip);
+  border: 1px solid var(--rule-soft);
+  border-radius: 1px;
+  box-shadow: var(--shadow-slip);
+  transform: rotate(-0.4deg);
+}
+
+.paper .card:nth-of-type(even) {
+  transform: rotate(0.35deg);
+}
+
+/* A legend is printed on gold: a gilt-wash slip with a bone rule. */
+.paper .card.legend {
+  background: var(--grain), color-mix(in srgb, var(--gilt) 18%, var(--slip));
+  border-color: var(--bone-dark);
+  box-shadow: var(--shadow-slip), inset 0 0 0 3px color-mix(in srgb, var(--gilt) 18%, var(--slip)), inset 0 0 0 4px var(--bone);
+}
+
+.paper .card.legend h3 {
+  color: var(--ink);
+}
+
+/* Effects: rubric lozenges; a warning is a lozenge and a line in the loss ink. A way it opens is told in ink, its lozenge hollow. */
+.paper .effects {
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.paper .card.away .effects,
+.paper .quarter .effects {
+  font-size: 13px;
+}
+
+.paper .effects li::before {
+  width: 5px;
+  height: 5px;
+  top: 0.6em;
+  background: var(--rubric);
+}
+
+.paper .effects li.warn {
+  color: var(--bad);
+}
+
+.paper .effects li.warn::before {
+  background: var(--bad);
+}
+
+.paper .effects li.way {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.paper .effects li.way::before {
+  background: none;
+  box-shadow: inset 0 0 0 1.2px var(--rubric);
+}
+
+/* What it does now: a ruled box with a rubric margin rule. */
+.paper .effects.now {
+  padding: 8px 11px 8px 12px;
+  background: var(--tint);
+  border: 1px solid var(--rule-soft);
+  border-left: 2px solid var(--rubric);
+  border-radius: 0;
+}
+
+.paper .effects.damaged {
+  opacity: 1;
+  color: var(--ink-soft);
+}
+
+/* Damage: a notice on its own slip, opening with a pilcrow. The heading is a problem, so it is in the loss ink. */
+.paper .damage {
+  background: var(--slip);
+  border: 1px solid var(--rule-soft);
+  border-left: 3px solid var(--rubric);
+  border-radius: 0;
+  box-shadow: var(--shadow-slip);
+}
+
+.paper .damage b {
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--bad);
+}
+
+.paper .damage b::before {
+  content: '¶';
+  margin-right: 5px;
+  font-weight: 400;
+  color: var(--rubric);
+}
+
+.paper.panel .damage p {
+  font-size: 13px;
+}
+
+/* What cannot stand here, and the quarter a lineage makes: notes in the margin, behind a 2px rubric rule. */
+.paper .closed-row {
+  border-left: 2px solid color-mix(in srgb, var(--rubric) 55%, transparent);
+}
+
+.paper .closed-row b {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-variant-caps: small-caps;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+}
+
+.paper.panel .closed-row p {
+  font-size: 13px;
+  font-style: italic;
+  color: var(--ink-faint);
+}
+
+.paper .quarter {
+  background: none;
+  border-left: 2px solid color-mix(in srgb, var(--rubric) 55%, transparent);
+}
+
+.paper .quarter.held {
+  border-left-color: var(--rubric);
+}
+
+.paper.panel .quarter h4 {
+  font-variant-caps: small-caps;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.paper.panel .quarter p {
+  font-size: 13px;
+}
+
+.paper.panel .quarter p.progress {
+  font-style: italic;
+  color: var(--ink-faint);
+}
+
+/* Cost: tally tags with tabular figures. What the city is short of is in the loss ink, underlined with a wave. */
+.paper .chip {
+  gap: 5px;
+  padding: 2px 8px 2px 6px;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--ink);
+  background: var(--tint);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+}
+
+.paper .chip.short,
+.paper .chip.crew.short {
+  color: var(--bad);
+  border-color: var(--bad);
+  text-decoration: underline wavy var(--bad) 1px;
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+}
+
+.paper .chip.crew,
+.paper .chip.time {
+  color: var(--ink-soft);
+}
+
+/* Why it cannot be done: a problem, so the loss ink, in the book serif. Notes are faint italic. */
+.paper .reason.reason {
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-style: italic;
+  color: var(--bad);
+}
+
+.paper .reason.reason button.link {
+  font-style: normal;
+}
+
+.paper .note.note {
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-style: italic;
+  color: var(--ink-faint);
+}
+
+/* Level: ink lozenges, hollow until earned, then filled in rubric. */
+.paper .pips {
+  gap: 9px;
+  margin: 4px 0 10px 2px;
+}
+
+.paper .pips i {
+  width: 8px;
+  height: 8px;
+  border-radius: 0;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink-soft);
+  transform: rotate(45deg);
+}
+
+.paper .pips i.on {
+  background: var(--rubric);
+  box-shadow: inset 0 0 0 1.5px var(--rubric);
+}
+
+/* Pulling down: a quiet tab first, then the danger tab beside a quiet one. */
+.paper .demolish {
+  border-top: 1px solid var(--rule-soft);
+  font-family: var(--font-body);
+  font-size: 13px;
+}
+
+.paper .demolish button.quiet {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.1em;
+  padding: 5px 12px;
+  color: var(--ink-soft);
+  background: var(--press-fill);
+  border: 1px solid var(--rule);
+  box-shadow: var(--stamp);
+  text-decoration: none;
+}
+
+.paper .demolish button.quiet:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--press-fill-hover);
+  border-color: var(--ink-soft);
+  box-shadow: var(--stamp-hover);
+  transform: translateY(-1px);
+}
+
+.paper .demolish button.quiet:active:not(:disabled) {
+  box-shadow: var(--stamp-sink);
+  transform: translateY(1px);
+}
+
+.paper .demolish button.danger {
+  font-size: 13px;
+  padding: 5px 12px;
+}
+
+/* Barter: each good is a stamp, and the chosen one is pressed in. */
+.paper .barter-row {
+  gap: 6px;
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  color: var(--ink-soft);
+}
+
+.paper .barter-row > button {
+  font-size: 13.5px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.paper .pick {
+  gap: 3px;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.paper .pick button {
+  padding: 4px 5px;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--press-fill);
+  box-shadow: var(--stamp);
+  opacity: 1;
+}
+
+.paper .pick button.on,
+.paper .pick button.on:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 10%, var(--slip));
+  border-color: var(--gilt-edge);
+  box-shadow: inset 0 0 0 1px var(--gilt-edge), inset 0 2px 3px color-mix(in srgb, var(--ink) 28%, transparent);
+  transform: translateY(1px);
+}
+
+/*
+ * The menu and the epochs panel are leaves (docs/briefs/P1-parchment.md, "Menu and epochs"): one deckled sheet each,
+ * fixed in place, with the same position, width and padding as before. The deckle is outset, so it adds no width.
+ * The side panel's scroll block above is untouched; the shared panel primitives (h2, p, .eyebrow, .card, .note) come from it.
+ */
+.panel.epochs.paper {
+  /* A numeral impressed in wax: the paper-white of a debossed mark, with the wax-deep shadow on its lower edge. 4.7:1 on --wax. */
+}
+
+.panel.menu.paper,
+.panel.epochs.paper {
+  border: 1px solid transparent;
+  border-image: var(--deckle) 24 / 8px / 7px round;
+  border-radius: 0;
+  background: var(--paper-bg);
+  background-clip: padding-box;
+  box-shadow: var(--shadow-leaf);
+  scrollbar-color: color-mix(in srgb, var(--ink) 35%, transparent) transparent;
+}
+
+/* Text read only by a screen reader. */
+.paper .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Fixed structure of the ladder and the menu (the look is on paper below). The chronicle (07-fortune.css) borrows .ladder-title. */
+.ladder-title {
+  margin-top: 16px;
+}
+
+.ladder {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.age ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.age li {
+  display: flex;
+  align-items: center;
+}
+
+.age li i {
+  display: grid;
+  place-items: center;
+  font-style: normal;
+}
+
+.menu .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 10px 0;
+}
+
+.menu textarea {
+  width: 100%;
+  resize: vertical;
+  user-select: text;
+}
+
+/* What the next epoch asks: an inked ring for what is wanting, an inked tick, in good ink, for what is met. */
+.paper .checks {
+  margin: 10px 0 8px;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+
+.paper .checks li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  line-height: 1.5;
+  padding: 1px 0;
+  color: var(--ink-soft);
+}
+
+.checks li i {
+  font-style: normal;
+}
+
+.paper .checks i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  color: var(--ink-faint);
+}
+
+.paper .checks i svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.paper .checks li.met {
+  color: var(--ink);
+}
+
+.paper .checks li.met i {
+  color: var(--good);
+}
+
+/*
+ * The road ahead: a row of seals. The epoch the city is in is a wax seal with its numeral impressed; epochs behind it
+ * are ink impressions; those ahead are dashed rings (a little firmer where the epoch can be played). None can be
+ * pressed, so none of them has an under-edge, gilt or lift.
+ */
+.paper .ladder {
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.paper .age > small {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.14em;
+  color: var(--ink-soft);
+}
+
+.paper .age ol {
+  gap: 8px 14px;
+  margin-top: 6px;
+}
+
+.paper .age li {
+  gap: 7px;
+  padding: 0;
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  color: var(--ink-faint);
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.paper .age li i {
+  box-sizing: border-box;
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-faint);
+  background: none;
+  border: 1.5px dashed var(--ink-faint);
+  border-radius: 50%;
+}
+
+.paper .age li.open {
+  color: var(--ink-soft);
+}
+
+.paper .age li.open i {
+  color: var(--ink-soft);
+  border-color: var(--ink-soft);
+}
+
+.paper .age li.past {
+  color: var(--ink-soft);
+}
+
+.paper .age li.past i {
+  color: var(--ink);
+  background: var(--shade);
+  border: 1.5px solid var(--ink-soft);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--paper) 60%, transparent);
+}
+
+.paper .age li.here {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.paper .age li.here i {
+  color: var(--seal-mark);
+  background: var(--wax-disc);
+  border: 0;
+  border-radius: var(--wax-shape);
+  box-shadow: var(--wax-ring);
+  text-shadow: 0 1px 0 var(--wax-deep);
+}
+
+/* The menu. Its buttons are the stamped tabs; the code is written on a ruled slip. */
+.paper.menu .row {
+  gap: 8px;
+  margin: 12px 0;
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.paper.menu .whose {
+  font-size: 13.5px;
+  color: var(--ink-faint);
+}
+
+.paper.menu textarea {
+  box-sizing: border-box;
+  color-scheme: light;
+  padding: 6px 10px 8px;
+  font: 12.5px/20px ui-monospace, Consolas, monospace;
+  color: var(--ink);
+  background-color: var(--slip);
+  background-image: var(--grain), linear-gradient(transparent 19px, var(--rule-soft) 19px 20px);
+  background-size: auto, 100% 20px;
+  background-repeat: repeat, repeat-y;
+  background-origin: padding-box, content-box;
+  background-attachment: scroll, local;
+  border: 1px solid var(--rule);
+  border-radius: 1px;
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--ink) 20%, transparent);
+}
+
+.paper.menu textarea::placeholder {
+  color: var(--ink-faint);
+  opacity: 1;
+}
+
+/* The keys: small ink-bordered boxes, flat, because they cannot be pressed. */
+.paper.panel p.keys {
+  margin: 12px 0 6px;
+  font-size: 13.5px;
+  line-height: 2;
+  color: var(--ink-soft);
+}
+
+.paper .keys b {
+  display: inline-block;
+  min-width: 1.55em;
+  padding: 0 5px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--slip) 70%, transparent);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+}
+
+/* Links: ink with a gilt underline; hover inks the text and thickens the gilt. */
+.paper.panel a {
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--gilt-deep);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.paper.panel a:hover {
+  color: var(--ink);
+  text-decoration-color: var(--gilt);
+  text-decoration-thickness: 2px;
+}
+
+/* "Found a new city…" is a link; the stamped tabs above it have their own padding, a link keeps the text on the margin. */
+.paper.menu button.quiet {
+  padding-left: 0;
+}

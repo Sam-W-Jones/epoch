@@ -1,0 +1,458 @@
+/*
+ * ------------------------------------------------------------------ top bar
+ *
+ * Wave 3 of docs/briefs/P1-parchment.md: the bar is a row of slips on the city table. There is no strip, only an umber
+ * fade so that the slips' shadows still read against a bright sky.
+ *
+ * GEOMETRY IS FROZEN. Hud.tsx's TopBar and Quarters measure these chips (chipsMini), and the five media steps in
+ * 05-topbar-media.css are tuned to their widths. So in this file and in the study and war chip blocks (06-tech.css,
+ * 09-war.css) family, size, padding, gap, min-width and border widths are today's, and everything new goes on colour,
+ * box-shadow, background, outline, pseudo-elements (absolutely placed) and inline SVG drawn to the width of what it
+ * replaces. Capitals would widen the text, so the chip names stay in their own case. tests: docs/briefs/P1/wave3/.
+ *
+ * TopBar carries `paper`, so the ink, rule, gilt, wax and slip tokens are the paper values. `.paper button` would give the
+ * four buttons here the display small capitals, which are wider: `.topbar button` below takes them back.
+ */
+
+.topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px 12px;
+  /* The umber fade: no strip, no blur. */
+  background: linear-gradient(rgba(30, 20, 10, 0.35), rgba(30, 20, 10, 0));
+  /* One drop for every slip; the stamped tabs add the stamp's own edge to it. */
+  --chip-drop: 0 4px 10px rgba(20, 12, 4, 0.35);
+  pointer-events: none !important;
+}
+
+.topbar > * {
+  pointer-events: auto;
+}
+
+.topbar .spacer {
+  flex: 1;
+  pointer-events: none;
+}
+
+/* The four buttons keep the plain face and the plain tracking (the paper's small capitals would change their widths). */
+.topbar button {
+  font-family: inherit;
+  font-variant-caps: normal;
+  letter-spacing: normal;
+  text-align: left;
+}
+
+/* A slip: opaque, with the grain, a soft rule and a short umber shadow. No backdrop blur anywhere in the bar. */
+.topbar .epoch-chip,
+.topbar .store,
+.topbar .round-chip,
+.topbar .menu-btn {
+  color: var(--ink);
+  background: var(--grain), var(--slip);
+  border: 1px solid var(--rule-soft);
+  border-radius: 2px;
+  box-shadow: var(--shadow-slip);
+}
+
+/*
+ * A pressable slip is a stamped tab: an ink-soft border, the inner gilt line and a hard under-edge (the paper's --stamp).
+ * It lifts 1px under the pointer and sinks like a stamp when pressed; a transform does not move its neighbours.
+ */
+.topbar button:not(:disabled) {
+  border-color: var(--press-edge);
+  box-shadow: var(--stamp), var(--chip-drop);
+}
+
+.topbar button:hover:not(:disabled) {
+  background: var(--grain), var(--press-fill-hover);
+  border-color: var(--ink);
+  box-shadow: var(--stamp-hover), var(--chip-drop);
+  transform: translateY(-1px);
+}
+
+.topbar button:active:not(:disabled) {
+  box-shadow: var(--stamp-sink);
+  transform: translateY(1px);
+}
+
+/* On (its sheet is open): pressed in, with the 2px gilt-edge ring, and no lift. */
+.topbar button.on,
+.topbar button.on:hover:not(:disabled) {
+  background: var(--grain), color-mix(in srgb, var(--slip) 80%, var(--paper-deep));
+  border-color: var(--ink-soft);
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--ink) 35%, transparent), inset 0 0 0 2px var(--gilt-edge);
+  transform: none;
+}
+
+/* Shut while the party sets out: flat and dashed, still opaque so that it reads over the scene. */
+.topbar button:disabled {
+  color: var(--ink-faint);
+  background: var(--grain), var(--slip);
+  border: 1px dashed var(--ink-faint);
+  box-shadow: 0 1px 0 rgba(43, 34, 24, 0.3);
+  transform: none;
+}
+
+/* The epoch chip: a stamped tab carrying the city's amber seal. */
+.epoch-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 14px 4px 6px;
+  text-align: left;
+}
+
+/* The seal: amber wax, uneven at the edge, the numeral impressed in it (3A's recipe, as on the epochs ladder). */
+.epoch-chip .numeral {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--wax-shape);
+  font-family: var(--font-display);
+  font-size: 19px;
+  color: var(--seal-mark);
+  text-shadow: 0 1px 0 var(--wax-deep);
+  background: var(--wax-disc);
+  box-shadow: var(--wax-ring), 0 1px 2px color-mix(in srgb, var(--wax-deep) 55%, transparent);
+}
+
+.epoch-chip .names {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+/* The eyebrow is rubric (decoration); the name is ink in the display face. */
+.epoch-chip small {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--rubric);
+}
+
+.epoch-chip b {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+/* Ready: a gilt tag, and a gilt ring that pulses on this chip's own shadow and nothing else. */
+.epoch-chip em {
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--gilt-leaf);
+  border-radius: 2px;
+  padding: 2px 6px;
+  box-shadow: 0 0 0 1px var(--gilt-edge), var(--gilt-sheen);
+}
+
+.topbar .epoch-chip.ready:not(:disabled) {
+  border-color: var(--gilt-edge);
+  box-shadow: var(--stamp), var(--chip-drop), 0 0 0 2px color-mix(in srgb, var(--gilt) 55%, transparent);
+  animation: glow 1.8s ease-in-out infinite;
+}
+
+@keyframes glow {
+  0%, 100% { box-shadow: var(--stamp), var(--chip-drop), 0 0 0 2px color-mix(in srgb, var(--gilt) 35%, transparent); }
+  50% { box-shadow: var(--stamp), var(--chip-drop), 0 0 0 5px color-mix(in srgb, var(--gilt) 70%, transparent); }
+}
+
+.stores {
+  display: flex;
+  gap: 6px;
+}
+
+.store {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 132px;
+  padding: 5px 11px 5px 8px;
+}
+
+.store > div {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The glyph disc is a circle pressed into the slip; the icon is in the good's own ink. */
+.store .glyph {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--shade);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ink) 30%, transparent);
+  color: var(--ink-soft);
+}
+
+.store .glyph svg {
+  width: 17px;
+  height: 17px;
+}
+
+.res-food .glyph, .chip.res-food svg, .pick .res-food { color: var(--res-food); }
+.res-timber .glyph, .chip.res-timber svg, .pick .res-timber { color: var(--res-timber); }
+.res-brick .glyph, .chip.res-brick svg, .pick .res-brick { color: var(--res-brick); }
+.res-favour .glyph, .chip.res-favour svg, .pick .res-favour { color: var(--res-favour); }
+
+.store-line {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.store-line b {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.store-line span {
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+/* The rate is told in the good ink (a gain) or the bad ink (a loss); "full" is the one gilt word, in its text-safe shade. */
+.store-line em {
+  margin-left: auto;
+  padding-left: 6px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--good);
+}
+
+.store.study .wants {
+  display: none;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.store-line em.neg {
+  color: var(--bad);
+}
+
+.store.full .store-line em {
+  color: var(--gilt-deep);
+}
+
+.store small {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-faint);
+  line-height: 1.2;
+}
+
+.store small.warn {
+  color: var(--bad);
+}
+
+/* Low: a bad-ink border and a ring that pulses on the box-shadow. The ground does not change. */
+.topbar .store.low {
+  border-color: var(--bad);
+  box-shadow: var(--shadow-slip), 0 0 0 2px color-mix(in srgb, var(--bad) 30%, transparent);
+  animation: alarm 1.2s ease-in-out infinite;
+}
+
+@keyframes alarm {
+  0%, 100% { box-shadow: var(--shadow-slip), 0 0 0 2px color-mix(in srgb, var(--bad) 20%, transparent); }
+  50% { box-shadow: var(--shadow-slip), 0 0 0 5px color-mix(in srgb, var(--bad) 50%, transparent); }
+}
+
+.store.people, .store.crews {
+  min-width: 112px;
+}
+
+/* Bars in the bar: a hatched fill in the good's ink, in a ruled trough. Same 3px and the same 4px margin as before. */
+.bar {
+  height: 3px;
+  margin-top: 4px;
+  border-radius: 2px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ink-soft);
+  transition: width 0.25s linear;
+}
+
+.res-food .bar i { background: var(--res-food); }
+.res-timber .bar i { background: var(--res-timber); }
+.res-brick .bar i { background: var(--res-brick); }
+.res-favour .bar i { background: var(--res-favour); }
+.bar.gold { height: 6px; }
+.bar.gold i { background: linear-gradient(90deg, var(--gilt-lo), var(--gilt-hi)); }
+
+.topbar .bar {
+  border-radius: 1px;
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px var(--rule-soft);
+}
+
+.topbar .bar i {
+  --fill: var(--ink-soft);
+  border-radius: 0;
+  background: repeating-linear-gradient(45deg, var(--fill) 0 2px, color-mix(in srgb, var(--fill) 45%, transparent) 2px 4px);
+}
+
+.topbar .res-food .bar i { --fill: var(--res-food); }
+.topbar .res-timber .bar i { --fill: var(--res-timber); }
+.topbar .res-brick .bar i { --fill: var(--res-brick); }
+.topbar .res-favour .bar i { --fill: var(--res-favour); }
+
+/* Which round it is, and whether the day is done. */
+.round-chip {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 4px 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.round-chip b {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.round-chip small {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.round-chip.done {
+  border-color: color-mix(in srgb, var(--rubric) 45%, transparent);
+}
+
+/* "The day is done" is the one sentence in rubric: the brief asks it, and it is told, not pressed. */
+.round-chip.done small {
+  color: var(--rubric);
+}
+
+/* The sun and the moon, inked: each is drawn to the width of the character it replaces (10.1px and 6.9px at 12px). */
+.sky-glyph {
+  display: inline-block;
+  height: 0.9em;
+  vertical-align: -0.1em;
+}
+
+.sky-glyph.sun { width: 0.843em; }
+.sky-glyph.moon { width: 0.571em; }
+
+/* The quarters a city holds: told, not pressed. A flat cloth banner in --card, no shadow, no gilt, a rubric lozenge and the name in ink. */
+.quarters {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.quarter-chip {
+  --tail: 6px;
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: default;
+  background: var(--grain), var(--card);
+  border: 1px solid var(--rule-soft);
+  border-bottom-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* The swallowtail hangs below the banner's foot: two absolutely placed pieces (the edge, then the cloth), so the width and the height of the chip do not change. */
+.quarter-chip::before,
+.quarter-chip::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 1px);
+  height: var(--tail);
+  pointer-events: none;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 58%, 0 100%);
+}
+
+.quarter-chip::before {
+  left: -1px;
+  right: -1px;
+  background: color-mix(in srgb, var(--ink) 22%, var(--card));
+}
+
+.quarter-chip::after {
+  left: 0;
+  right: 0;
+  top: calc(100% + 0px);
+  height: calc(var(--tail) - 1px);
+  background: var(--card);
+}
+
+.quarter-chip i {
+  flex: none;
+  font-style: normal;
+  font-size: 8px;
+  color: var(--rubric);
+}
+
+/* When the bar has no room for the names (Hud.tsx measures it), each chip is its mark alone; the name stays in its title. */
+.quarters.mini .quarter-chip {
+  padding: 3px 7px;
+}
+
+.quarters.mini .quarter-chip i {
+  font-size: 10px;
+}
+
+.quarters.mini .quarter-chip span {
+  display: none;
+}
+
+/* A crew's day: nothing is left of it. */
+.store.crews.spent .store-line b {
+  color: var(--ink-faint);
+}
+
+/* Whatever else is squeezed, the epoch, the round and the menu keep their size. */
+.epoch-chip, .round-chip, .menu-btn {
+  flex: none;
+}
+
+/* The menu: a rolled scroll, drawn to sit where the three bars were (the button's width is set below and in 05-topbar-media.css). */
+.menu-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  font-size: 18px;
+}
+
+.menu-btn svg {
+  display: block;
+  width: 20px;
+  height: 24px;
+}

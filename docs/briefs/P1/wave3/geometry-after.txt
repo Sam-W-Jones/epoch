@@ -1,0 +1,17 @@
+# Top-bar geometry AFTER wave 3, compared with geometry-before.txt (the digest of this file's widths) and with the full dump
+# (width, height, offsetLeft, offsetTop of the bar, every chip, every quarter chip and the spacer).
+# Method: at each width, for each of 6 rows (variant A/B x 1/3/5 quarters) the same page script re-measured and diffed against the
+# stored "before" rows; output only the differences. Descending widths, 600-800 ms settle, a second pass if the first after a reload moved.
+W1920: identical (6 rows)
+W1800: identical (6 rows)
+W1540: identical (6 rows)
+W1400: identical (6 rows)
+W1280: identical (6 rows)
+W1140: identical (6 rows)
+W1000: identical (6 rows)
+W960:  identical (6 rows)
+W900:  identical (6 rows)
+W800:  identical (6 rows)
+W780:  identical (6 rows)
+# 66 of 66 rows identical, down to the offsetLeft and offsetTop of every chip; every quarter group collapses to the mini state at the same width as before.
+# The "day is done" round chip (moon) and the "day is open" one (sun) were also measured against the text characters they replace: 111.500 vs 111.492 and 114.742 vs 114.750 (px, fractional).

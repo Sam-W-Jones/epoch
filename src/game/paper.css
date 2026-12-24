@@ -1,0 +1,449 @@
+/*
+ * The game interface's tokens. game.css imports this first, then the section files in css/.
+ *
+ * theme.css (shared with lookdev.html and gallery.html) owns the faces and the base colours:
+ * --lapis-*, --gold, --gold-dim, --ink, --ink-soft, --ink-faint, --font-display and --font-text.
+ * Nothing here repeats them; it only names the roles the game's rules play with them.
+ *
+ * Every value in the first block is today's, so that naming a role changes nothing on screen. After it come the
+ * paper materials (new names) and the `.paper` scope, which re-points these same names to ink on paper.
+ */
+:root {
+  /* Goods, lines and verdicts. */
+  --res-food: #e6c66a;
+  --res-timber: #c69a63;
+  --res-brick: #d98a5e;
+  --res-favour: #9fc0ff;
+  --line: rgba(212, 165, 60, 0.32);
+  --line-soft: rgba(212, 165, 60, 0.16);
+  --good: #9fd08a;
+  --bad: #ff8f73;
+
+  /* The two armies. */
+  --ours: #5f8fe0;
+  --ours-deep: #2f5fb4;
+  --theirs: #e0644c;
+  --theirs-deep: #b53d2c;
+
+  /* Ruled lines. The names a sheet's rules use; --line and --line-soft are the older names for the same two. */
+  --rule: var(--line);
+  --rule-soft: var(--line-soft);
+
+  /*
+   * Washes: the base colour of a translucent fill. A rule writes `color-mix(in srgb, var(--wash) 8%, transparent)`
+   * for "a light veil at 8%" and `--murk` for a dark one, so a scope can turn every one of them by re-pointing
+   * two names. --tint, --shade and --track are the three that have names of their own.
+   */
+  --wash: #fff;
+  --murk: #000;
+  --tint: rgba(255, 255, 255, 0.06);
+  --shade: rgba(0, 0, 0, 0.3);
+  --track: rgba(255, 255, 255, 0.1);
+
+
+  /* Gilt: for things that can be pressed, and the lines drawn round them. Text keeps using --gold. */
+  --gilt: #d4a53c; /* today's --gold */
+  --gilt-hi: #f3d27d;
+  --gilt-lo: #b98826;
+  --gilt-edge: #6b4e17;
+  --gilt-deep: #8f7030; /* today's --gold-dim */
+  --gilt-leaf: linear-gradient(#e7c063, #c2912f);
+  --gilt-leaf-hi: linear-gradient(#f1cc72, #cd9c38);
+
+  /* What a pressable (the base `button` rule, and every reset of it) is made of. */
+  --press-fill: rgba(47, 74, 134, 0.42);
+  --press-fill-hover: rgba(47, 74, 134, 0.75);
+  --press-edge: var(--line);
+  --press-edge-hover: var(--gilt);
+  --press-foot: transparent;
+  --press-text: var(--ink);
+  --press-shadow: none;
+  --press-focus: var(--gilt);
+
+  /*
+   * Odds are words, said in one of four inks, the same four on every screen (src/game/odds.ts): round.css's
+   * --win/--even/--poor/--lose, the neighbour cards' .said and the card grades all read these.
+   */
+  --odds-good: #9fd08a;
+  --odds-fair: #e7c063;
+  --odds-poor: #f2a96b;
+  --odds-grim: #ff8f73;
+
+  /* What a way is held by (arms, awe or terms). For now each is the colour it borrowed: arms its own, awe the favour blue, terms the food yellow. */
+  --hold-arms: #ff9a78;
+  --hold-awe: #9fc0ff;
+  --hold-terms: #e6c66a;
+
+  /* Parchment and ink: the tarot's own, and the round's story and passage. */
+  --parch: #f0e4c8;
+  --parch-deep: #dbc89c;
+  --sepia: #2b2218;
+
+  /* The ground a cut-out in a glyph shows (the glyphs read it from a later wave on). */
+  --cut: #0e1424;
+
+  /* Where the sheets that hang from the top bar start: 74px while the bar is one row, 100px once it wraps (05-topbar-media.css). The narrower widths trim it per sheet. */
+  --topbar-h: 74px;
+
+  /* Prose. The same face as the rest of the text until the book serif arrives. */
+  --font-body: var(--font-text);
+
+  /* A fixed sheet (leaf) and a small piece of paper (slip) lie on the city with these. */
+  --shadow-leaf: 0 18px 50px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-slip: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+/*
+ * Paper: the materials (docs/briefs/P1-parchment.md, "Materials" and "Palette and contrast").
+ *
+ * These are new names, so declaring them at :root changes nothing on screen: only the rules that ask for them
+ * (under `.paper`, below) use them. Every texture is drawn here, in CSS or inline SVG; nothing is downloaded.
+ * tests/paper.test.ts reads the hex values in this file and checks every ink against every ground it is put on.
+ */
+:root {
+  /* Grounds. */
+  --paper: #efe3c6; /* sheets */
+  --paper-deep: #dcc89c; /* gradient end and bands: no small text on it */
+  --paper-edge: #cdb684; /* the deckle */
+  --paper-dusk: #d8c69c; /* the setting-out card only, ink text only */
+  --slip: #f6eedb; /* slips, tabs, cards inside a sheet */
+  --card: #e9d9b2; /* a pasted inner card that has to show against --paper */
+
+  /* Rubrication: red ochre, for decoration only (initials, eyebrows, the lozenge and pilcrow marks, margin rules), never a number or a sentence. */
+  --rubric: #8f3c1c;
+
+  /* Keyboard focus on paper: a dark blue ring, distinct from gilt so focus never reads as hover. */
+  --focus: #1f3f7a;
+
+  /* Amber wax, for chip-sized pressables (the epoch seal, count badges, the scrubber thumb). */
+  --wax-hi: #c68f3a;
+  --wax: #9a6420;
+  --wax-deep: #5e3a10;
+  --wax-disc: radial-gradient(circle at 35% 30%, var(--wax-hi), var(--wax) 45%, var(--wax-deep));
+  --wax-shape: 48% 52% 50% 47% / 51% 47% 53% 49%; /* a border-radius: the uneven outline of a drop */
+  --wax-ring: inset 0 0 0 3px rgba(0, 0, 0, 0.15), inset 0 0 0 4px rgba(255, 255, 255, 0.12); /* the impression */
+
+  /* The gilt leaf's sheen (the bar itself is --gilt-leaf, above). */
+  --gilt-sheen: inset 0 1px 0 rgba(255, 244, 210, 0.55);
+
+  /* Wood and bone, for the rollers' colours where a rule draws a rod of its own. */
+  --wood-dark: #3e2614;
+  --wood: #6b4527;
+  --wood-light: #a7774a;
+  --bone-dark: #8f7c58;
+  --bone: #c9b48a;
+  --bone-light: #efe3c8;
+
+  /* The charred tablet: the battlefield HUD, the one dark surface. Light ink, a gilt hairline, no blur. */
+  --char: rgba(36, 26, 18, 0.86);
+  --char-edge: rgba(201, 150, 47, 0.35);
+
+  /* The table veil under a full cover: a warm-umber shadow, no blur. The founding screen takes the deep one. */
+  --veil: radial-gradient(rgba(28, 18, 8, 0.3), rgba(28, 18, 8, 0.6));
+  --veil-deep: radial-gradient(rgba(28, 18, 8, 0.6), rgba(28, 18, 8, 0.8));
+
+  /*
+   * Hatching, for bars, meter zones and strength bars, in the colour of whatever it is set on: give the element
+   * `color: <ink>` and `background: var(--hatch)` inside a 1px ink trough. currentColor is not a var(), so it is
+   * resolved on the element that uses the token, not here.
+   */
+  --hatch: repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 4px);
+
+  /*
+   * Grain: a 160px tile of fractal noise turned to sepia at no more than .06 alpha (the last row of the colour
+   * matrix). A background image only, so it is rasterised once and tiled: never `filter:`, never blended, never animated.
+   */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .17 0 0 0 0 .13 0 0 0 0 .09 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+
+  /* The mottle the tarot and the story already carry: light at the top left, a brown shadow at the bottom right. */
+  --mottle-light: radial-gradient(120% 90% at 0 0, rgba(255, 250, 235, 0.35), transparent 55%);
+  --mottle-dark: radial-gradient(140% 120% at 100% 100%, rgba(110, 80, 30, 0.16), transparent 60%);
+  /* A scroll's foot is read as it scrolls, so its brown shadow is lighter: at .16 rubric falls below 4.5:1 there. */
+  --mottle-foot: radial-gradient(140% 120% at 100% 100%, rgba(110, 80, 30, 0.1), transparent 60%);
+
+  /* A leaf's ground: four static layers (grain, two mottles, the paper darkening downward). */
+  --paper-bg: var(--grain), var(--mottle-light), var(--mottle-dark), linear-gradient(var(--paper), var(--paper-deep));
+
+  /*
+   * A scroll's ground. The paper darkens only a little downward, because a scroll's foot is read too (the brief keeps small
+   * text off --paper-deep), and curls into shade for 14px under each roller, darkest against the rod. The curl is part of the same gradient,
+   * so the ground stays at four layers; with the default background-attachment the shade stays put while text scrolls under it.
+   */
+  --paper-curl: color-mix(in srgb, var(--paper-deep) 70%, var(--wood-dark));
+  --scroll-bg: var(--grain), var(--mottle-light), var(--mottle-foot),
+    linear-gradient(var(--paper-curl), color-mix(in srgb, var(--paper-curl) 45%, var(--paper)) 4px, var(--paper) 14px,
+      color-mix(in srgb, var(--paper) 80%, var(--paper-deep)) calc(100% - 14px), color-mix(in srgb, var(--paper-curl) 45%, var(--paper-deep)) calc(100% - 4px), var(--paper-curl));
+
+  /*
+   * The deckle: a ragged edge in --paper-edge, a 9-slice border image with 24-unit slices. Write
+   *   border: 1px solid transparent; border-image: var(--deckle) 24 / 8px / 7px round; background-clip: padding-box;
+   * The outset puts it outside the box, so it adds no layout width; borders do not scroll, so it works on an element
+   * that scrolls itself. No `fill` keyword: that would paint over the grain.
+   */
+  --deckle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath fill='%23d9c79c' d='M5 5.7 7 2.3 9 3.5 11 5.8 13 3.9 15 4.8 17 6.1 19 7.9 21 13.4 23 13.7 25 11.7 27 12.5 29 11.3 31 12.3 33 13 35 9 37 9 39 11.1 41 12.3 43 15.7 45 14.5 47 12.2 49 14.1 51 13.2 53 11.9 55 10.1 57 4.6 59 4.3 61 6.3 63 5.5 65 6.7 67 5.7 69 5 71 9 73 9 75 6.9 77 5.7 79 2.3 81 3.5 83 5.8 85 3.9 87 4.8 89 6.1 91 7.9 93 13.4 95 13.7 97 11.7 99 12.5 101 11.3 103 12.3 105 13 107 9 109 9 111 11.1 113 12.3 115 15.7 110.6 5 111 7 108.6 9 108.2 11 105.5 13 102.7 15 106.3 17 108.2 19 108.8 21 110 23 107.6 25 108.6 27 111.1 29 108.7 31 107.5 33 106 35 105 37 109.6 39 111.4 41 111 43 113.4 45 113.8 47 116.5 49 119.3 51 115.7 53 113.8 55 113.2 57 112 59 114.4 61 113.4 63 110.9 65 113.3 67 114.5 69 116 71 117 73 112.4 75 110.6 77 111 79 108.6 81 108.2 83 105.5 85 102.7 87 106.3 89 108.2 91 108.8 93 110 95 107.6 97 108.6 99 111.1 101 108.7 103 107.5 105 106 107 105 109 109.6 111 111.4 113 111 115 115 117.6 113 115.2 111 116.8 109 116 107 115.4 105 114.2 103 108.6 101 107.7 99 109.4 97 109 95 110.5 93 109.3 91 107.8 89 111.3 87 111.4 85 109.6 83 108.2 81 103.9 79 104.4 77 106.8 75 105.2 73 106 71 106.6 69 107.8 67 113.4 65 114.3 63 112.6 61 113 59 111.5 57 112.7 55 114.2 53 110.7 51 110.6 49 112.4 47 113.8 45 118.1 43 117.6 41 115.2 39 116.8 37 116 35 115.4 33 114.2 31 108.6 29 107.7 27 109.4 25 109 23 110.5 21 109.3 19 107.8 17 111.3 15 111.4 13 109.6 11 108.2 9 103.9 7 104.4 5 106.8 10.8 115 11.4 113 8.5 111 5.4 109 7.2 107 5.6 105 3.3 103 2.5 101 0.2 99 3.2 97 7.3 95 6.8 93 8 91 8.1 89 8.1 87 11.6 85 10.1 83 7 81 7.2 79 6.6 77 9.5 75 12.6 73 10.8 71 12.4 69 14.7 67 15.5 65 17.8 63 14.8 61 10.7 59 11.2 57 10 55 9.9 53 9.9 51 6.4 49 7.9 47 11 45 10.8 43 11.4 41 8.5 39 5.4 37 7.2 35 5.6 33 3.3 31 2.5 29 0.2 27 3.2 25 7.3 23 6.8 21 8 19 8.1 17 8.1 15 11.6 13 10.1 11 7 9 7.2 7 6.6 5Z'/%3E%3Cpath fill='%23cdb684' d='M5 16.3 7 16.2 9 17.9 11 18.2 13 19 15 18.4 17 15.6 19 15.7 21 16.2 23 15.9 25 16.7 27 15.5 29 15.3 31 17.6 33 17.5 35 17.1 37 16 39 13.4 41 13.7 43 13.8 45 12.1 47 11.8 49 11 51 11.6 53 14.4 55 14.3 57 13.8 59 14.1 61 13.3 63 14.5 65 14.7 67 12.4 69 12.5 71 12.9 73 14 75 16.6 77 16.3 79 16.2 81 17.9 83 18.2 85 19 87 18.4 89 15.6 91 15.7 93 16.2 95 15.9 97 16.7 99 15.5 101 15.3 103 17.6 105 17.5 107 17.1 109 16 111 13.4 113 13.7 115 13.8 107.3 5 108.8 7 107.8 9 106.6 11 107.8 13 107 15 106.1 17 104.8 19 102 21 102.4 23 103.6 25 103.1 27 103.7 29 103.1 31 103.1 33 105.3 35 104.8 37 103.4 39 102.7 41 101.2 43 102.2 45 103.4 47 102.2 49 103 51 103.9 53 105.2 55 108 57 107.6 59 106.4 61 106.9 63 106.3 65 106.9 67 106.9 69 104.7 71 105.2 73 106.6 75 107.3 77 108.8 79 107.8 81 106.6 83 107.8 85 107 87 106.1 89 104.8 91 102 93 102.4 95 103.6 97 103.1 99 103.7 101 103.1 103 103.1 105 105.3 107 104.8 109 103.4 111 102.7 113 101.2 115 115 105.3 113 103.5 111 102.7 109 104.6 107 104.9 105 105.2 103 106 101 105.7 99 108.1 97 109.8 95 108.6 93 108.2 91 106.8 89 106.1 87 107.3 85 105.8 83 104.4 81 104.8 79 104.7 77 106.5 75 107.3 73 105.4 71 105.1 69 104.8 67 104 65 104.3 63 101.9 61 100.2 59 101.4 57 101.8 55 103.2 53 103.9 51 102.7 49 104.2 47 105.6 45 105.2 43 105.3 41 103.5 39 102.7 37 104.6 35 104.9 33 105.2 31 106 29 105.7 27 108.1 25 109.8 23 108.6 21 108.2 19 106.8 17 106.1 15 107.3 13 105.8 11 104.4 9 104.8 7 104.7 5 106.5 11.4 115 12.4 113 11.7 111 12 109 11.9 107 11.4 105 14.1 103 15.9 101 15.8 99 16.4 97 15.2 95 15.3 93 16.8 91 15.6 89 14.8 87 14.9 85 14.8 83 17.5 81 18.6 79 17.6 77 18.3 75 18 73 18.1 71 18.6 69 15.9 67 14.1 65 14.2 63 13.6 61 14.8 59 14.7 57 13.2 55 14.4 53 15.2 51 15.1 49 15.2 47 12.5 45 11.4 43 12.4 41 11.7 39 12 37 11.9 35 11.4 33 14.1 31 15.9 29 15.8 27 16.4 25 15.2 23 15.3 21 16.8 19 15.6 17 14.8 15 14.9 13 14.8 11 17.5 9 18.6 7 17.6 5Z'/%3E%3Crect x='22' y='22' width='76' height='76' fill='%23c4ab76'/%3E%3C/svg%3E");
+
+  /*
+   * Rollers: a second 9-slice image, at 1:1. The top and bottom slices (16px) are a turned 12px rod with the paper's lip,
+   * the corners (11 x 16) are knob ends, and the sides (11px) are the deckle in their inner 8px. Write
+   *   border-style: solid; border-color: transparent; border-width: 8px 1px;
+   *   border-image: var(--rollers-wood) var(--rollers-fit);
+   * so the rods stand 8px out of the box and the knobs 10px out at the sides. The top and bottom borders are 8px, so
+   * take 7px off the padding there to keep the content where it was: the rods then lie wholly outside the padding box,
+   * and content scrolled under them is clipped before it reaches them. Where a frame does not scroll, ::before/::after
+   * rods with pointer-events: none are easier to tune.
+   */
+  --rollers-wood: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='96'%3E%3Cdefs%3E%3ClinearGradient id='r' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%233e2614'/%3E%3Cstop offset='.35' stop-color='%23a7774a'/%3E%3Cstop offset='.7' stop-color='%236b4527'/%3E%3Cstop offset='1' stop-color='%233e2614'/%3E%3C/linearGradient%3E%3CradialGradient id='k' cx='.4' cy='.35' r='.75'%3E%3Cstop offset='0' stop-color='%23b98a58'/%3E%3Cstop offset='.55' stop-color='%236b4527'/%3E%3Cstop offset='1' stop-color='%233e2614'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath fill='%23d9c79c' d='M11 16 4.1 16 4.5 18 4.3 20 4.3 22 4 24 3.3 26 4.5 28 5 30 5.2 32 4.9 34 4.1 36 4.7 38 3.8 40 3 42 2.1 44 1.7 46 2.9 48 2.5 50 2.7 52 2.7 54 3 56 3.7 58 2.5 60 2 62 1.8 64 2.1 66 2.9 68 2.3 70 3.2 72 4 74 4.9 76 5.3 78 4.1 80 11 80Z'/%3E%3Cpath fill='%23cdb684' d='M11 16 6.8 16 6.7 18 6.9 20 7.4 22 6.6 24 6.2 26 5.7 28 5.6 30 5.9 32 5.2 34 5.4 36 5.8 38 6.3 40 6.6 42 6 44 6.2 46 6.2 48 6.3 50 6.1 52 5.6 54 6.4 56 6.8 58 7.3 60 7.4 62 7.1 64 7.8 66 7.6 68 7.2 70 6.7 72 6.4 74 7 76 6.8 78 6.8 80 11 80Z'/%3E%3Cpath fill='%23d9c79c' d='M61 16 68.1 16 67.9 18 67.9 20 68.4 22 70.1 24 70 26 70.1 28 70 30 70.1 32 70.5 34 69 36 68.5 38 68.4 40 68.8 42 69.4 44 68.5 46 68.9 48 69.1 50 69.1 52 68.6 54 66.9 56 67 58 66.9 60 67 62 66.9 64 66.5 66 68 68 68.5 70 68.6 72 68.2 74 67.6 76 68.5 78 68.1 80 61 80Z'/%3E%3Cpath fill='%23cdb684' d='M61 16 66.9 16 66.8 18 65.8 20 65.8 22 65.6 24 65.5 26 65.2 28 64.7 30 65.4 32 65.6 34 65.7 36 65.3 38 64.8 40 65.2 42 64.8 44 64.4 46 64.1 48 64.2 50 65.2 52 65.2 54 65.4 56 65.5 58 65.8 60 66.3 62 65.6 64 65.4 66 65.3 68 65.7 70 66.2 72 65.8 74 66.2 76 66.6 78 66.9 80 61 80Z'/%3E%3Crect x='10' y='14.5' width='52' height='1.5' fill='%23cdb684'/%3E%3Crect x='0' y='3' width='72' height='12' fill='url(%23r)'/%3E%3Crect x='0' y='6' width='72' height='1' fill='%23fff' fill-opacity='.14'/%3E%3Crect x='8.2' y='2' width='2.6' height='14' rx='1.2' fill='url(%23k)'/%3E%3Crect x='10.2' y='2' width='0.6' height='14' rx='0' fill='%233e2614' fill-opacity='.55'/%3E%3Crect x='6' y='4.8' width='2.4' height='8.4' rx='0.8' fill='url(%23r)'/%3E%3Cellipse cx='3.6' cy='9' rx='3.5' ry='6.6' fill='url(%23k)'/%3E%3Cellipse cx='3.6' cy='9' rx='3.5' ry='6.6' fill='none' stroke='%233e2614' stroke-opacity='.6' stroke-width='.6'/%3E%3Cellipse cx='2.8' cy='6.4' rx='1.1' ry='2' fill='%23fff' fill-opacity='.22'/%3E%3Crect x='61.2' y='2' width='2.6' height='14' rx='1.2' fill='url(%23k)'/%3E%3Crect x='61.2' y='2' width='0.6' height='14' rx='0' fill='%233e2614' fill-opacity='.55'/%3E%3Crect x='63.6' y='4.8' width='2.4' height='8.4' rx='0.8' fill='url(%23r)'/%3E%3Cellipse cx='68.4' cy='9' rx='3.5' ry='6.6' fill='url(%23k)'/%3E%3Cellipse cx='68.4' cy='9' rx='3.5' ry='6.6' fill='none' stroke='%233e2614' stroke-opacity='.6' stroke-width='.6'/%3E%3Cellipse cx='69.2' cy='6.4' rx='1.1' ry='2' fill='%23fff' fill-opacity='.22'/%3E%3Crect x='10' y='80' width='52' height='1.5' fill='%23cdb684'/%3E%3Crect x='0' y='81' width='72' height='12' fill='url(%23r)'/%3E%3Crect x='0' y='84' width='72' height='1' fill='%23fff' fill-opacity='.14'/%3E%3Crect x='8.2' y='80' width='2.6' height='14' rx='1.2' fill='url(%23k)'/%3E%3Crect x='10.2' y='80' width='0.6' height='14' rx='0' fill='%233e2614' fill-opacity='.55'/%3E%3Crect x='6' y='82.8' width='2.4' height='8.4' rx='0.8' fill='url(%23r)'/%3E%3Cellipse cx='3.6' cy='87' rx='3.5' ry='6.6' fill='url(%23k)'/%3E%3Cellipse cx='3.6' cy='87' rx='3.5' ry='6.6' fill='none' stroke='%233e2614' stroke-opacity='.6' stroke-width='.6'/%3E%3Cellipse cx='2.8' cy='84.4' rx='1.1' ry='2' fill='%23fff' fill-opacity='.22'/%3E%3Crect x='61.2' y='80' width='2.6' height='14' rx='1.2' fill='url(%23k)'/%3E%3Crect x='61.2' y='80' width='0.6' height='14' rx='0' fill='%233e2614' fill-opacity='.55'/%3E%3Crect x='63.6' y='82.8' width='2.4' height='8.4' rx='0.8' fill='url(%23r)'/%3E%3Cellipse cx='68.4' cy='87' rx='3.5' ry='6.6' fill='url(%23k)'/%3E%3Cellipse cx='68.4' cy='87' rx='3.5' ry='6.6' fill='none' stroke='%233e2614' stroke-opacity='.6' stroke-width='.6'/%3E%3Cellipse cx='69.2' cy='84.4' rx='1.1' ry='2' fill='%23fff' fill-opacity='.22'/%3E%3C/svg%3E");
+  --rollers-bone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='96'%3E%3Cdefs%3E%3ClinearGradient id='r' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%238f7c58'/%3E%3Cstop offset='.35' stop-color='%23efe3c8'/%3E%3Cstop offset='.7' stop-color='%23c9b48a'/%3E%3Cstop offset='1' stop-color='%238f7c58'/%3E%3C/linearGradient%3E%3CradialGradient id='k' cx='.4' cy='.35' r='.75'%3E%3Cstop offset='0' stop-color='%23f6eedb'/%3E%3Cstop offset='.55' stop-color='%23c9b48a'/%3E%3Cstop offset='1' stop-color='%238f7c58'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath fill='%23d9c79c' d='M11 16 4.1 16 4.5 18 4.3 20 4.3 22 4 24 3.3 26 4.5 28 5 30 5.2 32 4.9 34 4.1 36 4.7 38 3.8 40 3 42 2.1 44 1.7 46 2.9 48 2.5 50 2.7 52 2.7 54 3 56 3.7 58 2.5 60 2 62 1.8 64 2.1 66 2.9 68 2.3 70 3.2 72 4 74 4.9 76 5.3 78 4.1 80 11 80Z'/%3E%3Cpath fill='%23cdb684' d='M11 16 6.8 16 6.7 18 6.9 20 7.4 22 6.6 24 6.2 26 5.7 28 5.6 30 5.9 32 5.2 34 5.4 36 5.8 38 6.3 40 6.6 42 6 44 6.2 46 6.2 48 6.3 50 6.1 52 5.6 54 6.4 56 6.8 58 7.3 60 7.4 62 7.1 64 7.8 66 7.6 68 7.2 70 6.7 72 6.4 74 7 76 6.8 78 6.8 80 11 80Z'/%3E%3Cpath fill='%23d9c79c' d='M61 16 68.1 16 67.9 18 67.9 20 68.4 22 70.1 24 70 26 70.1 28 70 30 70.1 32 70.5 34 69 36 68.5 38 68.4 40 68.8 42 69.4 44 68.5 46 68.9 48 69.1 50 69.1 52 68.6 54 66.9 56 67 58 66.9 60 67 62 66.9 64 66.5 66 68 68 68.5 70 68.6 72 68.2 74 67.6 76 68.5 78 68.1 80 61 80Z'/%3E%3Cpath fill='%23cdb684' d='M61 16 66.9 16 66.8 18 65.8 20 65.8 22 65.6 24 65.5 26 65.2 28 64.7 30 65.4 32 65.6 34 65.7 36 65.3 38 64.8 40 65.2 42 64.8 44 64.4 46 64.1 48 64.2 50 65.2 52 65.2 54 65.4 56 65.5 58 65.8 60 66.3 62 65.6 64 65.4 66 65.3 68 65.7 70 66.2 72 65.8 74 66.2 76 66.6 78 66.9 80 61 80Z'/%3E%3Crect x='10' y='14.5' width='52' height='1.5' fill='%23cdb684'/%3E%3Crect x='0' y='3' width='72' height='12' fill='url(%23r)'/%3E%3Crect x='0' y='6' width='72' height='1' fill='%23fff' fill-opacity='.14'/%3E%3Crect x='8.2' y='2' width='2.6' height='14' rx='1.2' fill='url(%23k)'/%3E%3Crect x='10.2' y='2' width='0.6' height='14' rx='0' fill='%238f7c58' fill-opacity='.55'/%3E%3Crect x='6' y='4.8' width='2.4' height='8.4' rx='0.8' fill='url(%23r)'/%3E%3Cellipse cx='3.6' cy='9' rx='3.5' ry='6.6' fill='url(%23k)'/%3E%3Cellipse cx='3.6' cy='9' rx='3.5' ry='6.6' fill='none' stroke='%238f7c58' stroke-opacity='.6' stroke-width='.6'/%3E%3Cellipse cx='2.8' cy='6.4' rx='1.1' ry='2' fill='%23fff' fill-opacity='.22'/%3E%3Crect x='61.2' y='2' width='2.6' height='14' rx='1.2' fill='url(%23k)'/%3E%3Crect x='61.2' y='2' width='0.6' height='14' rx='0' fill='%238f7c58' fill-opacity='.55'/%3E%3Crect x='63.6' y='4.8' width='2.4' height='8.4' rx='0.8' fill='url(%23r)'/%3E%3Cellipse cx='68.4' cy='9' rx='3.5' ry='6.6' fill='url(%23k)'/%3E%3Cellipse cx='68.4' cy='9' rx='3.5' ry='6.6' fill='none' stroke='%238f7c58' stroke-opacity='.6' stroke-width='.6'/%3E%3Cellipse cx='69.2' cy='6.4' rx='1.1' ry='2' fill='%23fff' fill-opacity='.22'/%3E%3Crect x='10' y='80' width='52' height='1.5' fill='%23cdb684'/%3E%3Crect x='0' y='81' width='72' height='12' fill='url(%23r)'/%3E%3Crect x='0' y='84' width='72' height='1' fill='%23fff' fill-opacity='.14'/%3E%3Crect x='8.2' y='80' width='2.6' height='14' rx='1.2' fill='url(%23k)'/%3E%3Crect x='10.2' y='80' width='0.6' height='14' rx='0' fill='%238f7c58' fill-opacity='.55'/%3E%3Crect x='6' y='82.8' width='2.4' height='8.4' rx='0.8' fill='url(%23r)'/%3E%3Cellipse cx='3.6' cy='87' rx='3.5' ry='6.6' fill='url(%23k)'/%3E%3Cellipse cx='3.6' cy='87' rx='3.5' ry='6.6' fill='none' stroke='%238f7c58' stroke-opacity='.6' stroke-width='.6'/%3E%3Cellipse cx='2.8' cy='84.4' rx='1.1' ry='2' fill='%23fff' fill-opacity='.22'/%3E%3Crect x='61.2' y='80' width='2.6' height='14' rx='1.2' fill='url(%23k)'/%3E%3Crect x='61.2' y='80' width='0.6' height='14' rx='0' fill='%238f7c58' fill-opacity='.55'/%3E%3Crect x='63.6' y='82.8' width='2.4' height='8.4' rx='0.8' fill='url(%23r)'/%3E%3Cellipse cx='68.4' cy='87' rx='3.5' ry='6.6' fill='url(%23k)'/%3E%3Cellipse cx='68.4' cy='87' rx='3.5' ry='6.6' fill='none' stroke='%238f7c58' stroke-opacity='.6' stroke-width='.6'/%3E%3Cellipse cx='69.2' cy='84.4' rx='1.1' ry='2' fill='%23fff' fill-opacity='.22'/%3E%3C/svg%3E");
+  --rollers-fit: 16 11 / 16px 11px / 8px 10px stretch round;
+
+  /* The fleuron rule: a hedera leaf centred on a hairline, with a gap round the leaf. Two background layers; SVG because system fonts may not have the leaf. */
+  --fleuron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='12' viewBox='0 0 22 12'%3E%3Cg fill='%238f3c1c'%3E%3Cpath d='M18 6C15 1.6 9.6.6 9.6 3.6c0 1.2 1 2 1.8 2.4-.8.4-1.8 1.2-1.8 2.4 0 3 5.4 2 8.4-2.4z'/%3E%3Cpath d='M9.8 6.5c-2.6.3-5.2-.6-5.6-2.4-.3-1.3.9-2.2 1.9-1.6.7.4.6 1.4-.1 1.6' fill='none' stroke='%238f3c1c' stroke-width='1.1' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/*
+ * The paper scope. A surface that is paper carries the class `paper`, and this block re-points the existing token names to
+ * their ink-on-paper values, so every `var(--ink…)`, `var(--line…)`, `var(--press-…)` rule inside it turns at once.
+ *
+ * A custom property written as var(...) is resolved where it is declared and inherited as a finished value, so every
+ * token :root builds from another is declared again here, against the paper values.
+ */
+.paper {
+  /* What a way is held by, in its own ink on paper: arms oxblood, awe violet, terms olive. */
+  --hold-arms: #7d2f1e;
+  --hold-awe: #5e3c7a;
+  --hold-terms: #55602a;
+  /* Ink: iron-gall sepia. */
+  --ink: #2b2218;
+  --ink-soft: #4a3c2b;
+  --ink-faint: #5c4c38;
+  --gold: var(--ink); /* gold is never a text colour on paper */
+  --bad: #9a2418; /* vermilion-madder: numbers and reason lines that are a problem */
+
+  /* Odds and outcomes, in their paper inks. */
+  --odds-good: #36601f;
+  --odds-fair: #6c520a;
+  --odds-poor: #8a410d;
+  --odds-grim: #7a1a12;
+  --good: var(--odds-good);
+
+  /* Goods: one ink each, for the icon and the bar only. Amounts stay in --ink. */
+  --res-food: #7a5c0e;
+  --res-timber: #7a5226;
+  --res-brick: #9a4a22;
+  --res-favour: #3d5da8;
+
+  /* The press family on paper. --gilt-edge is unchanged. */
+  --gilt: #b8892e; /* fills, inner lines and sheen only: 2.5:1 on paper, so never text and never the only sign of a state */
+  --gilt-hi: #e2bd62;
+  --gilt-lo: #a17521;
+  --gilt-deep: #735410; /* text-capable: "full", and link underlines */
+
+  /* Rules, washes and fills, all from the ink. */
+  --line: color-mix(in srgb, var(--ink) 45%, transparent);
+  --line-soft: color-mix(in srgb, var(--ink) 22%, transparent);
+  --rule: var(--line);
+  --rule-soft: var(--line-soft);
+  --wash: #2b2218; /* a "light veil" on glass is a touch of ink on paper */
+  --murk: #4a2e12; /* and a dark one is umber */
+  --tint: color-mix(in srgb, var(--ink) 6%, transparent);
+  --shade: color-mix(in srgb, var(--ink) 12%, transparent);
+  --track: color-mix(in srgb, var(--ink) 15%, transparent);
+
+  /* A cut-out in a glyph shows the paper it is printed on. A slip or the tarot sets its own. */
+  --cut: var(--paper);
+
+  /*
+   * The press: an ordinary button is an ink-stamped tab (a slip with an ink-soft border, an inner gilt line and a hard
+   * ink under-edge). --stamp is that tab's shadow; --stamp-hover brightens the gilt and lengthens the under-edge as the
+   * tab lifts 1px; --stamp-sink is the tab pressed down like a stamp.
+   */
+  --press-foot: color-mix(in srgb, var(--ink) 38%, transparent);
+  --stamp: inset 0 0 0 2px var(--slip), inset 0 0 0 3px var(--gilt), 0 2px 0 var(--press-foot);
+  --stamp-hover: inset 0 0 0 2px var(--slip), inset 0 0 0 3px var(--gilt-hi), 0 3px 0 var(--press-foot);
+  --stamp-sink: inset 0 1px 2px color-mix(in srgb, var(--ink) 35%, transparent);
+  --press-fill: var(--slip);
+  --press-fill-hover: #fbf6e9;
+  --press-edge: var(--ink-soft);
+  --press-edge-hover: var(--ink);
+  --press-text: var(--ink);
+  --press-shadow: var(--stamp);
+  --press-focus: var(--focus);
+
+  /* Shadows: warm umber, box-shadow only. Over sunlit sand these and the deckle are what part a sheet from the scene. */
+  --shadow-leaf: 0 1px 0 rgba(43, 34, 24, 0.35), 0 10px 26px rgba(20, 12, 4, 0.45);
+  --shadow-slip: 0 1px 0 rgba(43, 34, 24, 0.3), 0 4px 10px rgba(20, 12, 4, 0.35);
+
+  /* The fleuron rule as two layers: the leaf, and a hairline with a gap for it. */
+  --fleuron-rule: var(--fleuron) center / 22px 12px no-repeat,
+    linear-gradient(to right, var(--rule) calc(50% - 16px), transparent calc(50% - 16px) calc(50% + 16px), var(--rule) calc(50% + 16px)) center / 100% 1px no-repeat;
+
+  /* Prose on paper: the system book serif. Sitka is too wide; Constantia's figures are oldstyle. */
+  --font-body: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+
+  color: var(--ink);
+  color-scheme: light;
+  /* Georgia, the last fallback, has only oldstyle figures. */
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/*
+ * Surface inks (wave 2, moved here by the lead). Each is a plain hex, so it reads the same inside and outside .paper, and
+ * tests/paper.test.ts checks each against the grounds it is laid on.
+ */
+:root {
+  /* The seven discovery trees: names, rules, ticks, pips and the edge of a node that can be begun. */
+  --tree-agriculture: #525d14;
+  --tree-craft: #7a4520;
+  --tree-architecture: #6e5230;
+  --tree-warfare: #8e2a20;
+  --tree-trade: #25605a;
+  --tree-faith: #34508f;
+  --tree-statecraft: #5e3c7a;
+  /* Card kinds: the darker ink of each kind's sky, for suits, the reading's rule and a strip slip's edge. */
+  --kind-weather-ink: #2f5e80;
+  --kind-visitor-ink: #735410;
+  --kind-windfall-ink: #3f6a28;
+  --kind-trouble-ink: #9e2b1d;
+  --kind-story-ink: #64468a;
+  --kind-legend-ink: #735410;
+  /* The two armies on paper (the 3D soldiers and the charred tablet keep --ours / --theirs and their pale pair). */
+  --ours-ink: #2f4f8f;
+  --theirs-ink: #9a2f22;
+  /* Heritage accents: a name ink and a rule ink each. */
+  --her-two-rivers: #2b2622;
+  --her-two-rivers-rule: #7a4a14;
+  --her-aegean: #2f5e80;
+  --her-aegean-rule: #b0402c;
+  /* The numeral impressed in a wax seal. */
+  --seal-mark: #fff8e6;
+}
+
+/*
+ * Heritage trim (wave 4, docs/briefs/P1-parchment.md "Heritage trim"). Each people dresses the same paper in its own
+ * divider, rules, marks and seal. It draws a rule, a tile or a shape and changes no size: the top bar's chips measure the same
+ * (the seal's box is untouched). The one spacing change is 5px more above the war council's head from epoch II, so its band clears its words.
+ *
+ * THE STRUCTURE. A heritage is ONE block of tokens, below, keyed on both of
+ *     #ui[data-heritage="<id>"]    the city being played (Hud.tsx writes data-heritage and data-epoch on #ui), and
+ *     .found-<id>                  its card on the founding screen, so the choice previews the trim.
+ * and the rules after the two blocks (the "shared selectors") read those tokens, with today's values as the fallback, so a
+ * heritage with no block yet simply looks as it did. A NEW HERITAGE (Northern) adds one block and no selector. It sets:
+ *
+ *     --fleuron      a 22 x 12 SVG tile (data URI), the divider's centrepiece. The `.paper` scope builds --fleuron-rule
+ *                    from the inherited --fleuron, so every h4.group rule and the founding card's divider follow.
+ *     --rubric       the mark ink: eyebrows, first letters, the lozenge and pilcrow marks, margin rules, and the epoch II
+ *                    double rule. It carries text, so it must be 4.5:1 on paper, slip, card, legend and a scroll's foot
+ *                    (tests/paper.test.ts). Name a hex in :root (--her-<id>-mark, as the Aegean does: its fresco red
+ *                    deepened) and add its pair to PAIRS there, or point it at a --her-* ink that already passes.
+ *     --trim-rule    the section and double rules, a colour with its alpha: every `.paper` reads it as --rule.
+ *     --trim-rule-soft  the hairlines between rows.
+ *     --trim-band    a tile (data URI), --trim-band-h its height in px: the head band a large sheet gains from epoch II.
+ *     --seal-shape   a border-radius: the shape of the epoch seal (top bar and ladder). The seal stays amber wax.
+ *     --seal-face    its background layers over the wax: `<tile or gradient> <position> / <size> <repeat>, ..., var(--wax-disc)`.
+ *                    Percent positions and sizes, so that the 38px, 30px and ladder seals all take it.
+ *
+ * Tiles are inline SVG with the inks written in (a data URI cannot read a var()). Hexes below are the --her-* inks above, the
+ * wax-deep, and nothing new. Static and small: no filter, no blend, no loop.
+ */
+#ui[data-heritage="two-rivers"],
+.found-two-rivers {
+  /* A cuneiform sign: two upright wedges round two lying ones, in red ochre. */
+  --fleuron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='12' viewBox='0 0 22 12'%3E%3Cg fill='%237a4a14'%3E%3Cpolygon points='1.40,1.2 5.60,1.2 3.50,10.8'/%3E%3Cpolygon points='7.6,2.40 7.6,5.60 14.4,4.0'/%3E%3Cpolygon points='7.6,6.60 7.6,9.80 14.4,8.2'/%3E%3Cpolygon points='16.40,1.2 20.60,1.2 18.50,10.8'/%3E%3C/g%3E%3C/svg%3E");
+  --rubric: var(--her-two-rivers-rule);
+  /* Bitumen rules. */
+  --trim-rule: color-mix(in srgb, var(--her-two-rivers) 62%, transparent);
+  --trim-rule-soft: color-mix(in srgb, var(--her-two-rivers) 26%, transparent);
+  /* A frieze of wedges in bitumen. */
+  --trim-band: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='6' viewBox='0 0 16 6'%3E%3Cg fill='%232b2622'%3E%3Cpolygon points='1.40,0.5 5.00,0.5 3.20,5.5'/%3E%3Cpolygon points='8,1.30 8,4.70 14,3.0'/%3E%3C/g%3E%3C/svg%3E");
+  --trim-band-h: 6px;
+  /* The bulla: a squat, rounded lump of clay, with the cylinder seal's wedge band rolled across it above and below the numeral. */
+  --seal-shape: 50% 50% 44% 44% / 54% 54% 38% 38%;
+  --seal-face: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='4' viewBox='0 0 6 4'%3E%3Cg fill='%235e3a10' fill-opacity='.62'%3E%3Cpolygon points='0.70,0.4 3.30,0.4 2.00,3.7'/%3E%3Cpolygon points='3.70,0.4 6.30,0.4 5.00,3.7'/%3E%3C/g%3E%3C/svg%3E") 0 13% / auto 12% repeat-x, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='4' viewBox='0 0 6 4'%3E%3Cg fill='%235e3a10' fill-opacity='.62'%3E%3Cpolygon points='0.70,0.4 3.30,0.4 2.00,3.7'/%3E%3Cpolygon points='3.70,0.4 6.30,0.4 5.00,3.7'/%3E%3C/g%3E%3C/svg%3E") 0 87% / auto 12% repeat-x, var(--wax-disc);
+}
+
+#ui[data-heritage="aegean"],
+.found-aegean {
+  /* A running spiral, in woad with a fresco-red heart to each coil. */
+  --fleuron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='12' viewBox='0 0 22 12'%3E%3Cg fill='none' stroke='%232f5e80' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.90 6.00 4.81 5.86 4.75 5.69 4.74 5.49 4.78 5.28 4.87 5.06 5.03 4.86 5.24 4.69 5.50 4.56 5.80 4.48 6.13 4.48 6.48 4.54 6.82 4.68 7.13 4.91 7.41 5.21 7.63 5.58 7.78 6.00 7.84 6.47 7.80 6.95 7.66 7.44 7.41 7.91 7.06 8.33 6.61 8.69 6.09 8.96 5.50 9.12 4.87 9.16 4.23 9.08 3.59 8.86 3.00 8.50 2.47 8.03 2.04 7.44 1.72 6.75 1.54 6.00 1.51 5.21 1.65 4.40 1.95 3.62 2.40 2.90 3.01 2.27 3.74 1.76 4.58 1.40 5.50 1.20'/%3E%3Cpath d='M6.10 6.00 6.19 6.14 6.25 6.31 6.26 6.51 6.22 6.72 6.13 6.94 5.97 7.14 5.76 7.31 5.50 7.44 5.20 7.52 4.87 7.52 4.52 7.46 4.18 7.32 3.87 7.09 3.59 6.79 3.37 6.42 3.22 6.00 3.16 5.53 3.20 5.05 3.34 4.56 3.59 4.09 3.94 3.67 4.39 3.31 4.91 3.04 5.50 2.88 6.13 2.84 6.77 2.92 7.41 3.14 8.00 3.50 8.53 3.97 8.96 4.56 9.28 5.25 9.46 6.00 9.49 6.79 9.35 7.60 9.05 8.38 8.60 9.10 7.99 9.73 7.26 10.24 6.42 10.60 5.50 10.80'/%3E%3Cpath d='M17.10 6.00 17.19 5.86 17.25 5.69 17.26 5.49 17.22 5.28 17.13 5.06 16.97 4.86 16.76 4.69 16.50 4.56 16.20 4.48 15.87 4.48 15.52 4.54 15.18 4.68 14.87 4.91 14.59 5.21 14.37 5.58 14.22 6.00 14.16 6.47 14.20 6.95 14.34 7.44 14.59 7.91 14.94 8.33 15.39 8.69 15.91 8.96 16.50 9.12 17.13 9.16 17.77 9.08 18.41 8.86 19.00 8.50 19.53 8.03 19.96 7.44 20.28 6.75 20.46 6.00 20.49 5.21 20.35 4.40 20.05 3.62 19.60 2.90 18.99 2.27 18.26 1.76 17.42 1.40 16.50 1.20'/%3E%3Cpath d='M15.90 6.00 15.81 6.14 15.75 6.31 15.74 6.51 15.78 6.72 15.87 6.94 16.03 7.14 16.24 7.31 16.50 7.44 16.80 7.52 17.13 7.52 17.48 7.46 17.82 7.32 18.13 7.09 18.41 6.79 18.63 6.42 18.78 6.00 18.84 5.53 18.80 5.05 18.66 4.56 18.41 4.09 18.06 3.67 17.61 3.31 17.09 3.04 16.50 2.88 15.87 2.84 15.23 2.92 14.59 3.14 14.00 3.50 13.47 3.97 13.04 4.56 12.72 5.25 12.54 6.00 12.51 6.79 12.65 7.60 12.95 8.38 13.40 9.10 14.01 9.73 14.74 10.24 15.58 10.60 16.50 10.80'/%3E%3Cpath d='M5.50 1.20H16.50'/%3E%3Cpath d='M0.5 10.80H5.50'/%3E%3Cpath d='M16.50 10.80H21.5'/%3E%3C/g%3E%3Ccircle cx='5.5' cy='6' r='1' fill='%23b0402c' stroke='none'/%3E%3Ccircle cx='16.5' cy='6' r='1' fill='%23b0402c' stroke='none'/%3E%3C/svg%3E");
+  /* Fresco red for the marks, deepened from --her-aegean-rule because the marks are text. */
+  --rubric: var(--her-aegean-mark);
+  /* Woad rules. */
+  --trim-rule: color-mix(in srgb, var(--her-aegean) 58%, transparent);
+  --trim-rule-soft: color-mix(in srgb, var(--her-aegean) 26%, transparent);
+  --trim-band: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='6' viewBox='0 0 24 6'%3E%3Cg fill='none' stroke='%232f5e80' stroke-width='.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.60 3.00 5.56 2.91 5.54 2.81 5.54 2.69 5.58 2.58 5.64 2.46 5.73 2.35 5.85 2.26 6.00 2.20 6.17 2.17 6.34 2.17 6.53 2.21 6.71 2.29 6.87 2.42 7.02 2.58 7.13 2.78 7.20 3.00 7.23 3.24 7.20 3.50 7.12 3.75 6.99 3.99 6.81 4.21 6.57 4.39 6.30 4.52 6.00 4.60 5.68 4.62 5.35 4.57 5.03 4.46 4.73 4.27 4.46 4.03 4.24 3.73 4.09 3.38 4.00 3.00 3.99 2.60 4.06 2.20 4.21 1.81 4.44 1.44 4.75 1.13 5.12 0.88 5.54 0.70 6.00 0.60'/%3E%3Cpath d='M6.40 3.00 6.44 3.09 6.46 3.19 6.46 3.31 6.42 3.42 6.36 3.54 6.27 3.65 6.15 3.74 6.00 3.80 5.83 3.83 5.66 3.83 5.47 3.79 5.29 3.71 5.13 3.58 4.98 3.42 4.87 3.22 4.80 3.00 4.77 2.76 4.80 2.50 4.88 2.25 5.01 2.01 5.19 1.79 5.43 1.61 5.70 1.48 6.00 1.40 6.32 1.38 6.65 1.43 6.97 1.54 7.27 1.73 7.54 1.97 7.76 2.27 7.91 2.62 8.00 3.00 8.01 3.40 7.94 3.80 7.79 4.19 7.56 4.56 7.25 4.87 6.88 5.12 6.46 5.30 6.00 5.40'/%3E%3Cpath d='M18.40 3.00 18.44 2.91 18.46 2.81 18.46 2.69 18.42 2.58 18.36 2.46 18.27 2.35 18.15 2.26 18.00 2.20 17.83 2.17 17.66 2.17 17.47 2.21 17.29 2.29 17.13 2.42 16.98 2.58 16.87 2.78 16.80 3.00 16.77 3.24 16.80 3.50 16.88 3.75 17.01 3.99 17.19 4.21 17.43 4.39 17.70 4.52 18.00 4.60 18.32 4.62 18.65 4.57 18.97 4.46 19.27 4.27 19.54 4.03 19.76 3.73 19.91 3.38 20.00 3.00 20.01 2.60 19.94 2.20 19.79 1.81 19.56 1.44 19.25 1.13 18.88 0.88 18.46 0.70 18.00 0.60'/%3E%3Cpath d='M17.60 3.00 17.56 3.09 17.54 3.19 17.54 3.31 17.58 3.42 17.64 3.54 17.73 3.65 17.85 3.74 18.00 3.80 18.17 3.83 18.34 3.83 18.53 3.79 18.71 3.71 18.87 3.58 19.02 3.42 19.13 3.22 19.20 3.00 19.23 2.76 19.20 2.50 19.12 2.25 18.99 2.01 18.81 1.79 18.57 1.61 18.30 1.48 18.00 1.40 17.68 1.38 17.35 1.43 17.03 1.54 16.73 1.73 16.46 1.97 16.24 2.27 16.09 2.62 16.00 3.00 15.99 3.40 16.06 3.80 16.21 4.19 16.44 4.56 16.75 4.87 17.12 5.12 17.54 5.30 18.00 5.40'/%3E%3Cpath d='M6.00 0.60H18.00'/%3E%3Cpath d='M0 5.40H6.00'/%3E%3Cpath d='M18.00 5.40H24'/%3E%3C/g%3E%3Ccircle cx='6' cy='3' r='.6' fill='%23b0402c' stroke='none'/%3E%3Ccircle cx='18' cy='3' r='.6' fill='%23b0402c' stroke='none'/%3E%3C/svg%3E");
+  --trim-band-h: 6px;
+  /* The lentoid: a lens, pointed at two corners (the 80% radii are what make it an almond, not a leaf), with the engraved ring of a sealstone round the numeral. */
+  --seal-shape: 0 80%;
+  --seal-face: radial-gradient(circle closest-side, transparent 71%, rgba(94, 58, 16, 0.42) 73%, transparent 78%), var(--wax-disc);
+}
+
+/* The Aegean's mark ink: --her-aegean-rule's fresco red, deepened until it is 4.5:1 on every ground a mark is printed on (tests/paper.test.ts). */
+:root {
+  --her-aegean-mark: #92301f;
+}
+
+/* Shared selectors: they read the tokens above and need no change for a new heritage. */
+
+/* Rules: the section rules, double rules and row hairlines of every sheet (and the divider's hairline, through --fleuron-rule). */
+.paper {
+  --rule: var(--trim-rule, var(--line));
+  --rule-soft: var(--trim-rule-soft, var(--line-soft));
+}
+
+/* The epoch seal, top bar and ladder: only its outline and its face change; its size, wax and impressed numeral are as they were. */
+#ui :is(.epoch-chip .numeral, .paper .age li.here i) {
+  border-radius: var(--seal-shape, var(--wax-shape));
+  background: var(--seal-face, var(--wax-disc));
+}
+
+/*
+ * Epoch II: from the second epoch the large sheets (side panel, chronicle, discoveries, war council, contest) gain a head band,
+ * a narrow frieze of the heritage's pattern with a double rule in its mark ink under it. It hangs in the 9px the sheets already
+ * leave under their top rod (11 with its rule, so 2px into the padding), clear of the close × (52px each side), takes no room, cannot be pressed, and fades in once as the epoch banner unrolls (the same .6s), so the
+ * new epoch is felt on the sheets as well as announced. data-epoch is on #ui, so a sheet opened later has it from the start.
+ */
+#ui[data-epoch]:not([data-epoch="1"]) :is(.panel.side.paper, .panel.chronicle.paper, .tech.paper, .war.paper)::before,
+#ui[data-epoch]:not([data-epoch="1"]) .rd-contest.paper:not(.setting-out) .rd-chead::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 2px;
+  left: 52px;
+  right: 52px;
+  height: var(--trim-band-h, 6px);
+  /* round: a whole number of tiles across, each stretched by a hair, so the frieze ends clean and a running spiral stays joined. */
+  background: var(--trim-band, none) center / auto var(--trim-band-h, 6px) round no-repeat;
+  border-bottom: 3px double color-mix(in srgb, var(--rubric) 72%, transparent);
+  pointer-events: none;
+  animation: trim-in 0.6s ease-out 0.35s backwards;
+}
+
+/* The council's head gives back only 6px under its rod: its band stands at the rod's lip, and the head takes 5px more above its words so the two do not touch. */
+#ui[data-epoch]:not([data-epoch="1"]) .war.paper::before {
+  top: 0;
+}
+
+#ui[data-epoch]:not([data-epoch="1"]) .war.paper > .war-head {
+  padding-top: 11px;
+}
+
+/* The contest's head is not the sheet's top (its frame is a plain box, with rods as pseudo-elements), so the band hangs from the head, which has 19px of padding to spare. */
+#ui[data-epoch]:not([data-epoch="1"]) .rd-contest.paper:not(.setting-out) .rd-chead {
+  position: relative;
+}
+
+#ui[data-epoch]:not([data-epoch="1"]) .rd-contest.paper:not(.setting-out) .rd-chead::before {
+  top: 5px;
+}
+
+@keyframes trim-in {
+  from { opacity: 0; }
+}
+
+/* The same selectors as the rule above (so as to outrank it), and nothing else: the band simply stands. */
+@media (prefers-reduced-motion: reduce) {
+  #ui[data-epoch]:not([data-epoch="1"]) :is(.panel.side.paper, .panel.chronicle.paper, .tech.paper, .war.paper)::before,
+  #ui[data-epoch]:not([data-epoch="1"]) .rd-contest.paper:not(.setting-out) .rd-chead::before {
+    animation: none;
+  }
+}

@@ -1,0 +1,112 @@
+/*
+ * Last in the file, so that it wins: below 800px the top bar wraps to two rows
+ * (about 92px), and everything that hangs from it moves down to clear it.
+ */
+@media (max-width: 800px) {
+  .panel { top: var(--topbar-h); max-height: calc(100vh - 112px); }
+  .tech, .war { inset: calc(var(--topbar-h) - 2px) 12px 12px; }
+  .hand { inset: calc(var(--topbar-h) - 4px) 0 0; }
+}
+
+/*
+ * The rods of the discoveries sheet and the war council stand 8px out at the top and bottom and 10px out at the sides
+ * (--rollers-fit), so the side margin is never less than 12px, or the knobs are clipped by the window. The sheets' own
+ * rules in 06-tech.css and 09-war.css say 10px and 12px at 800px and below; this outranks them by specificity (the #ui),
+ * not by order, and keeps their tops.
+ */
+@media (max-width: 800px) {
+  #ui .tech.paper,
+  #ui .war.paper { left: 12px; right: 12px; }
+}
+
+/*
+ * Above 1800px the bar's chips are 54px tall (the tops of the sheets were tuned for 40px ones), so the rods of the two
+ * full sheets, 8px out of the box, reached 1.7px into the stores. They stand 4px lower there, which clears the bar by 2px.
+ */
+@media (min-width: 1801px) {
+  #ui .tech.paper,
+  #ui .war.paper { top: var(--topbar-h); }
+}
+
+/*
+ * Reduced motion, for the whole interface. Nothing loops, rises, deals, turns, unveils, unrolls or pulses.
+ *
+ * Every selector below is one that sets an `animation` (or a `transition`) somewhere in the CSS, listed with the file it is
+ * in. They are written under `:root :is(...)`, which is one class more than the most specific of them, so each beats the
+ * rule it stops by specificity and not by order (round.css and host.css are imported from script, so their place among the
+ * css/ files is not fixed). `:is()` cannot hold a pseudo-element, so those have their own rule.
+ *
+ * What a still element keeps: every state that an animation only decorated is also drawn without it. A low store has its
+ * bad-ink border and a 2px ring, the ready epoch chip its gilt border and ring, the idle study chip its gilt border and
+ * ring, a store of masteries its open mastery row. The field's caption keeps the fade (10-battle.css's caption-still), which
+ * is not motion.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root :is(
+    /* 02-topbar.css, 06-tech.css (wave 3) */
+    .topbar .epoch-chip.ready:not(:disabled),
+    .topbar .store.low,
+    .store.study.idle,
+    /* 03-panels.css, 04-overlays.css */
+    .panel,
+    .toast,
+    .banner,
+    .goal,
+    .tip,
+    /* 06-tech.css, 09-war.css, 08-founding.css */
+    .tech,
+    .paper.tech .mastery.open,
+    .war,
+    .found,
+    .found-card,
+    /* 07-fortune.css */
+    .strip .pill.hand-pill.waiting,
+    .hand,
+    .fcard,
+    .fcard:nth-child(2) .tarot,
+    .fcard:nth-child(3) .tarot,
+    .tarot,
+    /* 10-battle.css */
+    #field,
+    .report-veil,
+    .report-veil > .report.paper,
+    /* round.css */
+    .rd-card,
+    .rd-tidings,
+    .rd-way,
+    .rd-contest,
+    .rd-hint,
+    .rd-in,
+    .rd-verdict.rd-in,
+    .rd-told.rd-in,
+    .rd-row.rd-in
+  ) {
+    animation: none;
+    transition: none;
+  }
+
+  /* The banner's rods, and the goal's and the tip's, are pseudo-elements: 04-overlays.css has the rods' slide, repeated here at a higher specificity. */
+  :root .banner::before,
+  :root .banner::after,
+  :root .goal::before,
+  :root .goal::after,
+  :root .tip::before,
+  :root .tip::after {
+    animation: none;
+    transition: none;
+  }
+
+  /* Colour, size and position changes that would run on their own, and the buttons' short colour fades. */
+  :root :is(
+    button,
+    .paper button,
+    .field-bar button,
+    .bar i,
+    .paper.tech .node,
+    .field-balance i,
+    .plate,
+    .plate-bars i
+  ) {
+    transition: none;
+  }
+}

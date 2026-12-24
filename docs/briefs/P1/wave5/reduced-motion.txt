@@ -1,0 +1,50 @@
+Reduced motion, wave 5. Chrome 159 headless on the after snapshot, 1280x800. Each state reached in the real game (driven through window.epoch),
+then getComputedStyle(el[, pseudo]).animationName read with prefers-reduced-motion emulated off (left) and on (right) via CDP Emulation.setEmulatedMedia.
+Columns: selector, count, animation, duration | count, animation, duration. '-' = state not on screen at that moment (the tidings card hides once the sheet opens).
+
+{"reduce":false}	{"reduce":true}
+.hand	1	rise	0.2s	1	none	0s
+.fcard	3	deal	0.34s	3	none	0s
+.tarot	3	turn	0.7s	3	none	0s
+.fcard:nth-child(2) .tarot	1	turn	0.7s	1	none	0s
+.strip .pill.hand-pill.waiting	1	beckon-ring	1.6s	1	none	0s
+.panel.side	1	rise	0.16s	1	none	0s
+.panel.menu	1	rise	0.16s	1	none	0s
+.panel.epochs	1	rise	0.16s	1	none	0s
+.panel.chronicle	1	rise	0.16s	1	none	0s
+.toast	2	toast-in	0.2s	2	none	0s
+.banner	1	herald, unroll	6.5s, 0.6s	1	none	0s
+.banner::before	1	rod-top	0.48s	1	none	0s
+.banner::after	1	rod-bottom	0.48s	1	none	0s
+.goal	1	none	0s	1	none	0s
+.goal::before	1	none	0s	1	none	0s
+.tip	1	none	0s	1	none	0s
+.tech	1	rise	0.16s	1	none	0s
+.paper.tech .mastery.open	7	beckon	2s	7	none	0s
+.war	1	rise	0.16s	1	none	0s
+.found	1	rise	0.25s	1	none	0s
+.found-card	2	found-deal	0.36s	2	none	0s
+.topbar .epoch-chip.ready:not(:disabled)	1	glow	1.8s	1	none	0s
+.topbar .store.low	2	alarm	1.2s	2	none	0s
+.store.study.idle	1	chip-beckon	2.2s	1	none	0s
+.panel.side.paper::before	1	trim-in	0.6s	1	none	0s
+.panel.chronicle.paper::before	1	trim-in	0.6s	1	none	0s
+.tech.paper::before	1	trim-in	0.6s	1	none	0s
+.war.paper::before	1	trim-in	0.6s	1	none	0s
+.rd-card	1	rise	0.2s	1	none	0s
+.rd-tidings	1	rise	0.2s	1	none	0s
+.rd-card	0	-		0	-	
+.rd-way	1	rd-deal	0.34s	1	none	0s
+{"contend":{"ok":true}}	{"contend":{"ok":true}}
+.rd-contest	1	rise	0.2s	1	none	0s
+.rd-hint	1	rd-breathe	2.4s	1	none	0s
+.rd-contest:not(.setting-out)	1	rise	0.2s	1	none	0s
+.rd-in	7	rd-rise	0.5s	7	none	0s
+.rd-verdict.rd-in	1	rd-rise	0.5s	1	none	0s
+.rd-told.rd-in	1	rd-rise	0.5s	1	none	0s
+.rd-row.rd-in	4	rd-rise	0.5s	4	none	0s
+.rd-contest.paper:not(.setting-out) .rd-chead::before	1	trim-in	0.6s	1	none	0s
+#field	1	unveil	0.7s	1	none	0s
+.field-caption	1	caption	3.2s	1	caption-still	3.2s
+.report-veil	1	unveil	0.5s	1	none	0s
+.report-veil > .report.paper	1	rise	0.3s	1	none	0s

@@ -72,7 +72,7 @@ export const UNIT_ICON: Record<UnitId | 'war', ReactNode> = {
   guard: glyph(
     <g fill="currentColor">
       <path d="M3 2h10v7c0 3-2.500 4.600-5 5.500C5.500 13.600 3 12 3 9z" opacity="0.85" />
-      <circle cx="8" cy="7.500" r="1.800" fill="#0e1424" opacity="0.6" />
+      <circle cx="8" cy="7.500" r="1.800" className="cut" fill="#0e1424" opacity="0.6" />
     </g>,
   ),
   // A hand drum, and the sound coming off it.
@@ -206,7 +206,7 @@ export function WarCouncil({ game }: { game: Game }): ReactNode {
   const leave = (): void => ui.setState({ panel: closed && ui.getState().contest ? 'contest' : 'none' });
 
   return (
-    <section className="war host" aria-label="The host and the neighbours">
+    <section className="war host paper" aria-label="The host and the neighbours">
       <header className="war-head">
         <div className="host-title">
           <small className="eyebrow">The city's arms</small>
@@ -451,7 +451,7 @@ function UnitCard({ game, def }: { game: Game; def: UnitDef }): ReactNode {
       )}
       <div className="unit-foot">
         <Cost cost={def.cost} city={city} />
-        <button disabled={!can.ok} onClick={() => game.muster(def.id)} title={can.ok ? `Raise a company of ${def.name.toLowerCase()}` : can.reason}>
+        <button className="primary" disabled={!can.ok} onClick={() => game.muster(def.id)} title={can.ok ? `Raise a company of ${def.name.toLowerCase()}` : can.reason}>
           Muster
         </button>
       </div>
@@ -593,7 +593,7 @@ function CompanyCard({ game, company: c, done }: { game: Game; company: Company;
               </small>
               <Cost cost={city.reinforceCost(c)} city={city} />
             </div>
-            <button disabled={!can.ok} onClick={() => game.reinforce(c.id)} title={can.ok ? 'Recruits fill the gaps at once. They know nothing, so what the company has learned is shared among more men.' : can.reason}>
+            <button className="primary" disabled={!can.ok} onClick={() => game.reinforce(c.id)} title={can.ok ? 'Recruits fill the gaps at once. They know nothing, so what the company has learned is shared among more men.' : can.reason}>
               Reinforce
             </button>
           </>

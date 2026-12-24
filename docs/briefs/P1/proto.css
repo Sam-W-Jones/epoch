@@ -1,0 +1,92 @@
+/* Throwaway prototype of the parchment plan: side panel + top bar only. Not project code. */
+:root{
+  --paper:#efe3c6; --paper-deep:#dcc89c; --paper-edge:#cdb684; --slip:#f6eedb; --card:#e9d9b2;
+  --p-ink:#2b2218; --p-ink-soft:#4a3c2b; --p-ink-faint:#5c4c38; --rubric:#8f3c1c; --p-bad:#9a2418;
+  --gilt:#b8892e; --gilt-hi:#e2bd62; --gilt-edge:#6b4e17; --gilt-deep:#735410;
+  --wax-hi:#c68f3a; --wax:#9a6420; --wax-deep:#5e3a10;
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .17 0 0 0 0 .13 0 0 0 0 .09 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  --deckle:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cpath fill='%23cdb684' d='M8 1l5 2 4-1 6 2 5-2 6 1 4-1 6 2 5-1 5 1 6-2 4 2 1 6-2 5 2 4-1 6 2 5-1 6 1 4-2 6 1 5-1 5 2 6-2 4-6 1-5-2-4 1-6-2-5 2-6-1-4 1-6-2-5 1-5-1-6 2-4-2-1-6 2-5-2-4 1-6-2-5 1-6-1-4 2-6-1-5 1-5-2-6 2-4z'/%3E%3C/svg%3E");
+  --shadow-leaf:0 1px 0 rgba(43,34,24,.35),0 10px 26px rgba(20,12,4,.45);
+  --shadow-slip:0 1px 0 rgba(43,34,24,.3),0 4px 10px rgba(20,12,4,.35);
+}
+.paper-proto{
+  --ink:var(--p-ink); --ink-soft:var(--p-ink-soft); --ink-faint:var(--p-ink-faint);
+  --line:color-mix(in srgb,var(--p-ink) 45%,transparent); --line-soft:color-mix(in srgb,var(--p-ink) 22%,transparent);
+  --gold:var(--p-ink); --bad:var(--p-bad); --good:#36601f;
+  --res-food:#7a5c0e; --res-timber:#7a5226; --res-brick:#9a4a22; --res-favour:#3d5da8;
+  color:var(--p-ink); color-scheme:light;
+}
+
+/* ---- side panel as a scroll ---- */
+.panel.side.paper-proto{
+  background:
+    linear-gradient(rgba(60,40,15,.22),transparent 14px) top/100% 14px no-repeat,
+    linear-gradient(transparent,rgba(60,40,15,.22)) bottom/100% 14px no-repeat,
+    var(--grain),
+    radial-gradient(120% 90% at 0 0,rgba(255,250,235,.35),transparent 55%),
+    radial-gradient(140% 120% at 100% 100%,rgba(110,80,30,.16),transparent 60%),
+    linear-gradient(var(--paper),var(--paper-deep)) !important;
+  background-attachment:local,local,scroll,scroll,scroll,scroll;
+  border:1px solid transparent !important;
+  border-image:var(--deckle) 24 / 8px / 6px round;
+  background-clip:padding-box !important;
+  backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
+  box-shadow:var(--shadow-leaf) !important;
+  border-radius:0 !important;
+}
+.panel.side.paper-proto .eyebrow{color:var(--rubric);font-variant:small-caps;letter-spacing:.12em;text-transform:lowercase;font-family:var(--font-display);font-size:13px}
+.panel.side.paper-proto h2{color:var(--p-ink)!important;text-shadow:none!important}
+.panel.side.paper-proto h2::first-letter{color:var(--rubric);font-size:1.25em}
+.panel.side.paper-proto > p,.panel.side.paper-proto .card p{font-family:'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;font-size:14px;line-height:1.5;color:var(--p-ink-soft)}
+.panel.side.paper-proto h4.group{color:var(--p-ink-soft)!important;font-family:var(--font-display);font-variant:small-caps;letter-spacing:.14em;text-transform:lowercase;font-size:14px;
+  border:0!important;border-top:3px double color-mix(in srgb,var(--p-ink) 40%,transparent)!important;padding-top:6px}
+.panel.side.paper-proto .card{background:var(--grain),var(--slip)!important;border:1px solid color-mix(in srgb,var(--p-ink) 22%,transparent)!important;
+  box-shadow:var(--shadow-slip)!important;border-radius:1px!important;backdrop-filter:none!important}
+.panel.side.paper-proto .card:nth-of-type(odd){transform:rotate(-.4deg)}
+.panel.side.paper-proto .card:nth-of-type(even){transform:rotate(.35deg)}
+.panel.side.paper-proto .card h3{color:var(--p-ink)!important;font-family:var(--font-display);letter-spacing:.06em}
+.panel.side.paper-proto .effects li{color:var(--p-ink)}
+.panel.side.paper-proto .effects li::before{background:var(--rubric)!important;border-radius:0!important;transform:rotate(45deg)}
+.panel.side.paper-proto .effects li.way{color:var(--rubric)}
+.panel.side.paper-proto .chip{background:transparent!important;border:1px solid color-mix(in srgb,var(--p-ink) 30%,transparent)!important;border-radius:2px!important;color:var(--p-ink)!important;font-variant-numeric:lining-nums tabular-nums}
+.panel.side.paper-proto .chip svg{color:var(--chipc,currentColor)}
+.panel.side.paper-proto .chip.res-timber svg{color:var(--res-timber)}
+.panel.side.paper-proto .chip.res-brick svg{color:var(--res-brick)}
+.panel.side.paper-proto .chip.res-food svg{color:var(--res-food)}
+.panel.side.paper-proto .chip.res-favour svg{color:var(--res-favour)}
+.panel.side.paper-proto .reason{color:var(--p-ink-faint)!important;font-style:italic}
+.panel.side.paper-proto .link{color:var(--p-ink-soft)!important;text-decoration-color:var(--gilt-deep)!important;text-decoration-thickness:1.5px!important;text-underline-offset:3px}
+.panel.side.paper-proto button.primary{background:linear-gradient(#e7c063,#c2912f)!important;color:var(--p-ink)!important;border:1px solid var(--gilt-edge)!important;border-radius:2px!important;
+  box-shadow:inset 0 1px 0 rgba(255,244,210,.55),0 2px 0 color-mix(in srgb,var(--p-ink) 40%,transparent)!important;font-variant:small-caps;letter-spacing:.12em;text-transform:lowercase}
+.panel.side.paper-proto button.primary:disabled{background:color-mix(in srgb,var(--p-ink) 10%,transparent)!important;color:var(--p-ink-faint)!important;border:1px dashed color-mix(in srgb,var(--p-ink) 30%,transparent)!important;box-shadow:none!important;opacity:1!important}
+.panel.side.paper-proto .close{color:var(--p-ink-soft)!important;background:var(--slip)!important;border:1px solid color-mix(in srgb,var(--p-ink) 30%,transparent)!important;box-shadow:0 2px 0 color-mix(in srgb,var(--p-ink) 30%,transparent)!important;border-radius:1px!important}
+/* rollers */
+.roller{position:fixed;height:16px;pointer-events:none;z-index:50;border-radius:8px;
+  background:linear-gradient(#3e2614,#a7774a 35%,#6b4527 70%,#3e2614);box-shadow:0 3px 6px rgba(20,12,4,.5)}
+.roller::before,.roller::after{content:"";position:absolute;top:-3px;width:14px;height:22px;border-radius:6px;background:radial-gradient(circle at 40% 35%,#a7774a,#3e2614)}
+.roller::before{left:-10px}.roller::after{right:-10px}
+
+/* ---- top bar slips ---- */
+.topbar.paper-proto{background:linear-gradient(rgba(30,20,10,.35),rgba(30,20,10,0))!important}
+.topbar.paper-proto .store,.topbar.paper-proto .epoch-chip,.topbar.paper-proto .quarter-chip,.topbar.paper-proto > button,.topbar.paper-proto > div:not(.stores):not(.spacer):not(.quarters){
+  background:var(--grain),var(--slip)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  border:1px solid color-mix(in srgb,var(--p-ink) 22%,transparent)!important;box-shadow:var(--shadow-slip)!important;border-radius:1px!important;color:var(--p-ink)!important}
+.topbar.paper-proto .epoch-chip .numeral{background:radial-gradient(circle at 35% 30%,var(--wax-hi),var(--wax) 45%,var(--wax-deep))!important;color:var(--wax-deep)!important;
+  text-shadow:0 1px 0 var(--wax-hi);border-radius:48% 52% 50% 47%/51% 47% 53% 49%!important;box-shadow:inset 0 0 0 3px rgba(0,0,0,.15),inset 0 0 0 4px rgba(255,255,255,.12),0 2px 0 rgba(43,34,24,.4)!important}
+.topbar.paper-proto .epoch-chip small{color:var(--rubric)!important}
+.topbar.paper-proto .epoch-chip b{color:var(--p-ink)!important}
+.topbar.paper-proto .store .glyph{background:color-mix(in srgb,var(--p-ink) 12%,transparent)!important;box-shadow:inset 0 1px 2px rgba(43,34,24,.35)!important}
+.topbar.paper-proto .res-food .glyph{color:var(--res-food)!important}
+.topbar.paper-proto .res-timber .glyph{color:var(--res-timber)!important}
+.topbar.paper-proto .res-brick .glyph{color:var(--res-brick)!important}
+.topbar.paper-proto .res-favour .glyph{color:var(--res-favour)!important}
+.topbar.paper-proto .store-line b{color:var(--p-ink)!important}
+.topbar.paper-proto .store-line span{color:var(--p-ink-faint)!important}
+.topbar.paper-proto .store-line em{color:#36601f!important}
+.topbar.paper-proto .store-line em.neg{color:var(--p-bad)!important}
+.topbar.paper-proto .bar{background:color-mix(in srgb,var(--p-ink) 15%,transparent)!important;border:1px solid color-mix(in srgb,var(--p-ink) 30%,transparent)!important;border-radius:0!important}
+.topbar.paper-proto .bar i{background:repeating-linear-gradient(45deg,var(--bc,#7a5226) 0 2px,transparent 2px 4px)!important;border-radius:0!important}
+.topbar.paper-proto .res-food .bar i{--bc:var(--res-food)}
+.topbar.paper-proto .res-brick .bar i{--bc:var(--res-brick)}
+.topbar.paper-proto .res-favour .bar i{--bc:var(--res-favour)}
+.topbar.paper-proto *{text-shadow:none}

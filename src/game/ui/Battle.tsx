@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { FRAME, PHASE_NAME, S, type BattleLog, type SquadInfo } from '../../core/battle/types';
 import { VETERANCY } from '../../data/units';
@@ -121,6 +121,7 @@ export function BattleHud({ game, show }: { game: Game; show: BattleShow }): Rea
               step={0.1}
               value={f.time}
               aria-label="The course of the battle"
+              style={{ '--p': `${Math.min(100, (f.time / Math.max(1, f.duration)) * 100).toFixed(1)}%` } as CSSProperties}
               onChange={(e) => transport?.seek(Number(e.target.value))}
             />
           </div>
@@ -230,7 +231,7 @@ function Report({ game, show }: { game: Game; show: BattleShow }): ReactNode {
   const nameOf = (id: number): string => log.squads.find((q) => q.company === id)?.name ?? 'A company';
   return (
     <div className="report-veil">
-      <section className={`report ${head.tone}`} aria-label="The battle report">
+      <section className={`report paper ${head.tone}`} aria-label="The battle report">
         <small className="eyebrow">
           Round {record.round} · against {against}
         </small>

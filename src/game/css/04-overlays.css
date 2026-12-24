@@ -1,0 +1,292 @@
+/* --------------------------------------------------------------------- goal */
+
+/* The goal is a leaf pinned bottom left: an ink pin dot at the top and an ink margin rule, not gold. */
+.goal {
+  position: absolute;
+  left: 12px;
+  bottom: 14px;
+  width: 300px;
+  padding: 14px 14px 12px 18px;
+  background: var(--paper-bg);
+  background-clip: padding-box;
+  border: 1px solid transparent;
+  border-image: var(--deckle) 24 / 8px / 7px round;
+  border-radius: 0;
+  box-shadow: var(--shadow-leaf);
+  transform: rotate(-0.4deg);
+}
+
+.goal::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--ink-faint), var(--ink) 65%);
+  box-shadow: 0 1px 1px color-mix(in srgb, var(--ink) 45%, transparent);
+  pointer-events: none;
+}
+
+.goal::after {
+  content: '';
+  position: absolute;
+  top: 14px;
+  bottom: 10px;
+  left: 6px;
+  width: 2px;
+  background: var(--ink-soft);
+  pointer-events: none;
+}
+
+.goal.done::after {
+  background: var(--good);
+}
+
+.goal small {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.14em;
+  color: var(--rubric);
+}
+
+.goal .tick {
+  width: 13px;
+  height: 13px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  color: var(--good);
+}
+
+.goal b {
+  display: block;
+  margin: 2px 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.goal p {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+/* ------------------------------------------------------- toasts and banners */
+
+/* The stack never tilts and never moves; each toast is a slip, tilted by its own count, so that they alternate. */
+.toasts {
+  position: absolute;
+  z-index: 10;
+  left: 50%;
+  bottom: 44px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none !important;
+}
+
+.toast {
+  --tilt: 0deg;
+  padding: 7px 16px 7px 14px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--grain), var(--slip);
+  border: 1px solid var(--rule-soft);
+  border-left: 3px solid var(--ink-soft);
+  border-radius: 1px;
+  box-shadow: var(--shadow-slip);
+  transform: rotate(var(--tilt));
+  animation: toast-in 0.2s ease-out;
+}
+
+.toast.tilt-a {
+  --tilt: -0.6deg;
+}
+
+.toast.tilt-b {
+  --tilt: 0.6deg;
+}
+
+.toast.good {
+  border-left-color: var(--good);
+}
+
+.toast.bad {
+  border-left-color: var(--bad);
+}
+
+/* The turn is in the keyframes, because the animation owns the transform while it runs. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(6px) rotate(var(--tilt)); }
+  to { opacity: 1; transform: rotate(var(--tilt)); }
+}
+
+/*
+ * The epoch banner is a scroll that unrolls once: the sheet opens from its middle outwards (clip-path, 0.6s, with the
+ * rods riding the opening edges), then it holds and fades. The rods are drawn on ::before and ::after and take no
+ * clicks. The turn of the sheet is in both keyframes, because they own the transform.
+ */
+.banner {
+  position: absolute;
+  z-index: 10;
+  left: 50%;
+  top: 22%;
+  transform: translateX(-50%) rotate(-0.5deg);
+  width: min(640px, 90vw);
+  padding: 28px 34px 30px;
+  text-align: center;
+  background: var(--paper-bg);
+  background-clip: padding-box;
+  border: 1px solid transparent;
+  border-image: var(--deckle) 24 / 8px / 7px round;
+  border-radius: 0;
+  box-shadow: var(--shadow-leaf);
+  pointer-events: none !important;
+  animation: herald 6.5s ease-in-out forwards, unroll 0.6s cubic-bezier(0.22, 0.7, 0.2, 1) backwards;
+}
+
+.banner::before,
+.banner::after {
+  content: '';
+  position: absolute;
+  left: -16px;
+  right: -16px;
+  height: 15px;
+  border-radius: 8px;
+  background:
+    radial-gradient(ellipse 5px 7px at 8px 50%, rgba(255, 232, 196, 0.5), transparent 75%),
+    radial-gradient(ellipse 5px 7px at calc(100% - 8px) 50%, rgba(255, 232, 196, 0.5), transparent 75%),
+    linear-gradient(var(--wood-dark), var(--wood-light) 35%, var(--wood) 70%, var(--wood-dark));
+  box-shadow: 0 2px 4px color-mix(in srgb, var(--murk) 55%, transparent);
+  pointer-events: none;
+}
+
+.banner::before {
+  top: -12px;
+  animation: rod-top 0.48s cubic-bezier(0.22, 0.7, 0.2, 1) backwards;
+}
+
+.banner::after {
+  bottom: -12px;
+  animation: rod-bottom 0.48s cubic-bezier(0.22, 0.7, 0.2, 1) backwards;
+}
+
+.banner small {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.22em;
+  color: var(--rubric);
+}
+
+.banner h1 {
+  margin: 6px 0 8px;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 38px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-shadow: none;
+}
+
+.banner p {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+@keyframes herald {
+  0% { opacity: 0; transform: translateX(-50%) rotate(-0.5deg); }
+  8%, 86% { opacity: 1; transform: translateX(-50%) rotate(-0.5deg); }
+  100% { opacity: 0; transform: translateX(-50%) rotate(-0.5deg); }
+}
+
+/*
+ * The opening edge is the rods' own outer edge: the clip goes from the middle to the rods' resting place in the first 80%
+ * (0.48s, the rods' time, on the same curve), so the rods lead the paper out. Then it opens wider, with negative insets,
+ * so that the shadow is not cut off once it is open.
+ */
+@keyframes unroll {
+  from { clip-path: inset(50% -40px); }
+  80% { clip-path: inset(-12px -40px); }
+  to { clip-path: inset(-40px); }
+}
+
+@keyframes rod-top {
+  from { top: calc(50% - 7px); }
+  to { top: -12px; }
+}
+
+@keyframes rod-bottom {
+  from { bottom: calc(50% - 7px); }
+  to { bottom: -12px; }
+}
+
+/*
+ * Reduced motion. The all-purpose list in 05-topbar-media.css sets `animation: none` on .banner and .toast (the same
+ * specificity as these rules, and later), so the banner simply stands at rest and the toasts appear. It does not reach
+ * pseudo-elements, so the rods' own slide is switched off here: no unrolling, no sliding.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .banner::before, .banner::after { animation: none; }
+}
+
+/* The tip is a plain slip. Script writes its transform, so CSS never gives it one. */
+.tip {
+  position: fixed;
+  z-index: 10;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 5px 10px 6px;
+  background: var(--grain), var(--slip);
+  border: 1px solid var(--rule-soft);
+  border-radius: 1px;
+  box-shadow: var(--shadow-slip);
+  white-space: nowrap;
+  pointer-events: none !important;
+  line-height: 1.25;
+}
+
+.tip.off {
+  display: none;
+}
+
+.tip b {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 14.5px;
+  color: var(--ink);
+}
+
+.tip small {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+/* The hint is bare text on the city, not on paper: its ink is the light one, with an umber shadow. */
+.hint {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  font-size: 11.5px;
+  color: var(--ink);
+  opacity: 0.7;
+  text-shadow: 0 1px 6px color-mix(in srgb, var(--murk) 80%, transparent);
+  pointer-events: none !important;
+}

@@ -1,27 +1,36 @@
 /*
- * The round's screens: the tidings card, the sheet where the way is chosen, and
- * the sheet that shows the party setting out and then tells the day. Parchment
- * for what is written down (the matter, the passage), lapis glass for what is weighed.
- * Everything here is named rd-*.
+ * The round's screens, on paper: the tidings card (a leaf), the sheet where the way is chosen (leaves and slips on
+ * the table veil), and the contest sheet (a scroll with rods on its frame, which becomes a small dusk slip while
+ * the party sets out). Everything here is named rd-*, and every root carries `paper` (Round.tsx), so the tokens
+ * the `.paper` scope re-points (inks, rules, odds, goods, press) are the ones read below.
+ *
+ * Nothing here is gilt or raised unless it can be pressed: the tabs, the gilt bars and the close saltire.
+ * Odds are words (src/game/odds.ts): the outlook's line is the only place a tone is spoken, in the odds ink.
  */
 
 .rd-card, .rd-tidings, .rd-contest {
-  --parch: #f0e4c8;
-  --parch-deep: #dbc89c;
-  --sepia: #2b2218;
-  --win: var(--good, #9fd08a);
-  --lose: var(--bad, #ff8f73);
-  --even: #e7c063;
-  --poor: #f2a96b;
+  /* The four tones are paper.css's odds set, which `.paper` turns to ink on paper. */
+  --win: var(--odds-good);
+  --even: var(--odds-fair);
+  --poor: var(--odds-poor);
+  --lose: var(--odds-grim);
   --display: var(--font-display, Georgia, serif);
+  font-family: var(--font-body);
 }
+
+/*
+ * What a way is held by, in its own ink (not a good's): arms oxblood, awe violet, terms olive.
+ * Floors: icon and ribbon 3:1 on --slip, --paper, --paper-deep (--shade over them).
+ */
+/* The hold inks on paper are re-pointed in paper.css's .paper block. */
 
 .rd-eyebrow {
   display: block;
-  font-size: 10.5px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
+  font-family: var(--display);
+  font-size: 13px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.14em;
+  color: var(--rubric);
 }
 
 .rd-card p, .rd-tidings p, .rd-contest p {
@@ -30,7 +39,7 @@
 
 .rd-reason {
   margin-top: 8px !important;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.4;
   color: var(--bad);
 }
@@ -42,7 +51,7 @@
 .rd-reason button {
   margin-left: 6px;
   padding: 1px 6px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* ----------------------------------------------------------------- chips */
@@ -53,17 +62,19 @@
   gap: 6px;
 }
 
+/* A tally slip: goods and amounts. The icon takes the good's ink, the amount is plain ink. */
 .rd-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 3px 10px 3px 7px;
   font-size: 13px;
+  color: var(--ink);
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
+  font-variant-numeric: lining-nums tabular-nums;
+  background: var(--tint);
+  border: 1px solid var(--rule-soft);
+  border-radius: 2px;
 }
 
 .rd-chip svg {
@@ -85,68 +96,68 @@
 .rd-chip.res-brick svg { color: var(--res-brick); }
 .rd-chip.res-favour svg { color: var(--res-favour); }
 .rd-chip.people svg { color: var(--ink-soft); }
-.rd-chip.know svg { color: var(--gold); }
+.rd-chip.know svg { color: var(--ink-soft); }
 .rd-chip.plus b { color: var(--good); }
 .rd-chip.minus b { color: var(--bad); }
 
-/* Goods that found no room in the stores. */
+/* Goods that found no room in the stores: a dashed outline, nothing filled. */
 .rd-chip.spilt {
   border-style: dashed;
   background: none;
-  opacity: 0.8;
 }
 
 .rd-chip.spilt b {
   color: var(--ink-soft);
 }
 
-/* On parchment. */
-.rd-chip.ink {
-  color: var(--sepia);
-  background: rgba(43, 34, 24, 0.07);
-  border-color: rgba(43, 34, 24, 0.3);
+/* An underlined small-caps term: what a matter turns on. The blurb is its title. */
+.rd-aspects {
+  gap: 2px 14px;
 }
-
-.rd-chip.ink > span { color: var(--sepia); }
-.rd-chip.ink.res-food svg { color: #8a6a12; }
-.rd-chip.ink.res-timber svg { color: #7a5226; }
-.rd-chip.ink.res-brick svg { color: #9a4a22; }
-.rd-chip.ink.res-favour svg { color: #3d5da8; }
 
 .rd-aspect {
-  padding: 2px 9px;
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  color: var(--gold);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(212, 165, 60, 0.08);
+  font-family: var(--display);
+  font-size: 13.5px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
   cursor: help;
-}
-
-.rd-story .rd-aspect {
-  color: #5a4210;
-  border-color: rgba(43, 34, 24, 0.4);
-  background: rgba(43, 34, 24, 0.07);
 }
 
 /* ------------------------------------------------------------ the card */
 
+/* A leaf pinned at the right of the city: a deckled sheet with a 4px margin rule in the day's tone. */
 .rd-card {
+  --margin: var(--rubric);
   position: absolute;
   right: 12px;
   top: 74px;
   z-index: 3;
   width: 300px;
-  padding: 13px 15px 14px;
-  background: var(--glass);
-  border: 1px solid var(--line-soft);
-  border-left: 3px solid var(--gold);
-  border-radius: 3px;
-  backdrop-filter: blur(8px);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  padding: 13px 15px 14px 18px;
+  background: var(--paper-bg);
+  background-clip: padding-box;
+  border: 1px solid transparent;
+  border-image: var(--deckle) 24 / 8px / 7px round;
+  border-radius: 0;
+  box-shadow: var(--shadow-leaf);
   transition: right 0.18s ease;
   animation: rise 0.2s ease-out;
+}
+
+.rd-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--margin);
+  pointer-events: none;
 }
 
 /* The side panel and the menu stand at the right edge: the card moves over. */
@@ -165,7 +176,7 @@
 
 .rd-card .rd-over {
   margin-bottom: 8px;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.4;
   color: var(--ink-soft);
 }
@@ -181,8 +192,8 @@
 
 .rd-then {
   margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line-soft);
+  padding-top: 9px;
+  border-top: 3px double var(--rule);
 }
 
 .rd-then-who {
@@ -190,7 +201,7 @@
   flex-direction: column;
   gap: 1px;
   margin: 2px 0 6px !important;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-soft);
 }
 
@@ -199,38 +210,29 @@
   color: var(--ink);
 }
 
-.rd-card.done.good { border-left-color: var(--good); }
-.rd-card.done.bad { border-left-color: var(--bad); }
+.rd-card.done.good { --margin: var(--good); }
+.rd-card.done.bad { --margin: var(--bad); }
+.rd-card.done.plain { --margin: var(--ink-soft); }
 .rd-card.done.good .rd-result { color: var(--good); }
 .rd-card.done.bad .rd-result { color: var(--bad); }
 .rd-card .rd-result { font-size: 21px; line-height: 1.25; }
 
 /* --------------------------------------------------------- the tidings sheet */
 
+/* The sheet lies on the table veil: a warm shadow over the city, no blur. */
 .rd-tidings {
   position: absolute;
   inset: 66px 0 0;
   z-index: 6;
-  background: radial-gradient(ellipse at 50% 24%, rgba(9, 13, 26, 0.74), rgba(9, 13, 26, 0.93));
-  backdrop-filter: blur(3px);
+  background: var(--veil);
   animation: rise 0.2s ease-out;
 }
 
-/* The close button has a strip of its own along the top of the sheet: the scrolling part starts under it, so nothing scrolls beneath the button. */
-.rd-tidings > .close {
+/* The close button has a strip of its own along the top of the sheet: the scrolling part starts under it, so nothing scrolls beneath the button. A stamped saltire (01-base.css draws it). */
+.rd-tidings.paper > button.close {
   z-index: 2;
-  top: 6px;
-  right: 16px;
-  width: 34px;
-  height: 34px;
-  color: var(--ink);
-  background: var(--glass-strong);
-  border: 1px solid var(--line);
-  border-radius: 50%;
-}
-
-.rd-tidings > .close:hover {
-  border-color: var(--gold);
+  top: 9px;
+  right: 18px;
 }
 
 .rd-scroll {
@@ -239,11 +241,11 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 20px;
   padding: 10px 16px 30px;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--gold-dim) transparent;
+  scrollbar-color: var(--bone-dark) transparent;
 }
 
 .rd-scroll > * {
@@ -255,27 +257,40 @@
 .rd-top {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 20px;
   align-items: stretch;
+}
+
+/* The leaves: the neighbour, the tests, the way looked at, and giving way. */
+.rd-who, .rd-tests, .rd-way, .rd-yield {
+  background: var(--paper-bg);
+  background-clip: padding-box;
+  border: 1px solid transparent;
+  border-image: var(--deckle) 24 / 8px / 7px round;
+  border-radius: 0;
+  box-shadow: var(--shadow-leaf);
 }
 
 .rd-who {
   flex: 1 1 340px;
   max-width: 470px;
   padding: 16px 18px 16px;
-  background: var(--glass-strong);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .rd-who h2 {
   margin: 3px 0 9px;
   font-family: var(--display);
   font-weight: 500;
-  font-size: 31px;
-  letter-spacing: 0.03em;
-  color: var(--gold);
+  font-size: 27px;
+  line-height: 1.15;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ink);
+}
+
+.rd-who h2::first-letter {
+  font-size: 1.2em;
+  color: var(--rubric);
 }
 
 .rd-tags {
@@ -285,29 +300,32 @@
   margin-bottom: 10px;
 }
 
+/* A tier tag is a small stamp: a ruled box in its ink with a second line inside. */
 .rd-tag {
-  padding: 2px 9px;
-  font-size: 11.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  padding: 1px 8px;
+  font-family: var(--display);
+  font-size: 13px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.12em;
   color: var(--ink-soft);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 10px;
+  border: 1px solid currentColor;
+  border-radius: 1px;
+  box-shadow: inset 0 0 0 2px transparent, inset 0 0 0 3px color-mix(in srgb, currentColor 35%, transparent);
 }
 
-.rd-tag.tier-enemy { color: var(--bad); border-color: rgba(255, 143, 115, 0.55); }
-.rd-tag.tier-respectful { color: var(--good); border-color: rgba(159, 208, 138, 0.55); }
-.rd-tag.tier-orbit { color: var(--gold); border-color: var(--gold); }
+.rd-tag.tier-enemy { color: var(--bad); }
+.rd-tag.tier-respectful { color: var(--good); }
+.rd-tag.tier-orbit { color: var(--ink); background: var(--shade); }
 
 .rd-lede {
-  font-size: 14px;
+  font-size: 14.5px;
   line-height: 1.55;
   color: var(--ink);
 }
 
 .rd-note {
   margin-top: 8px !important;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--ink-faint);
 }
@@ -324,18 +342,18 @@
 }
 
 .rd-regard-head b {
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
+  font-size: 13.5px;
+  font-variant-numeric: lining-nums tabular-nums;
   color: var(--ink);
 }
 
-/* ---- the standing meter, from enemy to friend */
+/* ---- the standing meter, from enemy to friend: a ruled trough with its zones hatched */
 
 .rd-meter {
-  --tone: var(--gold);
+  --tone: var(--ink-soft);
   position: relative;
   margin: 8px 0 2px;
-  padding-bottom: 20px;
+  padding-bottom: 22px;
 }
 
 .rd-meter.rose { --tone: var(--good); }
@@ -343,30 +361,57 @@
 
 .rd-track {
   position: relative;
-  height: 8px;
-  border-radius: 4px;
-  background: linear-gradient(90deg, rgba(255, 143, 115, 0.33) 0 30%, rgba(255, 255, 255, 0.12) 30% 62.5%, rgba(159, 208, 138, 0.33) 62.5% 100%);
+  height: 10px;
+  border: 1px solid var(--ink-soft);
+  background: var(--shade);
+}
+
+/* Bad and good zones are hatched in their inks; the middle is the plain shaded well. --enemy-at and --respect-at are written on .rd-meter by Round.tsx from ENEMY_AT and RESPECT_AT. */
+.rd-track::before, .rd-track::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--hatch);
+  pointer-events: none;
+}
+
+.rd-track::before {
+  left: 0;
+  width: var(--enemy-at);
+  color: var(--bad);
+}
+
+.rd-track::after {
+  left: var(--respect-at);
+  right: 0;
+  color: var(--good);
 }
 
 .rd-track u {
   position: absolute;
+  z-index: 1;
   top: -3px;
   bottom: -3px;
   width: 1px;
-  background: rgba(255, 255, 255, 0.35);
+  background: var(--ink-soft);
 }
+
+.rd-track u.enemy { left: var(--enemy-at); }
+.rd-track u.respect { left: var(--respect-at); }
 
 .rd-track .run {
   position: absolute;
+  z-index: 1;
   top: 2px;
   height: 4px;
-  border-radius: 2px;
   background: var(--tone);
-  opacity: 0.8;
+  box-shadow: 0 0 0 1px var(--slip);
 }
 
 .rd-track .dot {
   position: absolute;
+  z-index: 2;
   top: 50%;
   width: 13px;
   height: 13px;
@@ -377,18 +422,20 @@
 }
 
 .rd-track .dot.from {
-  background: var(--lapis-900, #0e1424);
-  border-color: var(--ink-faint);
+  background: var(--cut);
+  border-color: var(--ink-soft);
 }
 
 .rd-zones {
   position: absolute;
   left: 0;
   right: 0;
-  top: 15px;
+  top: 17px;
   height: 14px;
-  font-size: 10.5px;
-  letter-spacing: 0.05em;
+  font-family: var(--display);
+  font-size: 13px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.08em;
   color: var(--ink-faint);
 }
 
@@ -407,15 +454,11 @@
   padding: 22px 28px 20px;
   color: var(--sepia);
   background:
-    radial-gradient(ellipse at 24% 6%, rgba(255, 255, 255, 0.45), transparent 58%),
+    radial-gradient(ellipse at 24% 6%, rgba(255, 250, 235, 0.45), transparent 58%),
     radial-gradient(ellipse at 88% 96%, rgba(110, 80, 30, 0.22), transparent 55%),
     linear-gradient(var(--parch), var(--parch-deep));
-  border-radius: 6px;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5), inset 0 0 0 5px var(--parch), inset 0 0 0 6px rgba(43, 34, 24, 0.55);
-}
-
-.rd-story .rd-eyebrow {
-  color: rgba(43, 34, 24, 0.68);
+  border-radius: 2px;
+  box-shadow: var(--shadow-leaf), inset 0 0 0 5px var(--parch), inset 0 0 0 6px color-mix(in srgb, var(--sepia) 55%, transparent);
 }
 
 .rd-story h3 {
@@ -428,7 +471,7 @@
 }
 
 .rd-story > p {
-  font-size: 16px;
+  font-size: 16.5px;
   line-height: 1.62;
 }
 
@@ -446,35 +489,49 @@
   gap: 6px;
 }
 
+/* A notice is a slip pinned to the sheet: an ink pin, a rubric margin rule, and what it says in the book serif. */
 .rd-later {
-  padding: 10px 16px;
-  font-size: 13.5px;
+  position: relative;
+  padding: 10px 16px 10px 32px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ink);
-  background: rgba(212, 165, 60, 0.1);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--gold);
-  border-radius: 3px;
+  background: var(--slip);
+  border: 1px solid var(--rule-soft);
+  border-left: 2px solid var(--rubric);
+  border-radius: 0;
+  box-shadow: var(--shadow-slip);
+  transform: rotate(-0.3deg);
+}
+
+.rd-later::before {
+  content: '';
+  position: absolute;
+  left: 11px;
+  top: 14px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--ink-faint), var(--ink));
+  box-shadow: 1px 1px 0 var(--rule-soft);
+  pointer-events: none;
 }
 
 .rd-later button {
   margin-left: 8px;
   padding: 3px 10px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
-/* ---- the tests every way shares */
+/* ---- the tests every way shares: a ruled ledger */
 
 .rd-tests {
   padding: 14px 20px 10px;
-  background: var(--glass-strong);
-  border: 1px solid var(--line);
-  border-radius: 6px;
 }
 
 .rd-tests > header p {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-soft);
 }
 
@@ -482,26 +539,33 @@
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);
   align-items: center;
-  gap: 8px 20px;
+  gap: 8px 0;
   padding: 11px 0;
-  border-top: 1px solid var(--line-soft);
+  border-top: 1px solid var(--rule-soft);
 }
 
 .rd-tests > header + .rd-test {
   margin-top: 10px;
+  border-top: 3px double var(--rule);
 }
 
 .rd-test-aspect {
   display: flex;
   flex-direction: column;
   gap: 1px;
+  padding-right: 10px;
+  align-self: stretch;
+  justify-content: center;
+  border-right: 1px solid var(--rule-soft);
 }
 
 .rd-test-aspect b {
   font-family: var(--display);
   font-weight: 500;
-  font-size: 18px;
-  color: var(--gold);
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink);
   cursor: help;
 }
 
@@ -510,17 +574,19 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 10px;
-  font-size: 14px;
+  padding-left: 16px;
+  font-size: 14.5px;
   line-height: 1.4;
   color: var(--ink-soft);
 }
 
 .rd-vs i {
+  font-family: var(--display);
   font-style: normal;
-  font-size: 12px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
+  font-size: 14px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.12em;
+  color: var(--rubric);
 }
 
 .rd-side b {
@@ -543,7 +609,7 @@
 .rd-choose {
   display: grid;
   grid-template-columns: 268px minmax(0, 1fr);
-  gap: 14px;
+  gap: 18px;
   align-items: start;
 }
 
@@ -553,44 +619,71 @@
   gap: 8px;
 }
 
+/* The list's heading is a small label slip, because it lies on the veil, not on a sheet. */
+.rd-listing > .rd-eyebrow {
+  align-self: flex-start;
+  padding: 2px 10px;
+  background: var(--slip);
+  border: 1px solid var(--rule-soft);
+  box-shadow: var(--shadow-slip);
+}
+
 .rd-waylist {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* What a way is held by sets its colour, in the list and in the pane. */
-.rd-wayrow, .rd-way { --kind: var(--gold); }
-.rd-wayrow.hold-arms, .rd-way.hold-arms { --kind: #ff9a78; }
-.rd-wayrow.hold-awe, .rd-way.hold-awe { --kind: #9fc0ff; }
-.rd-wayrow.hold-terms, .rd-way.hold-terms { --kind: #e6c66a; }
+/* What a way is held by sets its ink, in the list and in the pane. */
+.rd-wayrow, .rd-way { --kind: var(--ink-soft); }
+.rd-wayrow.hold-arms, .rd-way.hold-arms { --kind: var(--hold-arms); }
+.rd-wayrow.hold-awe, .rd-way.hold-awe { --kind: var(--hold-awe); }
+.rd-wayrow.hold-terms, .rd-way.hold-terms { --kind: var(--hold-terms); }
 
-/* One way in the list: its icon and name, and under the name how it looks today. */
-button.rd-wayrow {
+/*
+ * One way in the list: a stamped tab with a 3px ribbon of its hold's ink down its left edge. The ribbon is a pseudo
+ * element, so hover and the pressed state can recolour the border without losing it. Under its name it says, in words,
+ * how it looks today. The base stamp (01-base.css) gives the slip fill, the inner gilt line and the hard under-edge.
+ */
+.paper button.rd-wayrow {
   --tone: var(--ink-soft);
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px 12px 8px 9px;
+  padding: 8px 12px 8px 14px;
   text-align: left;
-  background: rgba(14, 20, 38, 0.8);
-  border: 1px solid var(--line-soft);
-  border-left: 3px solid color-mix(in srgb, var(--kind) 65%, transparent);
-  border-radius: 5px;
+  letter-spacing: 0;
+  border-radius: 2px;
 }
 
-button.rd-wayrow:hover:not(:disabled) {
-  background: rgba(27, 36, 62, 0.95);
+.paper button.rd-wayrow::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  bottom: -1px;
+  width: 3px;
+  background: var(--kind);
+  pointer-events: none;
 }
 
-button.rd-wayrow.on {
-  background: linear-gradient(rgba(36, 50, 90, 0.97), rgba(24, 34, 62, 0.97));
-  border-color: var(--kind);
-  box-shadow: 0 0 0 1px var(--kind), 0 8px 22px rgba(0, 0, 0, 0.4);
+.paper button.rd-wayrow:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+/* Chosen: pressed in, ringed in --gilt-edge, no lift. */
+.paper .rd-waylist button.rd-wayrow.on,
+.paper .rd-waylist button.rd-wayrow.on:hover:not(:disabled),
+.paper .rd-waylist button.rd-wayrow.on:active:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 10%, var(--slip));
+  border-color: var(--gilt-edge);
+  box-shadow: inset 0 0 0 1px var(--gilt-edge), inset 0 2px 3px color-mix(in srgb, var(--ink) 28%, transparent);
+  transform: translateY(1px);
 }
 
 .rd-wayrow-text {
@@ -603,25 +696,30 @@ button.rd-wayrow.on {
 .rd-wayrow-text b {
   font-family: var(--display);
   font-weight: 500;
-  font-size: 17px;
+  font-size: 18px;
+  font-variant-caps: small-caps;
   line-height: 1.2;
-  letter-spacing: 0.03em;
-  color: var(--kind);
+  letter-spacing: 0.05em;
+  color: var(--ink);
 }
 
 .rd-wayrow .said {
   display: flex;
   align-items: baseline;
   gap: 5px;
-  font-size: 12.5px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-variant-caps: normal;
+  font-weight: 400;
   line-height: 1.35;
+  letter-spacing: 0;
   color: var(--tone);
 }
 
 .rd-lock {
   flex: none;
   align-self: center;
-  opacity: 0.8;
+  color: var(--ink-faint);
 }
 
 /* Open, but not today: said plainly, not coloured as if it were an outlook. */
@@ -629,24 +727,40 @@ button.rd-wayrow.on {
   color: var(--ink-soft);
 }
 
-/* Not open yet: set back, with what it waits on. */
-button.rd-wayrow.shut {
+/* Not open yet: a dashed tab, flat, with no gilt and no under-edge; the ribbon is dashed too, and what it waits on is said in faint ink. */
+.paper button.rd-wayrow.shut {
+  background: var(--card);
   border-style: dashed;
-  opacity: 0.66;
+  border-color: var(--ink-faint);
+  box-shadow: none;
 }
 
-button.rd-wayrow.shut.on {
-  opacity: 0.9;
+.paper button.rd-wayrow.shut:hover:not(:disabled) {
+  box-shadow: none;
+  transform: none;
+}
+
+.paper button.rd-wayrow.shut::before {
+  background: repeating-linear-gradient(180deg, var(--kind) 0 4px, transparent 4px 7px);
+}
+
+.paper .rd-waylist button.rd-wayrow.shut.on,
+.paper .rd-waylist button.rd-wayrow.shut.on:hover:not(:disabled) {
+  border-style: dashed;
+  border-color: var(--gilt-edge);
 }
 
 .rd-wayrow.shut .said {
   color: var(--ink-faint);
 }
 
-.rd-wayrow.shut .rd-way-icon {
-  filter: grayscale(1);
+.rd-wayrow.shut .rd-way-icon,
+.rd-way.off .rd-way-icon,
+.rd-way.shut .rd-way-icon {
+  color: var(--ink-faint);
 }
 
+/* The way's glyph, in the hold's ink, in an impressed ring. */
 .rd-way-icon {
   flex: none;
   display: grid;
@@ -654,9 +768,9 @@ button.rd-wayrow.shut.on {
   width: 34px;
   height: 34px;
   color: var(--kind);
-  border: 1px solid color-mix(in srgb, var(--kind) 60%, transparent);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--shade);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ink) 35%, transparent), 0 1px 0 rgba(255, 250, 235, 0.6);
 }
 
 .rd-way-icon svg {
@@ -664,30 +778,29 @@ button.rd-wayrow.shut.on {
   height: 18px;
 }
 
-/* The way looked at. */
+/* The way looked at: a leaf with a ribbon of its hold's ink along the top, dealt in at a slant that settles. */
 .rd-way {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px 20px 18px;
-  background: linear-gradient(rgba(27, 36, 62, 0.97), rgba(14, 20, 38, 0.97));
-  border: 1px solid color-mix(in srgb, var(--kind) 55%, transparent);
-  border-radius: 6px;
-  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  padding: 20px 20px 18px;
   animation: rd-deal 0.34s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
 }
 
-.rd-way.shut {
-  border-style: dashed;
+.rd-way::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: var(--kind);
+  pointer-events: none;
 }
 
-/* A way the city cannot send today: still readable, plainly set aside. */
-.rd-way.off > :not(.rd-act):not(.rd-way-head) {
-  opacity: 0.55;
-}
-
-.rd-way.off .rd-way-icon {
-  filter: grayscale(1);
+.rd-way.shut::before {
+  background: repeating-linear-gradient(90deg, var(--kind) 0 6px, transparent 6px 10px);
 }
 
 .rd-way-head {
@@ -700,14 +813,15 @@ button.rd-wayrow.shut.on {
   margin: 0;
   font-family: var(--display);
   font-weight: 500;
-  font-size: 26px;
-  letter-spacing: 0.03em;
-  color: var(--kind);
+  font-size: 24px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ink);
 }
 
 .rd-way-text {
   max-width: 64ch;
-  font-size: 14px;
+  font-size: 14.5px;
   line-height: 1.55;
   color: var(--ink-soft);
 }
@@ -732,7 +846,7 @@ button.rd-wayrow.shut.on {
 }
 
 .rd-facts p {
-  font-size: 14px;
+  font-size: 14.5px;
   line-height: 1.5;
   color: var(--ink);
 }
@@ -747,7 +861,7 @@ button.rd-wayrow.shut.on {
 }
 
 .rd-facts .rd-wants {
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--ink-soft);
 }
 
@@ -757,7 +871,7 @@ button.rd-wayrow.shut.on {
   gap: 14px;
 }
 
-/* A way that is not open yet: what it waits on, each thing lit when the city has it. */
+/* A way that is not open yet: what it waits on, each thing inked in with a tick when the city has it. */
 .rd-opens {
   display: flex;
   flex-direction: column;
@@ -775,28 +889,39 @@ button.rd-wayrow.shut.on {
   align-items: center;
   gap: 6px;
   padding: 4px 12px 4px 8px;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--ink-faint);
-  border: 1px dashed var(--line);
-  border-radius: 12px;
+  border: 1px dashed var(--ink-faint);
+  border-radius: 1px;
 }
 
 .rd-need i {
-  width: 12px;
-  font-style: normal;
-  font-size: 12px;
-  text-align: center;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  color: var(--good);
+}
+
+.rd-need i svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Not yet had: an empty ring where the tick will go. */
+.rd-need:not(.lit) i::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--ink-faint);
+  border-radius: 50%;
 }
 
 .rd-need.lit {
   color: var(--ink);
-  background: rgba(159, 208, 138, 0.1);
+  background: var(--tint);
   border-style: solid;
-  border-color: var(--good);
-}
-
-.rd-need.lit i {
-  color: var(--good);
+  border-color: var(--ink-soft);
 }
 
 .rd-way .rd-act {
@@ -804,16 +929,17 @@ button.rd-wayrow.shut.on {
   max-width: 360px;
 }
 
-/* How the whole contest looks by this way: one line, in the tone it carries. */
+/* How the whole contest looks by this way: a ruled box in the tone's ink (two rules), and its line in the same odds ink. */
 .rd-outlook {
   --tone: var(--even);
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 10px 14px 11px;
-  background: color-mix(in srgb, var(--tone) 9%, transparent);
-  border: 1px solid color-mix(in srgb, var(--tone) 38%, transparent);
-  border-radius: 6px;
+  padding: 11px 15px 12px;
+  background: var(--slip);
+  border: 1px solid var(--tone);
+  border-radius: 0;
+  box-shadow: inset 0 0 0 3px var(--slip), inset 0 0 0 4px color-mix(in srgb, var(--tone) 55%, transparent);
 }
 
 .rd-outlook-line {
@@ -825,7 +951,7 @@ button.rd-wayrow.shut.on {
 }
 
 .rd-outlook-harm {
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.45;
   color: var(--ink-soft);
 }
@@ -835,7 +961,7 @@ button.rd-wayrow.shut.on {
   flex-direction: column;
   gap: 12px;
   padding-top: 12px;
-  border-top: 1px solid var(--line-soft);
+  border-top: 1px solid var(--rule-soft);
 }
 
 .rd-gain, .rd-cost {
@@ -855,7 +981,7 @@ button.rd-wayrow.shut.on {
 }
 
 .rd-gain p, .rd-cost p {
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.45;
   color: var(--ink-soft);
 }
@@ -880,9 +1006,6 @@ button.rd-wayrow.shut.on {
   align-items: center;
   gap: 14px 28px;
   padding: 14px 20px;
-  background: var(--glass);
-  border: 1px solid var(--line-soft);
-  border-radius: 6px;
 }
 
 .rd-yield-text {
@@ -898,7 +1021,7 @@ button.rd-wayrow.shut.on {
 }
 
 .rd-yield p {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ink-soft);
 }
@@ -926,10 +1049,8 @@ button.rd-wayrow.shut.on {
 }
 
 .rd-links button {
-  font-size: 14px;
-  color: var(--gold);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  padding: 6px 16px;
+  font-size: 15px;
 }
 
 @keyframes rd-deal {
@@ -939,6 +1060,11 @@ button.rd-wayrow.shut.on {
 
 /* -------------------------------------------------------- the contest sheet */
 
+/*
+ * A scroll: parchment between two wooden rods. The frame does not scroll (.rd-cscroll does), so the rods are
+ * ::before and ::after, 14px bars standing outside the sheet, with pointer-events: none. The ragged sides are the
+ * deckle border image; the paper curls into shade under each rod (--scroll-bg).
+ */
 .rd-contest {
   position: absolute;
   left: 12px;
@@ -948,32 +1074,59 @@ button.rd-wayrow.shut.on {
   flex-direction: column;
   width: min(520px, calc(100vw - 24px));
   max-height: calc(100vh - 92px);
-  background: var(--glass-strong);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  backdrop-filter: blur(12px);
+  background: var(--scroll-bg);
+  background-clip: padding-box;
+  border: 1px solid transparent;
+  border-image: var(--deckle) 24 / 8px / 7px round;
+  border-radius: 0;
+  box-shadow: var(--shadow-leaf);
   animation: rise 0.2s ease-out;
 }
 
+.rd-contest::before, .rd-contest::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  left: -9px;
+  right: -9px;
+  height: 13px;
+  border-radius: 6px;
+  background:
+    radial-gradient(ellipse 4px 7px at 5px 50%, var(--wood-light), var(--wood-dark) 95%) left center / 9px 100% no-repeat,
+    radial-gradient(ellipse 4px 7px at 4px 50%, var(--wood-light), var(--wood-dark) 95%) right center / 9px 100% no-repeat,
+    linear-gradient(var(--wood-dark), var(--wood-light) 35%, var(--wood) 70%, var(--wood-dark));
+  box-shadow: 0 2px 3px rgba(20, 12, 4, 0.45);
+  pointer-events: none;
+}
+
+.rd-contest::before { top: -11px; }
+.rd-contest::after { bottom: -11px; }
+
 .rd-chead {
   flex: none;
-  padding: 16px 22px 14px;
-  border-bottom: 1px solid var(--line-soft);
+  padding: 19px 22px 12px;
+  border-bottom: 3px double var(--rule);
 }
 
 .rd-chead h2 {
   margin: 3px 0 4px;
   font-family: var(--display);
   font-weight: 500;
-  font-size: 26px;
-  line-height: 1.15;
-  letter-spacing: 0.02em;
-  color: var(--gold);
+  font-size: 23px;
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ink);
+}
+
+.rd-chead h2::first-letter,
+.rd-march h2::first-letter {
+  font-size: 1.2em;
+  color: var(--rubric);
 }
 
 .rd-with {
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--ink-soft);
 }
 
@@ -982,25 +1135,26 @@ button.rd-wayrow.shut.on {
   color: var(--ink);
 }
 
+/* The scrolling part of the sheet: the head and the foot stay put, and this takes whatever height is left. Positioned, so it is the containing block for anything placed inside it. */
 .rd-cscroll {
-  position: relative; /* so a beat's offsetTop is its place in the scrolling content */
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 13px;
+  gap: 14px;
   padding: 16px 22px 18px;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--gold-dim) transparent;
+  scrollbar-color: var(--gilt-deep) transparent;
 }
 
 .rd-cscroll > * {
   flex: none;
 }
 
-/* The outcome: one passage on parchment, edged by how the day went, and under it what told, in plain lines. */
+/* The outcome: one passage on parchment, edged by how the day went (those four edges are decorative), and under it what told, in plain lines. */
 .rd-passage {
   --edge: #9a7a2a;
   padding: 15px 19px 16px 20px;
@@ -1008,11 +1162,11 @@ button.rd-wayrow.shut.on {
   line-height: 1.62;
   color: var(--sepia);
   background:
-    radial-gradient(ellipse at 18% 0%, rgba(255, 255, 255, 0.42), transparent 62%),
+    radial-gradient(ellipse at 18% 0%, rgba(255, 250, 235, 0.42), transparent 62%),
     linear-gradient(var(--parch), var(--parch-deep));
   border-left: 8px solid var(--edge);
-  border-radius: 4px;
-  box-shadow: 0 7px 18px rgba(0, 0, 0, 0.42);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--rule-soft), var(--shadow-slip);
 }
 
 .rd-passage.won { --edge: #4f8a3f; }
@@ -1028,20 +1182,30 @@ button.rd-wayrow.shut.on {
 }
 
 .rd-told p {
-  font-size: 14px;
+  font-size: 14.5px;
   line-height: 1.5;
   color: var(--ink);
 }
 
 .rd-told p.aside {
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--ink-faint);
 }
 
-/* The setting-out: a narrow card of three lines, so that the valley to the right of it is left clear. */
+/* The setting-out: a small slip of three lines, in the dusk paper and ink only, so that the valley to the right of it is left clear. No rods, no tone. */
 .rd-contest.setting-out {
+  --cut: var(--paper-dusk);
   width: min(320px, calc(100vw - 24px));
   cursor: pointer;
+  background: var(--grain), var(--paper-dusk);
+  background-clip: padding-box;
+  border: 1px solid var(--rule);
+  border-image: none;
+  box-shadow: var(--shadow-slip);
+}
+
+.rd-contest.setting-out::before, .rd-contest.setting-out::after {
+  display: none;
 }
 
 .rd-march {
@@ -1052,26 +1216,22 @@ button.rd-wayrow.shut.on {
   margin: 0 0 8px;
   font-family: var(--display);
   font-weight: 500;
-  font-size: 23px;
+  font-size: 22px;
   line-height: 1.2;
   letter-spacing: 0.02em;
-  color: var(--gold);
+  color: var(--ink);
 }
 
 .rd-goes {
-  font-size: 14px;
+  font-size: 14.5px;
   line-height: 1.55;
   color: var(--ink);
 }
 
-/* The reckoning. */
+/* The reckoning: one word stamped in a double-ruled box in its ink, slanted a little. */
 .rd-verdict {
   --tone: var(--even);
-  padding: 14px 18px 15px;
-  background: rgba(0, 0, 0, 0.26);
-  border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
-  border-left: 5px solid var(--tone);
-  border-radius: 4px;
+  padding: 2px 2px 3px;
 }
 
 .rd-verdict.won { --tone: var(--good); }
@@ -1079,28 +1239,32 @@ button.rd-wayrow.shut.on {
 .rd-verdict.yielded { --tone: var(--ink-soft); }
 
 .rd-verdict h3 {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 3px 0 5px;
+  display: inline-block;
+  margin: 8px 0 12px 6px;
+  padding: 5px 20px 4px;
   font-family: var(--display);
   font-weight: 500;
-  font-size: 32px;
-  line-height: 1.1;
+  font-size: 28px;
+  line-height: 1.15;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
   color: var(--tone);
+  border: 4px double var(--tone);
+  transform: rotate(-2deg);
 }
 
 .rd-verdict p {
-  font-size: 14px;
+  font-size: 14.5px;
   line-height: 1.5;
   color: var(--ink-soft);
 }
 
+/* The ledger: ruled lines, each rising in turn (--i). */
 .rd-ledger {
   margin: 0;
   display: flex;
   flex-direction: column;
+  border-bottom: 1px solid var(--rule-soft);
 }
 
 .rd-row {
@@ -1108,14 +1272,15 @@ button.rd-wayrow.shut.on {
   grid-template-columns: 104px minmax(0, 1fr);
   gap: 4px 16px;
   padding: 11px 0;
-  border-top: 1px solid var(--line-soft);
+  border-top: 1px solid var(--rule-soft);
 }
 
 .rd-row dt {
-  padding-top: 4px;
-  font-size: 10.5px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  padding-top: 3px;
+  font-family: var(--display);
+  font-size: 13px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.1em;
   color: var(--ink-faint);
 }
 
@@ -1131,7 +1296,7 @@ button.rd-wayrow.shut.on {
 }
 
 .rd-row dd p {
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.5;
   color: var(--ink);
 }
@@ -1140,27 +1305,36 @@ button.rd-wayrow.shut.on {
   font-weight: 600;
 }
 
+/* Renown: an ink star and the figure. */
 .rd-renown {
-  padding: 1px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 1px 6px;
   font-weight: 600;
-  color: var(--gold);
-  background: rgba(212, 165, 60, 0.12);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  color: var(--ink);
+  background: var(--tint);
+  border: 1px solid var(--rule);
+  border-radius: 1px;
+}
+
+.rd-renown svg {
+  width: 13px;
+  height: 13px;
 }
 
 .rd-row .rd-meter {
   margin: 2px 0 0;
 }
 
+/* The foot: a band of deeper paper above the bottom rod. It holds only buttons, so nothing small is read on it. */
 .rd-foot {
   flex: none;
   display: flex;
   gap: 10px;
-  padding: 13px 22px 16px;
-  background: rgba(9, 13, 26, 0.6);
-  border-top: 1px solid var(--line-soft);
-  border-radius: 0 0 6px 6px;
+  padding: 14px 22px 17px;
+  background: linear-gradient(to top, var(--paper-curl), var(--paper-deep) 9px);
+  border-top: 3px double var(--rule);
 }
 
 .rd-foot button {
@@ -1177,14 +1351,14 @@ button.rd-wayrow.shut.on {
   flex: none;
   padding: 11px 22px 14px;
   text-align: center;
-  font-size: 12.5px;
-  color: var(--ink-faint);
-  border-top: 1px solid var(--line-soft);
+  font-size: 13px;
+  color: var(--ink);
+  border-top: 1px solid var(--rule-soft);
   animation: rd-breathe 2.4s ease-in-out infinite;
 }
 
 @keyframes rd-breathe {
-  0%, 100% { opacity: 0.55; }
+  0%, 100% { opacity: 0.72; }
   50% { opacity: 1; }
 }
 
@@ -1217,6 +1391,7 @@ button.rd-wayrow.shut.on {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* The ways wrap as tabs, and each tab's ribbon moves to its top edge. */
   .rd-waylist {
     flex-direction: row;
     flex-wrap: wrap;
@@ -1228,8 +1403,17 @@ button.rd-wayrow.shut.on {
     max-width: 300px;
   }
 
-  button.rd-wayrow {
-    border-radius: 14px;
+  .paper button.rd-wayrow::before {
+    left: -1px;
+    right: -1px;
+    top: -1px;
+    bottom: auto;
+    width: auto;
+    height: 3px;
+  }
+
+  .paper button.rd-wayrow.shut::before {
+    background: repeating-linear-gradient(90deg, var(--kind) 0 6px, transparent 6px 10px);
   }
 
   .rd-pane-body {
@@ -1238,6 +1422,15 @@ button.rd-wayrow.shut.on {
 
   .rd-test {
     grid-template-columns: 1fr;
+  }
+
+  .rd-test-aspect {
+    padding-right: 0;
+    border-right: 0;
+  }
+
+  .rd-vs {
+    padding-left: 0;
   }
 
   .rd-who {
@@ -1275,11 +1468,11 @@ button.rd-wayrow.shut.on {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rd-in, .rd-in .rd-stamp, .rd-way, .rd-pop, .rd-hint, .rd-card, .rd-tidings, .rd-contest {
+  .rd-in, .rd-way, .rd-hint, .rd-card, .rd-tidings, .rd-contest {
     animation: none !important;
   }
 
-  .rd-card, .rd-pip {
+  .rd-card {
     transition: none;
   }
 }

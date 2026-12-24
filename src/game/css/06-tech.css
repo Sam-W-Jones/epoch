@@ -1,0 +1,725 @@
+/* ------------------------------------------------------------ discoveries */
+
+.link {
+  padding: 0;
+  font: inherit;
+  color: var(--gold);
+  background: none;
+  border: none;
+  border-radius: 0;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.link:hover:not(:disabled) {
+  background: none;
+  text-decoration-color: var(--gilt);
+}
+
+button.wide {
+  width: 100%;
+  margin-top: 10px;
+}
+
+/*
+ * The two chips in the top bar that open a sheet: the discoveries (study) and the host (war-chip, whose own details are in
+ * 09-war.css). They are stamped tabs, and the stamp, the lift, the sink and the pressed-in "on" are `.topbar button` in
+ * 02-topbar.css. Here: what is particular to the study chip. Its width is frozen with the rest of the bar's.
+ */
+.store.study, .store.war-chip {
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  position: relative;
+}
+
+.store.study {
+  min-width: 190px;
+  max-width: 250px;
+}
+
+.store.study:disabled {
+  cursor: default;
+}
+
+.store.study .glyph { color: var(--ink-soft); }
+
+.store.study .store-line b {
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.store.study .store-line em { margin-left: auto; }
+
+/* Idle (the store is full and the knowledge is going to waste): a gilt-edge border and a ring that beckons on the shadow. */
+.store.study.idle {
+  border-color: var(--gilt-edge);
+  box-shadow: var(--stamp), var(--chip-drop), 0 0 0 2px color-mix(in srgb, var(--gilt) 45%, transparent);
+  animation: chip-beckon 2.2s ease-in-out infinite;
+}
+
+.store.study.idle .store-line b { color: var(--ink); }
+
+/* The count of masteries waiting: a wax drop, pressed with the count. It stands out of the chip's corner, so it takes no width. */
+.store.study .badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font: 600 11px/18px var(--font-body);
+  font-style: normal;
+  text-align: center;
+  color: var(--seal-mark);
+  text-shadow: 0 1px 0 var(--wax-deep);
+  background: var(--wax-disc);
+  border-radius: var(--wax-shape);
+  box-shadow: var(--wax-ring), 0 1px 2px color-mix(in srgb, var(--wax-deep) 55%, transparent);
+}
+
+@keyframes beckon {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--gilt) 28%, transparent); }
+}
+
+@keyframes chip-beckon {
+  0%, 100% { box-shadow: var(--stamp), var(--chip-drop), 0 0 0 2px color-mix(in srgb, var(--gilt) 30%, transparent); }
+  50% { box-shadow: var(--stamp), var(--chip-drop), 0 0 0 5px color-mix(in srgb, var(--gilt) 65%, transparent); }
+}
+
+/*
+ * The discoveries screen (docs/briefs/P1-parchment.md, "Discoveries"): a bone-rolled sheet. TechTree.tsx puts `paper` on
+ * the section, so every ink token below is the paper value.
+ *
+ * Trees are ruled columns, each in its own ink. The inks are declared in paper.css and used for that
+ * tree's name, rule, ticks, rank pips and the edge of a node that can be begun, and nowhere else. Each is at least 5.6:1
+ * on --paper and 4.4:1 on --paper-deep (the foot of the sheet).
+ *
+ * TechTree measures the rects of the .node buttons to draw its prerequisite lines. A node therefore never lifts, sinks,
+ * tilts or changes size: no transform and no size transition, in any state.
+ */
+.paper.tech {
+  --tree: var(--ink-soft);
+}
+
+.paper.tech .tree-agriculture { --tree: var(--tree-agriculture); }
+.paper.tech .tree-craft { --tree: var(--tree-craft); }
+.paper.tech .tree-architecture { --tree: var(--tree-architecture); }
+.paper.tech .tree-warfare { --tree: var(--tree-warfare); }
+.paper.tech .tree-trade { --tree: var(--tree-trade); }
+.paper.tech .tree-faith { --tree: var(--tree-faith); }
+.paper.tech .tree-statecraft { --tree: var(--tree-statecraft); }
+
+/* The screen. The rods are the border image, 8px out of the box (so the sheet keeps its margins); the padding box is 7px shorter at the top and bottom than it was. */
+.tech {
+  position: absolute;
+  inset: calc(var(--topbar-h) - 4px) 12px 12px;
+  display: flex;
+  flex-direction: column;
+  animation: rise 0.16s ease-out;
+}
+
+.paper.tech {
+  background: var(--scroll-bg);
+  background-clip: padding-box;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 8px 1px;
+  border-image: var(--rollers-bone) var(--rollers-fit);
+  border-radius: 0;
+  box-shadow: var(--shadow-leaf);
+}
+
+.tech-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 8px 52px 10px 18px;
+  border-bottom: 3px double var(--rule);
+}
+
+/* The close × keeps its corner: the padding box starts 7px lower than the old border box. */
+.paper.tech .tech-head > button.close {
+  top: 4px;
+  right: 8px;
+}
+
+.tech-title h2 {
+  margin: 1px 0 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 23px;
+  font-variant-caps: small-caps;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.tech-title h2::first-letter {
+  font-size: 1.25em;
+  color: var(--rubric);
+}
+
+.tech-title p {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.desk {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.desk-rate {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-right: 16px;
+  border-right: 1px solid var(--rule-soft);
+}
+
+.desk-rate .glyph { color: var(--ink-soft); display: flex; }
+.desk-rate .glyph svg { width: 22px; height: 22px; }
+.desk-rate b { display: block; font-size: 17px; font-variant-numeric: lining-nums tabular-nums; }
+.desk-rate b span { font-size: 12px; font-weight: 400; color: var(--ink-faint); }
+.desk-rate small { display: block; font-family: var(--font-body); font-size: 12px; color: var(--ink-faint); white-space: nowrap; }
+
+.desk-now {
+  flex: 0 1 330px;
+  min-width: 200px;
+}
+
+.desk-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 5px;
+  font-family: var(--font-body);
+  font-size: 13.5px;
+}
+
+.desk-line > span { color: var(--ink-soft); font-size: 13px; white-space: nowrap; }
+.desk-line > span:first-child { flex: 1; font-size: 13px; white-space: normal; }
+.desk-line .warn, .desk .warn { color: var(--bad); }
+
+/* The knowledge bar: a ruled trough, hatched where it is full. */
+.paper.tech .desk-now .bar {
+  height: 7px;
+  margin-top: 4px;
+  border: 1px solid var(--ink-soft);
+  border-radius: 0;
+  background: var(--track);
+}
+
+.paper.tech .desk-now .bar i {
+  height: 100%;
+  border-radius: 0;
+  color: var(--ink-soft);
+  background: var(--hatch);
+}
+
+/* Take a discovery off the list: a small stamped × (it is a button, so it stands up a little). */
+.paper.tech .x {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-family: var(--font-text);
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--ink-soft);
+  background: var(--slip);
+  border: 1px solid var(--rule-soft);
+  border-radius: 1px;
+  box-shadow: 0 1px 0 var(--press-foot);
+}
+
+.paper.tech .x:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--press-fill-hover);
+  border-color: var(--ink-soft);
+  box-shadow: inset 0 0 0 1px var(--gilt), 0 2px 0 var(--press-foot);
+}
+
+/* The wanted list: a numbered row of slips, in the order they are bought, each ordinal in rubric. */
+.desk-queue {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.desk-queue li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 3px 2px 8px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  background: var(--grain), var(--slip);
+  border: 1px solid var(--rule-soft);
+  border-left: 2px solid var(--rubric);
+  border-radius: 1px;
+  box-shadow: var(--shadow-slip);
+}
+
+.desk-queue li i {
+  font-family: var(--font-display);
+  font-style: normal;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--rubric);
+}
+
+.desk-queue li i::after { content: '.'; }
+
+.desk-queue .link { color: var(--ink); }
+
+.tech-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.tech-grid {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(90px, 1fr));
+  gap: 0;
+  align-content: start;
+  padding: 12px 8px 16px 8px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 35%, transparent) transparent;
+}
+
+.tech-links {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1; /* over the slips, so a line that crosses a column can be followed */
+  pointer-events: none;
+  overflow: visible;
+}
+
+.tech-links path {
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+/* What a discovery needs: a solid ink line. What it leads to: dashed and fainter. */
+.tech-links .need { stroke: var(--ink-soft); }
+.tech-links .lead { stroke: var(--ink-faint); stroke-dasharray: 3 4; }
+
+/* A tree is a ruled column: its name in its own ink over a 2px rule, and an ink rule between it and the one before. */
+.tree {
+  min-width: 0;
+  padding: 0 8px;
+  border-left: 1px solid transparent;
+}
+
+.tree + .tree { border-left-color: var(--rule); }
+
+.tree > header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 0 2px 6px;
+  border-bottom: 2px solid var(--tree);
+}
+
+.tree > header b {
+  font-family: var(--font-display);
+  font-weight: 600;
+  max-width: 100%;
+  font-size: 15px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+  color: var(--tree);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree > header span {
+  font-size: 12px;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--ink-faint);
+}
+
+.tier {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 0 10px;
+}
+
+.tier + .tier { border-top: 1px dashed var(--rule-soft); }
+
+/* Tier labels: rubric small capitals. */
+.tier-name {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.14em;
+  color: var(--rubric);
+}
+
+.tier.closed .tier-name::after { content: ' · later'; }
+
+/*
+ * A discovery is a slip. Its left edge says where it stands; the rest of its edge is a hairline. A button stands up off
+ * the paper by a hard 2px under-edge and a gilt line on hover, never by moving: the rect TechTree measures stays put.
+ */
+.node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 6px 6px 8px;
+  text-align: left;
+}
+
+.paper.tech .node,
+.paper.tech .node:hover:not(:disabled),
+.paper.tech .node:active:not(:disabled),
+.paper.tech .node.on,
+.paper.tech .node.on:hover:not(:disabled),
+.paper.tech .node.on:active:not(:disabled) {
+  transform: none;
+}
+
+.paper.tech .node {
+  font-family: var(--font-body);
+  font-variant-caps: normal;
+  letter-spacing: 0;
+  color: var(--ink-soft);
+  background: var(--grain), var(--slip);
+  border: 1px solid var(--rule-soft);
+  border-left: 4px solid var(--tree);
+  border-radius: 1px;
+  box-shadow: 0 2px 0 var(--press-foot);
+  transition: background-color 0.12s, border-color 0.12s;
+}
+
+.paper.tech .node:hover:not(:disabled) {
+  background: var(--grain), var(--press-fill-hover);
+  border-color: var(--ink-soft);
+  border-left-color: var(--tree);
+  box-shadow: inset 0 0 0 1px var(--gilt), 0 2px 0 var(--press-foot);
+}
+
+/* Selected: pressed in, with a gilt-edge ring. */
+.paper.tech .node.on,
+.paper.tech .node.on:hover:not(:disabled),
+.paper.tech .node.on:active:not(:disabled) {
+  background: var(--grain), color-mix(in srgb, var(--ink) 10%, var(--slip));
+  border-color: var(--gilt-edge);
+  box-shadow: inset 0 0 0 1px var(--gilt-edge), inset 0 2px 3px color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+.paper.tech .node.on { border-left-color: var(--tree); }
+
+.node-name {
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.node-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 15px;
+  font-size: 12px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.node-meta svg { width: 12px; height: 12px; display: block; }
+.node .know { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-soft); }
+.node .tag { margin-left: auto; color: var(--ink-soft); }
+.node .tag + .tag { margin-left: 0; }
+.node .tag.city { color: var(--ink-soft); }
+.node .tick { font-style: normal; font-weight: 700; color: var(--tree); }
+.node .place { font-style: normal; font-size: 12px; font-weight: 700; color: var(--gilt-deep); }
+.node-needs { font-style: italic; font-size: 12px; color: var(--ink-faint); }
+.node .bar { margin-top: 1px; }
+
+/* Rank pips: lozenges in the tree's ink, hollow until earned. */
+.ranks { display: inline-flex; gap: 4px; }
+.ranks i { width: 7px; height: 7px; border: 1.5px solid var(--tree); transform: rotate(45deg); }
+.ranks i.on { background: var(--tree); }
+
+/* Where it stands. Can be begun: the tree's ink. In hand (the city can pay now): gilt-edge. Lined up: dashed gilt-edge. Known: a 10% wash of the tree's ink and a tick. Needs something: faint and dashed. */
+.paper.tech .node.ready, .paper.tech .node.more { border-left-color: var(--tree); }
+.paper.tech .node.buy, .paper.tech .node.on.buy { border-left-color: var(--gilt-edge); }
+.paper.tech .node.buy:not(.on) { box-shadow: inset 3px 0 0 var(--gilt), 0 2px 0 var(--press-foot); }
+.paper.tech .node.buy:not(.on):hover:not(:disabled) { box-shadow: inset 3px 0 0 var(--gilt), inset 0 0 0 1px var(--gilt), 0 2px 0 var(--press-foot); }
+.paper.tech .node.buy .know { color: var(--ink); font-weight: 700; }
+.paper.tech .node.wanted, .paper.tech .node.on.wanted { border-left-style: dashed; border-left-color: var(--gilt-edge); }
+.paper.tech .node.known {
+  background: var(--grain), color-mix(in srgb, var(--tree) 10%, var(--slip));
+  border-left-color: var(--tree);
+}
+.paper.tech .node.blocked, .paper.tech .node.locked,
+.paper.tech .node.blocked.on, .paper.tech .node.locked.on { border-left-style: dashed; border-left-color: var(--ink-faint); }
+.node.blocked .node-name, .node.locked .node-name { color: var(--ink-faint); }
+
+/* A tier that is not yet open: flat and faint, not dimmed (opacity would take the ink under 4.5:1). */
+.paper.tech .tier.closed .node,
+.paper.tech .tier.closed .mastery {
+  background: var(--tint);
+  box-shadow: none;
+}
+
+.paper.tech .tier.closed .node .node-name { color: var(--ink-faint); }
+
+/* Mastery: a dashed ruled row. It becomes the gilt bar when a perk can be chosen, and takes the tree's ink once chosen. */
+.paper.tech .mastery {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 2px;
+  padding: 4px 8px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  text-align: left;
+  color: var(--ink-soft);
+  background: none;
+  border: 1px dashed var(--rule);
+  border-radius: 1px;
+  box-shadow: none;
+  transform: none;
+}
+
+.paper.tech .mastery:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--tint);
+  border: 1px solid var(--ink-soft);
+  box-shadow: none;
+  transform: none;
+}
+
+.paper.tech .mastery:active:not(:disabled) { transform: none; }
+
+.mastery .gem {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  border: 1px solid var(--ink-soft);
+}
+
+.paper.tech .mastery.open,
+.paper.tech .mastery.open:hover:not(:disabled) {
+  gap: 6px;
+  padding: 4px 6px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  color: var(--ink);
+  background: var(--gilt-leaf);
+  border: 1px solid var(--gilt-edge);
+  box-shadow: var(--gilt-sheen), 0 2px 0 var(--press-foot);
+}
+
+.paper.tech .mastery.open { animation: beckon 2s ease-in-out infinite; }
+.paper.tech .mastery.open:hover:not(:disabled) { background: var(--gilt-leaf-hi); box-shadow: var(--gilt-sheen), 0 3px 0 var(--press-foot); transform: translateY(-1px); }
+.mastery.open .gem { background: var(--ink); border-color: var(--ink); }
+
+.paper.tech .mastery.chosen {
+  color: var(--tree);
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--tree) 60%, transparent);
+}
+
+.mastery.chosen .gem { background: var(--tree); border-color: var(--tree); }
+
+.paper.tech .mastery.on,
+.paper.tech .mastery.on:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 10%, var(--slip));
+  border: 1px solid var(--gilt-edge);
+  box-shadow: inset 0 0 0 1px var(--gilt-edge), inset 0 2px 3px color-mix(in srgb, var(--ink) 28%, transparent);
+  transform: none;
+}
+
+/* A perk waiting to be chosen, and looked at: still the gilt bar, pressed in. */
+.paper.tech .mastery.open.on,
+.paper.tech .mastery.open.on:hover:not(:disabled) {
+  background: var(--gilt-leaf);
+  box-shadow: inset 0 0 0 1px var(--gilt-edge), inset 0 2px 3px color-mix(in srgb, var(--ink) 28%, transparent);
+  transform: none;
+}
+
+/* The detail column: a slip with a ruled margin down its left edge. */
+.tech-detail {
+  flex: none;
+  width: 296px;
+  padding: 14px 16px 18px 18px;
+  overflow-y: auto;
+  background: var(--grain), var(--slip);
+  border-left: 2px solid var(--rubric);
+  box-shadow: inset 7px 0 8px -7px color-mix(in srgb, var(--murk) 30%, transparent);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 35%, transparent) transparent;
+}
+
+.tech-detail h2 {
+  margin: 2px 0 6px;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 24px;
+  font-variant-caps: small-caps;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.tech-detail h2::first-letter {
+  font-size: 1.25em;
+  color: var(--rubric);
+}
+
+.tech-detail h3 {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 18px;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+}
+
+.tech-detail p {
+  margin: 0 0 8px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.tech-detail .effects { margin-bottom: 8px; }
+.paper.tech .effects li.seen { font-style: italic; color: var(--ink-soft); }
+
+/* What is told of a later version: a margin note behind a rubric rule. */
+.later.later {
+  padding-left: 9px;
+  border-left: 2px solid var(--rubric);
+  font-size: 13px;
+  font-style: italic;
+  color: var(--ink-faint);
+}
+
+.rel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 12px;
+  margin: 6px 0;
+  font-family: var(--font-body);
+  font-size: 13.5px;
+}
+
+.rel small {
+  flex: 0 0 66px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.14em;
+  color: var(--rubric);
+}
+
+.rel .link { color: var(--ink); }
+.rel .link.met { color: var(--good); }
+
+.state.known { margin-top: 12px; font-family: var(--font-body); color: var(--good); }
+.chip.know svg { color: var(--ink-soft); }
+.tech-detail .cost + .cost { margin-top: 6px; }
+
+/* A perk: the chosen one is ringed in gilt-edge and washed with gilt; the one passed over goes flat and faint. */
+.paper.tech .card.perk.chosen {
+  background: var(--grain), color-mix(in srgb, var(--gilt) 14%, var(--slip));
+  border-color: var(--gilt-edge);
+  box-shadow: inset 0 0 0 1px var(--gilt-edge), var(--shadow-slip);
+}
+
+.paper.tech .card.perk.passed {
+  background: var(--tint);
+  box-shadow: none;
+}
+
+.paper.tech .card.perk.passed h3,
+.paper.tech .card.perk.passed p,
+.paper.tech .card.perk.passed .effects { color: var(--ink-faint); }
+
+.reason .link { font-size: inherit; color: var(--ink); }
+
+/* Reduced motion: nothing here moves. (These outrank the shared list in 05-topbar-media.css, which the rules above would otherwise beat.) */
+@media (prefers-reduced-motion: reduce) {
+  .paper.tech, .paper.tech .mastery.open { animation: none; }
+}
+
+@media (max-width: 1100px) {
+  .tech-detail { width: 240px; padding: 12px 12px 16px 14px; }
+  .tech-title p { display: none; }
+  /* The wanted list drops under the knowledge line instead of running off the sheet. */
+  .tech-head { gap: 14px; }
+  .tech-title h2 { font-size: 19px; }
+  .desk { flex-wrap: wrap; gap: 6px 12px; }
+  .desk-rate { padding-right: 12px; }
+  .desk-now { flex: 1 1 190px; min-width: 170px; }
+  .desk-queue { flex: 1 1 100%; }
+  .tech-grid { grid-template-columns: repeat(7, minmax(116px, 1fr)); padding: 10px 4px 14px 4px; }
+  .tree { padding: 0 6px; }
+  .tree > header b { font-size: 14px; letter-spacing: 0.04em; }
+  .tree > header span { display: none; }
+  .tier-name { font-size: 11.5px; letter-spacing: 0.08em; }
+  .tier.closed .tier-name::after { content: none; }
+  .paper.tech .mastery { padding: 4px 6px; gap: 5px; font-size: 11.5px; letter-spacing: 0.02em; white-space: normal; line-height: 1.15; }
+  .node .tag.key { display: none; }
+}
+
+@media (max-width: 1280px) {
+  .store.study { min-width: 0; max-width: 210px; }
+  .store.study .store-line b { font-size: 14.5px; }
+}
+
+@media (max-width: 1140px) {
+  .store.study { max-width: 132px; }
+  .store.study .store-line em { display: none; }
+  .store.study .store-line b { font-size: 13.5px; }
+  .epoch-chip em { font-size: 8.5px; padding: 1px 4px; letter-spacing: 0.06em; }
+}
+
+/*
+ * The sheet's margins, where the media rules above and in 99-last.css give a plain `.tech` its inset. The knobs of the rods
+ * stand 10px out at the sides and the rods 8px out at the top and bottom, so the margins here are never less than that.
+ */
+@media (max-width: 1280px) {
+  .paper.tech { inset: calc(var(--topbar-h) - 16px) 10px 10px; }
+}
+
+@media (max-width: 800px) {
+  .paper.tech { inset: calc(var(--topbar-h) + 2px) 10px 10px; }
+}

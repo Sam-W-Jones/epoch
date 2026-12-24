@@ -77,7 +77,7 @@ export const EMBLEM: Record<Emblem, ReactNode> = {
   stranger: svg(
     <g>
       <path d="M22 6c5 0 8 4 8 9v2l5 25H10l4-25v-2c0-5 3-9 8-9z" opacity="0.85" />
-      <path d="M17 15c1-3 3-5 5-5s4 2 5 5c-3 2-7 2-10 0z" fill="#0e1424" opacity="0.7" />
+      <path d="M17 15c1-3 3-5 5-5s4 2 5 5c-3 2-7 2-10 0z" className="cut" fill="#0e1424" opacity="0.7" />
       <path {...thin} d="M30 22l11-12" />
       <circle cx="41" cy="11" r="4" />
     </g>,
@@ -88,9 +88,9 @@ export const EMBLEM: Record<Emblem, ReactNode> = {
       <path d="M13 8l9 18H4z" />
       <circle cx="34" cy="17" r="8" opacity="0.75" />
       <rect x="10" y="31" width="28" height="9" rx="4.500" opacity="0.55" />
-      <circle cx="17" cy="35.500" r="1.500" fill="#0e1424" opacity="0.6" />
-      <circle cx="24" cy="35.500" r="1.500" fill="#0e1424" opacity="0.6" />
-      <circle cx="31" cy="35.500" r="1.500" fill="#0e1424" opacity="0.6" />
+      <circle cx="17" cy="35.500" r="1.500" className="cut" fill="#0e1424" opacity="0.6" />
+      <circle cx="24" cy="35.500" r="1.500" className="cut" fill="#0e1424" opacity="0.6" />
+      <circle cx="31" cy="35.500" r="1.500" className="cut" fill="#0e1424" opacity="0.6" />
     </g>,
   ),
   // A builder's level: a frame with a plumb line.
@@ -104,7 +104,7 @@ export const EMBLEM: Record<Emblem, ReactNode> = {
   fire: svg(
     <g>
       <path d="M24 4c2 9 13 13 13 25a13 13 0 0 1-26 0c0-6 3-9 6-13 1 4 3 5 5 5-1-6 0-12 2-17z" />
-      <path d="M24 26c1 4 6 5 6 10a6 6 0 0 1-12 0c0-3 2-4 3-6 1 1 2 1 2 1 0-2 0-3 1-5z" fill="#0e1424" opacity="0.45" />
+      <path d="M24 26c1 4 6 5 6 10a6 6 0 0 1-12 0c0-3 2-4 3-6 1 1 2 1 2 1 0-2 0-3 1-5z" className="cut" fill="#0e1424" opacity="0.45" />
     </g>,
   ),
   // A mortar and a sprig of herbs.
@@ -119,8 +119,8 @@ export const EMBLEM: Record<Emblem, ReactNode> = {
   fish: svg(
     <g>
       <path d="M4 24c6-9 14-12 22-12 5 0 9 2 12 5l7-6v26l-7-6c-3 3-7 5-12 5-8 0-16-3-22-12z" />
-      <circle cx="14" cy="21" r="2" fill="#0e1424" opacity="0.7" />
-      <path {...thin} d="M22 17c2 4 2 10 0 14" stroke="#0e1424" opacity="0.4" />
+      <circle cx="14" cy="21" r="2" className="cut" fill="#0e1424" opacity="0.7" />
+      <path {...thin} d="M22 17c2 4 2 10 0 14" className="cut-stroke" stroke="#0e1424" opacity="0.4" />
     </g>,
   ),
   grain: svg(
@@ -137,7 +137,7 @@ export const EMBLEM: Record<Emblem, ReactNode> = {
   ore: svg(
     <g>
       <path d="M6 34l6-16 12-9 14 5 5 16-9 10H14z" />
-      <path d="M12 18l10 8 2-17zM22 26l16-12 5 16zM22 26l12 14H14z" fill="#0e1424" opacity="0.28" />
+      <path d="M12 18l10 8 2-17zM22 26l16-12 5 16zM22 26l12 14H14z" className="cut" fill="#0e1424" opacity="0.28" />
       <path d="M27 20l3 2-2 3-3-1zM17 30l3 1-1 3-3-1z" fill="#fff" opacity="0.75" />
     </g>,
   ),
@@ -146,7 +146,7 @@ export const EMBLEM: Record<Emblem, ReactNode> = {
     <g>
       <path d="M3 24c6-9 13-13 21-13s15 4 21 13c-6 9-13 13-21 13S9 33 3 24z" opacity="0.6" />
       <circle cx="24" cy="24" r="8" />
-      <circle cx="24" cy="24" r="3.500" fill="#0e1424" opacity="0.75" />
+      <circle cx="24" cy="24" r="3.500" className="cut" fill="#0e1424" opacity="0.75" />
       <path {...thin} d="M24 3v4M12 6l2 4M36 6l-2 4" />
     </g>,
   ),
@@ -163,7 +163,7 @@ export const EMBLEM: Record<Emblem, ReactNode> = {
     <g>
       <path d="M8 10h20v8a10 10 0 0 1-8 9.800V36h6v4H10v-4h6v-8.200A10 10 0 0 1 8 18z" />
       <path d="M28 40a9 7 0 0 1 18 0z" opacity="0.7" />
-      <path {...thin} d="M34 36l2 3M39 36l1 3" stroke="#0e1424" opacity="0.5" />
+      <path {...thin} d="M34 36l2 3M39 36l1 3" className="cut-stroke" stroke="#0e1424" opacity="0.5" />
     </g>,
   ),
   // A reed boat, high at both ends.
@@ -180,8 +180,8 @@ export const EMBLEM: Record<Emblem, ReactNode> = {
     <g>
       <path d="M14 18h20l3 12-9 12h-8l-9-12z" />
       <path {...line} strokeWidth="4" d="M15 19C8 18 5 12 6 5M33 19c7-1 10-7 9-14" />
-      <circle cx="19" cy="26" r="2" fill="#0e1424" opacity="0.7" />
-      <circle cx="29" cy="26" r="2" fill="#0e1424" opacity="0.7" />
+      <circle cx="19" cy="26" r="2" className="cut" fill="#0e1424" opacity="0.7" />
+      <circle cx="29" cy="26" r="2" className="cut" fill="#0e1424" opacity="0.7" />
     </g>,
   ),
   // A spear behind a round shield.
@@ -190,7 +190,7 @@ export const EMBLEM: Record<Emblem, ReactNode> = {
       <path {...line} d="M38 44L12 8" />
       <path d="M8 2l9 5-6 5z" />
       <circle cx="27" cy="28" r="12" opacity="0.85" />
-      <circle cx="27" cy="28" r="4" fill="#0e1424" opacity="0.45" />
+      <circle cx="27" cy="28" r="4" className="cut" fill="#0e1424" opacity="0.45" />
     </g>,
   ),
   tree: svg(
@@ -204,7 +204,7 @@ export const EMBLEM: Record<Emblem, ReactNode> = {
   jar: svg(
     <g>
       <path d="M18 4h12v4l-2 3c8 4 11 10 11 17 0 8-5 16-15 16S9 36 9 28c0-7 3-13 11-17l-2-3z" />
-      <path {...thin} d="M11 24h26M12 31h24" stroke="#0e1424" opacity="0.4" />
+      <path {...thin} d="M11 24h26M12 31h24" className="cut-stroke" stroke="#0e1424" opacity="0.4" />
       <path {...line} d="M17 12c-6 0-8 4-7 9M31 12c6 0 8 4 7 9" opacity="0.7" />
     </g>,
   ),
@@ -217,7 +217,7 @@ export const EMBLEM: Record<Emblem, ReactNode> = {
       <circle cx="24" cy="10" r="6" />
       <circle cx="9" cy="28" r="4.500" opacity="0.9" />
       <circle cx="39" cy="28" r="4.500" opacity="0.9" />
-      <path {...thin} d="M8 37v5M16 37v5M24 37v5M32 37v5M40 37v5" stroke="#0e1424" opacity="0.4" />
+      <path {...thin} d="M8 37v5M16 37v5M24 37v5M32 37v5M40 37v5" className="cut-stroke" stroke="#0e1424" opacity="0.4" />
     </g>,
   ),
   // A stepped tower under a star.
@@ -267,7 +267,7 @@ export const EMBLEM: Record<Emblem, ReactNode> = {
       <rect x="9" y="5" width="30" height="5" rx="1" />
       <path d="M13 11h22l-3 4H16z" opacity="0.85" />
       <rect x="16" y="16" width="16" height="22" opacity="0.7" />
-      <path {...thin} d="M20 17v20M24 17v20M28 17v20" stroke="#0e1424" opacity="0.4" />
+      <path {...thin} d="M20 17v20M24 17v20M28 17v20" className="cut-stroke" stroke="#0e1424" opacity="0.4" />
       <rect x="12" y="38" width="24" height="3" />
       <rect x="8" y="41" width="32" height="4" rx="1" />
     </g>,
@@ -277,9 +277,9 @@ export const EMBLEM: Record<Emblem, ReactNode> = {
     <g>
       <path {...line} d="M13 17C6 15 4 9 6 4M35 17c7-2 9-8 7-13" />
       <path d="M12 16h24l2 9-6 6-2 11c-2 3-10 3-12 0l-2-11-6-6z" />
-      <circle cx="18.500" cy="25" r="2" fill="#0e1424" opacity="0.5" />
-      <circle cx="29.500" cy="25" r="2" fill="#0e1424" opacity="0.5" />
-      <path {...thin} d="M20 39h8" stroke="#0e1424" opacity="0.45" />
+      <circle cx="18.500" cy="25" r="2" className="cut" fill="#0e1424" opacity="0.5" />
+      <circle cx="29.500" cy="25" r="2" className="cut" fill="#0e1424" opacity="0.5" />
+      <path {...thin} d="M20 39h8" className="cut-stroke" stroke="#0e1424" opacity="0.45" />
     </g>,
   ),
   // A breaking sea.
@@ -310,9 +310,9 @@ export const EMBLEM: Record<Emblem, ReactNode> = {
   tholos: svg(
     <g>
       <path d="M6 38C6 20 14 7 24 7s18 13 18 31z" opacity="0.75" />
-      <path d="M19 38V24h10v14z" fill="#0e1424" opacity="0.55" />
+      <path d="M19 38V24h10v14z" className="cut" fill="#0e1424" opacity="0.55" />
       <path d="M17 24h14l-7-8z" />
-      <path {...thin} d="M10 30h8M30 30h8M13 22h7M28 22h7M17 14h14" stroke="#0e1424" opacity="0.35" />
+      <path {...thin} d="M10 30h8M30 30h8M13 22h7M28 22h7M17 14h14" className="cut-stroke" stroke="#0e1424" opacity="0.35" />
       <rect x="3" y="38" width="42" height="5" rx="1" />
     </g>,
   ),

@@ -83,7 +83,7 @@ export function TechTree({ game }: { game: Game }): ReactNode {
 
   const found = city.discoveries();
   return (
-    <section className="tech" aria-label="Discoveries">
+    <section className="tech paper" aria-label="Discoveries">
       <header className="tech-head">
         <div className="tech-title">
           <small className="eyebrow">Discoveries</small>
@@ -423,8 +423,16 @@ function Links({ h, root, focus }: { h: Heritage; root: React.RefObject<HTMLDivE
 
   useEffect(() => {
     const bump = (): void => setResized((n) => n + 1);
+    // The grid's ref is attached after this component's layout effect has run (children first), so the first measure finds no grid. Measure again now that it is there.
+    bump();
     window.addEventListener('resize', bump);
-    return () => window.removeEventListener('resize', bump);
+    // A face that arrives late changes the width of every name, and with it the height of every node.
+    let live = true;
+    void document.fonts?.ready.then(() => live && bump());
+    return () => {
+      live = false;
+      window.removeEventListener('resize', bump);
+    };
   }, []);
 
   useLayoutEffect(() => {

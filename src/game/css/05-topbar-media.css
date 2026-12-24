@@ -1,0 +1,62 @@
+/*
+ * The full bar, with its labels and the round and crew words, needs about 1540px.
+ * It only gets them from 1800px up, which leaves room for four-digit stores.
+ */
+@media (max-width: 1800px) {
+  .topbar { gap: 5px; padding: 8px; }
+  .stores { gap: 5px; }
+  .store, .store.people, .store.crews { min-width: 0; gap: 5px; padding: 4px 8px 4px 5px; }
+  .store .glyph { width: 20px; height: 20px; background: none; box-shadow: none; }
+  .store small { display: none; }
+  .store.study .wants { display: inline; }
+  .store-line b { font-size: 14.5px; }
+  .store.crews .store-line span { font-size: 0; }
+  .store.crews .store-line span::before { content: '/ ' attr(data-n); font-size: 11px; }
+  .epoch-chip { gap: 7px; padding: 3px 9px 3px 4px; }
+  .epoch-chip .numeral { width: 30px; height: 30px; font-size: 15px; }
+  .epoch-chip .names small { display: none; }
+  .epoch-chip b { font-size: 15px; white-space: nowrap; }
+  .round-chip { padding: 3px 8px; }
+  .menu-btn { width: 36px; }
+  .panel { top: calc(var(--topbar-h) - 14px); max-height: calc(100vh - 80px); }
+  .hint { display: none; }
+}
+
+@media (max-width: 1280px) {
+  .quarters { gap: 4px; }
+  .quarter-chip { padding: 3px 8px; font-size: 12px; }
+}
+
+@media (max-width: 1140px) {
+  .stores .store-line span { display: none; }
+  .store-line em { font-size: 10.5px; padding-left: 3px; }
+  .round-chip small { display: none; }
+}
+
+/*
+ * The top bar keeps one row down to 800px by shedding what the tooltips say
+ * anyway: the small bars, the caps and the labels. Below that it wraps to two.
+ */
+@media (max-width: 960px) {
+  .topbar { gap: 4px; padding: 6px; }
+  .stores { gap: 4px; }
+  .store, .store.people, .store.crews { gap: 4px; padding: 4px 6px 4px 4px; }
+  .store .bar { display: none; }
+  .store.study .store-line span { display: none; }
+  .epoch-chip .names, .epoch-chip em { display: none; }
+  .epoch-chip { padding: 3px 4px; }
+  .round-chip b { font-size: 13.5px; }
+  .goal { width: 240px; }
+}
+
+@media (max-width: 800px) {
+  :root { --topbar-h: 100px; }
+  .topbar { flex-wrap: wrap; row-gap: 4px; }
+  .stores { display: contents; }
+  .topbar .spacer { display: none; }
+  .round-chip { margin-left: auto; }
+  /* The rows are 4px apart: the quarter banners' swallowtails are shorter so that they do not reach the row below. */
+  .quarter-chip { --tail: 4px; }
+}
+
+/* Reduced motion for the whole interface is in 99-last.css: it has to outrank the selectors it stops, and it must reach pseudo-elements. */

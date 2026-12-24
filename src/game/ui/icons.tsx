@@ -13,7 +13,7 @@ export const ICON: Record<ResourceId | 'people' | 'crew' | 'time' | 'knowledge' 
   knowledge: svg(
     <g>
       <rect x="2.6" y="1.6" width="10.8" height="12.8" rx="1.8" fill="currentColor" />
-      <g stroke="#0e1424" strokeWidth="1.1" strokeLinecap="round" opacity="0.65">
+      <g className="cut-stroke" stroke="#0e1424" strokeWidth="1.1" strokeLinecap="round" opacity="0.65">
         <path d="M5.200 5h5.600M5.200 8h5.600M5.200 11h3.400" />
       </g>
     </g>,
@@ -49,8 +49,8 @@ export const ICON: Record<ResourceId | 'people' | 'crew' | 'time' | 'knowledge' 
     <g>
       <rect x="1" y="8.6" width="11" height="5.4" rx="2.7" fill="currentColor" />
       <rect x="4" y="2.6" width="11" height="5.4" rx="2.7" fill="currentColor" opacity="0.8" />
-      <circle cx="12.3" cy="5.3" r="1.5" fill="none" stroke="#0e1424" strokeWidth="0.9" opacity="0.6" />
-      <circle cx="3.7" cy="11.3" r="1.5" fill="none" stroke="#0e1424" strokeWidth="0.9" opacity="0.6" />
+      <circle cx="12.3" cy="5.3" r="1.5" fill="none" className="cut-stroke" stroke="#0e1424" strokeWidth="0.9" opacity="0.6" />
+      <circle cx="3.7" cy="11.3" r="1.5" fill="none" className="cut-stroke" stroke="#0e1424" strokeWidth="0.9" opacity="0.6" />
     </g>,
   ),
   // Three bricks.
@@ -88,3 +88,42 @@ export const ICON: Record<ResourceId | 'people' | 'crew' | 'time' | 'knowledge' 
     </g>,
   ),
 };
+
+/*
+ * The top bar's three drawn marks (docs/briefs/P1-parchment.md, wave 3). Inked in the text colour, so no system font has to
+ * carry them. The sun and the moon take the width of the characters they replace, so the round chip does not move.
+ */
+
+/** The menu: a scroll rolled up at both ends. */
+export function ScrollGlyph(): ReactNode {
+  return (
+    <svg className="scroll-glyph" viewBox="0 0 20 24" width="20" height="24" aria-hidden="true" focusable="false">
+      <path d="M4.500 6.500h11v11h-11z" fill="currentColor" opacity="0.14" />
+      <g fill="none" stroke="currentColor" strokeWidth="1.400" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 6.200a2.200 2.200 0 0 1 2.200-2.200H15a2.200 2.200 0 0 1 0 4.400H5.200" />
+        <path d="M17 17.600a2.200 2.200 0 0 1-2.200 2.200H5a2.200 2.200 0 0 1 0-4.400h9.800" />
+        <path d="M5 8.400v7M15 8.400v7" opacity="0.7" />
+        <path d="M8 11h4M8 13.600h4" strokeWidth="1.100" opacity="0.7" />
+      </g>
+    </svg>
+  );
+}
+
+/** The day is open: a sun, a disc with eight rays. */
+export function SunGlyph(): ReactNode {
+  return (
+    <svg className="sky-glyph sun" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+      <circle cx="5" cy="5" r="2.200" fill="currentColor" />
+      <path d="M5 .6v1.400M5 8v1.400M.6 5h1.400M8 5h1.400M1.900 1.900l1 1M7.100 7.100l1 1M1.900 8.100l1-1M7.100 2.900l1-1" fill="none" stroke="currentColor" strokeWidth="0.900" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** The day is done: a crescent moon. */
+export function MoonGlyph(): ReactNode {
+  return (
+    <svg className="sky-glyph moon" viewBox="0 0 7 10" aria-hidden="true" focusable="false">
+      <path d="M5.600 .6A4.400 4.400 0 1 0 5.600 9.400 6 6 0 0 1 5.600 .6Z" fill="currentColor" />
+    </svg>
+  );
+}

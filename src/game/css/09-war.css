@@ -1,0 +1,536 @@
+/* ---------------------------------------------------------------------- war */
+
+/* The chip in the top bar. Its shared rules are with the study chip, in 06-tech.css. */
+.store.war-chip {
+  min-width: 150px;
+}
+
+.store.war-chip .glyph { color: var(--ink-soft); }
+.store.war-chip .store-line b { font-size: 13.5px; font-weight: 500; }
+.store.war-chip .store-line b span { font-size: inherit; color: inherit; }
+.store.war-chip .store-line em { color: var(--ink); }
+.store.war-chip.idle .store-line b { color: var(--ink-soft); }
+
+/*
+ * The council: a wood-rolled sheet (docs/briefs/P1-parchment.md, "War council"). WarCouncil carries the class `paper`,
+ * so every ink token below is the paper's own. host.css has the two pages' own parts (tabs, the muster's note, the
+ * neighbour dossiers). Each rule that restyles a pressable (.host-tab, .stance, .coy, .post-here) is written under
+ * `.paper` and outranks both the base button rule and `.paper button` by specificity, never by order: host.css is
+ * imported from JS, so its place among these files is not fixed.
+ */
+.war {
+  position: absolute;
+  inset: calc(var(--topbar-h) - 4px) 12px 12px;
+  display: flex;
+  flex-direction: column;
+  animation: rise 0.16s ease-out;
+}
+
+.war.paper {
+  /* The two armies on paper (the 3D soldiers and the charred tablet keep the pale pair). Washes are these inks at 8-12%. */
+  /* What a neighbour's standing is told in: the top rule of its dossier, the fill of its scale. */
+  --tier-enemy: var(--theirs-ink);
+  --tier-respectful: var(--odds-good);
+  --tier-orbit: var(--gilt-deep);
+  --tier-neutral: var(--ink-soft);
+
+  /* Today: a 1px border and no padding. The rods take 8px of border top and bottom, so the head gives back 7px there. */
+  background: var(--scroll-bg);
+  background-clip: padding-box;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 8px 1px;
+  border-image: var(--rollers-wood) var(--rollers-fit);
+  border-radius: 0;
+  box-shadow: var(--shadow-leaf), 0 0 70px rgba(20, 12, 4, 0.35);
+}
+
+/* 99-last.css gives the sheets 6px side margins below 800px; the rods stand 10px outside the box, so the council keeps 12px there. */
+@media (max-width: 800px) {
+  .war.paper { inset: calc(var(--topbar-h) - 2px) 12px 12px; }
+}
+
+/* The close × keeps its place: the padding box starts 7px lower than the old border box did. */
+.war.paper > .war-head > button.close { top: 1px; }
+
+.war-head {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 6px 52px 8px 18px;
+  border-bottom: 3px double var(--rule);
+}
+
+/* The facts: ledger figures, one under each small-capital label, ruled apart. */
+.war-facts {
+  display: flex;
+  gap: 0;
+}
+
+.war-facts > div { padding: 0 16px; border-left: 1px solid var(--rule-soft); }
+.war-facts > div:first-child { padding-left: 0; border-left: 0; }
+
+.war-facts b {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--ink);
+}
+
+.war-facts small {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.1em;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.war-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(270px, 320px) minmax(0, 1fr) minmax(270px, 330px);
+}
+
+.war-col {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 35%, transparent) transparent;
+}
+
+.war-col + .war-col { border-left: 1px solid var(--rule-soft); }
+
+/* A column's head: small capitals with a rubric initial. */
+.war-col h3 {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 19px;
+  font-variant-caps: small-caps;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
+
+.war-col h3::first-letter { color: var(--rubric); font-size: 1.2em; }
+
+/* A side note: a 2px rubric margin rule. */
+.war-note {
+  margin: -4px 0 12px;
+  padding-left: 10px;
+  border-left: 2px solid var(--rubric);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+/* The glyph of a company: in ink, inside an impressed ring. (The battle plates and the report share the bare rule below.) */
+.unit-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--wash) 8%, transparent);
+  color: #e3d5b4;
+}
+
+.unit-glyph svg { width: 14px; height: 14px; }
+
+.war.paper .unit-glyph {
+  width: 26px;
+  height: 26px;
+  color: var(--ink);
+  background: var(--shade);
+  border: 1px solid var(--rule-soft);
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--ink) 38%, transparent), 0 1px 0 rgba(255, 250, 235, 0.7);
+}
+
+.war.paper .unit-glyph svg { width: 15px; height: 15px; }
+
+/* A kind of company: a slip, at a slight tilt. */
+.unit-card {
+  margin-bottom: 10px;
+  padding: 10px 12px 11px;
+}
+
+.war.paper .unit-card {
+  --cut: var(--slip);
+  background: var(--grain), var(--slip);
+  border: 1px solid var(--rule-soft);
+  border-radius: 1px;
+  box-shadow: var(--shadow-slip);
+  transform: rotate(-0.3deg);
+}
+
+.war.paper .unit-card:nth-of-type(even) { transform: rotate(0.3deg); }
+
+/* One that is not yet known: not lifted, not filled. Dashed, in ink-soft, with no opacity to thin the ink. */
+.war.paper .unit-card.locked {
+  background: var(--tint);
+  border-style: dashed;
+  border-color: var(--ink-faint);
+  box-shadow: none;
+  transform: none;
+}
+
+.unit-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.unit-top b { font-family: var(--font-display); font-size: 16px; font-weight: 600; letter-spacing: 0.02em; }
+.unit-top small { margin-left: auto; font-size: 12px; color: var(--ink-faint); white-space: nowrap; }
+
+.unit-card p {
+  margin: 6px 0 7px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.unit-card.locked p { margin-bottom: 0; }
+
+/* Its figures: a ruled line of label and number. */
+.unit-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 5px 0;
+  border-top: 1px solid var(--rule-soft);
+  border-bottom: 1px solid var(--rule-soft);
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.unit-stats b { color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+
+.unit-ups {
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-faint);
+}
+
+.unit-ups li { display: flex; gap: 6px; }
+.unit-ups i { width: 10px; flex: none; font-style: normal; text-align: center; }
+.unit-ups li.met { color: var(--good); }
+
+.unit-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.unit-foot .chip { font-size: 12px; padding: 2px 6px 2px 5px; }
+.unit-foot .chip.time { margin-left: 0; }
+.unit-foot button { margin-left: auto; padding: 5px 14px; }
+/* Muster is the commit: the gilt bar, here a short one at the foot of the slip, not full width. */
+.paper .unit-foot button.primary,
+.paper .coy-acts button.primary { width: auto; margin-top: 0; padding: 5px 16px; font-size: 13px; letter-spacing: 0.14em; }
+.unit-card .reason.reason { display: block; margin-top: 6px; font-size: 12px; }
+
+/* The plan of the field, seen from behind your own line: the enemy above, your host below. A campaign plan, ruled in faint squares. */
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.board-side {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 9px 9px;
+  border-radius: 1px;
+}
+
+/* Our band is an indigo wash, theirs a madder wash; each over a faint grid, in its own ink. */
+.war.paper .board-side {
+  --side: var(--ours-ink);
+  background:
+    linear-gradient(color-mix(in srgb, var(--side) 5%, transparent) 1px, transparent 1px) 0 0 / 100% 24px,
+    linear-gradient(90deg, color-mix(in srgb, var(--side) 5%, transparent) 1px, transparent 1px) 0 0 / 24px 100%,
+    color-mix(in srgb, var(--side) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--side) 45%, transparent);
+  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--paper) 55%, transparent), inset 0 0 0 4px color-mix(in srgb, var(--side) 22%, transparent);
+}
+
+.war.paper .board-side.theirs { --side: var(--theirs-ink); }
+
+.board-side > .eyebrow { text-align: center; }
+.war.paper .board-side > .eyebrow { color: var(--side); }
+
+.board-row {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+}
+
+.board-row:empty { display: none; }
+.board-row.line .sector { flex: 1; min-width: 0; }
+.board-row:not(.line) .sector { width: 68%; min-height: 0; }
+.board-row:not(.line) .sector-body { flex-direction: row; flex-wrap: wrap; }
+.board-row:not(.line) .coy { width: calc(33.3% - 3px); min-width: 128px; }
+
+.board-gap {
+  text-align: center;
+  font-size: 17px;
+  line-height: 1;
+  color: var(--ink-faint);
+}
+
+/* A sector is a well sunk in the plan. */
+.sector {
+  padding: 6px 7px 7px;
+  min-height: 74px;
+}
+
+.war.paper .sector {
+  background: var(--shade);
+  border: 1px solid var(--rule-soft);
+  border-radius: 1px;
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--ink) 25%, transparent);
+}
+
+/* One the picked company may be posted to: its edge dashed in gilt-edge, and pressable all over. */
+.war.paper .sector.open {
+  border: 1px dashed var(--gilt-edge);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gilt) 55%, transparent), inset 0 1px 3px color-mix(in srgb, var(--ink) 25%, transparent);
+  cursor: pointer;
+}
+
+/* One it may not: hatched out. It is not dimmed, because the companies in it are still read. */
+.war.paper .sector.barred {
+  background: repeating-linear-gradient(45deg, var(--tint) 0 3px, transparent 3px 7px), var(--shade);
+  border: 1px dashed var(--ink-faint);
+}
+
+.sector-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.sector-head b {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.1em;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+/* A sector sits on the board's wash and its own well (and a hatched-out one is darker still), so its small print is ink-soft. */
+.sector-head small { margin-left: auto; font-size: 11.5px; color: var(--ink-soft); white-space: nowrap; }
+
+.sector-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sector .empty {
+  padding: 6px 2px;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.sector.open .empty { color: var(--ink); font-style: normal; }
+
+/* A company: a slip laid on the plan, its left edge in its side's ink. It is pressed; the picked one is pressed in, ringed in gilt-edge. */
+.coy {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 6px;
+  width: 100%;
+  padding: 4px 7px 5px 9px;
+  text-align: left;
+}
+
+.paper .coy {
+  --side: var(--ours-ink);
+  --cut: var(--slip);
+  position: relative;
+  /* A measured column: the sans stays, set plain, not in the button's small capitals. */
+  font-family: var(--font-text);
+  font-variant-caps: normal;
+  letter-spacing: normal;
+  color: var(--ink);
+  background: var(--grain), color-mix(in srgb, var(--side) 6%, var(--slip));
+  border: 1px solid var(--rule);
+  border-radius: 1px;
+  box-shadow: 0 1px 0 var(--rule-soft), 0 2px 0 var(--press-foot);
+}
+
+.paper .coy::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  bottom: -1px;
+  width: 4px;
+  background: var(--side);
+  pointer-events: none;
+}
+
+.paper .coy:hover:not(:disabled) {
+  background: var(--grain), color-mix(in srgb, var(--side) 11%, var(--press-fill-hover));
+  border-color: var(--ink-soft);
+}
+
+/* Picked: the generic pressed-in look (.paper button.on) and its gilt-edge ring, kept on hover. */
+.paper .coy.on,
+.paper .coy.on:hover:not(:disabled) {
+  background: var(--grain), color-mix(in srgb, var(--side) 10%, color-mix(in srgb, var(--ink) 8%, var(--slip)));
+}
+
+/* Not yet fit to fight: dashed, flat. */
+.paper .coy.unready {
+  background: var(--tint);
+  border-style: dashed;
+  border-color: var(--ink-faint);
+  box-shadow: none;
+}
+
+.paper .coy.theirs { --side: var(--theirs-ink); padding-top: 3px; padding-bottom: 3px; }
+.sector.theirs { min-height: 0; }
+
+/* The slot a picked company is posted into: dashed in gilt-edge, with a pale gilt wash. */
+.paper .post-here {
+  width: 100%;
+  padding: 5px 6px;
+  font-family: var(--font-text);
+  font-variant-caps: normal;
+  letter-spacing: normal;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--gilt) 16%, var(--slip));
+  border: 1px dashed var(--gilt-edge);
+  border-radius: 1px;
+  box-shadow: inset 0 0 0 1px var(--slip), 0 2px 0 var(--press-foot);
+  cursor: pointer;
+}
+
+.paper .post-here:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--gilt-hi) 36%, var(--slip));
+  border-color: var(--gilt-edge);
+}
+
+.board-row:not(.line) .post-here { width: auto; flex: 1; min-width: 128px; }
+.sector.theirs .empty { padding: 2px; }
+
+.coy .unit-glyph { grid-row: span 2; }
+/* A company's name and rank may take a second line; neither is cut short (the board's columns are measured: coy 128). */
+.coy-name { grid-column: 2 / 4; font-size: 12.5px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.coy-men { font-size: 12px; font-variant-numeric: lining-nums tabular-nums; color: var(--ink-soft); }
+.coy-sub { font-size: 11px; line-height: 1.25; color: var(--ink-faint); }
+.coy .bar { grid-column: 1 / 4; height: 3px; margin-top: 3px; }
+.coy .bar.gold { height: 3px; }
+
+/* The bars of a company's strength and of its schooling: an ink trough, filled in ink (gilt is for what can be pressed). */
+.war.paper .bar {
+  background: var(--track);
+  border: 1px solid var(--rule);
+  border-radius: 1px;
+  box-sizing: border-box;
+}
+
+.war.paper .bar i { background: var(--ink-soft); border-radius: 0; }
+.war.paper .coy .bar { height: 6px; margin-top: 3px; }
+.war.paper .coy .bar i { background: var(--side); }
+.war.paper .coy-xp .bar { height: 9px; }
+.war.paper .coy-xp .bar i { background: var(--hatch); color: var(--ink-soft); }
+
+/* The orders for a wing: three stamped tabs. The one in force is pressed in with a gilt-edge ring (the generic .on). */
+.stance {
+  display: flex;
+  gap: 3px;
+  margin-top: 6px;
+}
+
+.paper .stance button {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 0 4px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  border-radius: 1px;
+}
+
+.coy-card { margin-top: 12px; }
+
+.coy-card-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.coy-card-head b { display: block; font-family: var(--font-display); font-size: 16px; font-weight: 600; }
+.coy-card-head small { display: block; font-size: 12px; color: var(--ink-faint); }
+.coy-card-head .quiet { margin-left: auto; }
+
+.coy-xp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.coy-xp .bar { flex: 1; margin: 0; }
+.coy-xp small { white-space: nowrap; }
+
+.coy-acts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.coy-acts > div { display: flex; flex-direction: column; gap: 4px; }
+.coy-acts small { font-size: 12px; color: var(--ink-faint); }
+.coy-acts .danger { margin-left: auto; }
+
+button.again { display: block; margin: 10px auto 0; }
+
+/*
+ * Under 1000px the plan has about 450px for three wings, so the board's paddings and the glyph give back room, and the
+ * stances (three tabs in a wing) are set without tracking: "Advance" still fits its tab whole.
+ */
+@media (max-width: 1000px) {
+  .war-col { padding-left: 12px; padding-right: 12px; }
+  .war.paper .board-side { padding: 6px 6px 7px; }
+  .board-row { gap: 5px; }
+  .war.paper .sector { padding: 5px 5px 6px; }
+  .paper .coy { padding: 4px 5px 5px 8px; column-gap: 5px; }
+  .war.paper .coy .unit-glyph { width: 22px; height: 22px; }
+  .war.paper .coy .unit-glyph svg { width: 13px; height: 13px; }
+  .stance { gap: 2px; margin-inline: -3px; }
+  /* The inner gilt line takes 3px a side, which a 44px tab cannot spare: the gilt is an underline here. */
+  .paper .stance button { font-size: 10.8px; letter-spacing: 0; box-shadow: inset 0 -2px 0 var(--gilt), 0 2px 0 var(--press-foot); }
+  .paper .stance button:not(.on):hover:not(:disabled) { box-shadow: inset 0 -2px 0 var(--gilt-hi), 0 3px 0 var(--press-foot); }
+}

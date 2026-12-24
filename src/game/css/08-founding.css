@@ -1,0 +1,315 @@
+/* ------------------------------------------------------------------ founding */
+
+/*
+ * The founding screen: whose city this will be. It covers everything, once, before there is a city. It is a dark umber
+ * table (the table veil at .80, no blur) with a short unrolled banner for the title and a deckled leaf for each people.
+ * The screen itself is not paper, so its own words are pale on the table; every leaf and the banner is.
+ */
+.found {
+  --table-ink: #efe4cb;
+  --table-ink-soft: #d9ccb0;
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px 14px;
+  overflow-y: auto;
+  background: var(--veil-deep);
+  animation: rise 0.25s ease-out;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--paper) 45%, transparent) transparent;
+}
+
+.found-head {
+  max-width: 660px;
+  text-align: center;
+}
+
+/* The banner: a short scroll, unrolled, with wooden rods top and bottom (the same border image as a scroll), and the title in ink. */
+.found-banner {
+  width: min(420px, 100%);
+  margin: 4px auto 6px;
+  padding: 5px 24px 7px;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 8px 1px;
+  border-image: var(--rollers-wood) var(--rollers-fit);
+  background: var(--scroll-bg);
+  background-clip: padding-box;
+  box-shadow: var(--shadow-leaf);
+}
+
+.found-head h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 46px;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  text-indent: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.found-head h1::first-letter {
+  color: var(--rubric);
+}
+
+.found-head p {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--table-ink-soft);
+}
+
+.found-head p + p {
+  margin-top: 8px;
+}
+
+.found-head .found-warn {
+  color: var(--bad);
+}
+
+.found-cards {
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  gap: 28px;
+  width: 100%;
+  max-width: 940px;
+}
+
+/*
+ * A people's leaf. Its tilt and its hover lift are one transform (--tilt), and the deal animation ends on that same
+ * rotation, so nothing snaps when it stops. --accent is the heritage ink for rules and the name; --accent-2 is its
+ * second ink, for rules and bands only. Neither is ever body text.
+ */
+.found-card {
+  --accent: #2b2218;
+  --accent-2: #7a4a14;
+  --tilt: -0.4deg;
+  --cut: var(--paper);
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper-bg);
+  background-clip: padding-box;
+  border: 1px solid transparent;
+  border-image: var(--deckle) 24 / 8px / 7px round;
+  border-radius: 0;
+  box-shadow: var(--shadow-leaf);
+  transform: rotate(var(--tilt));
+  transition: transform 0.16s ease-out, box-shadow 0.16s;
+  animation: found-deal 0.36s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+}
+
+.found-card:nth-child(2) { --tilt: 0.35deg; animation-delay: 0.08s; }
+.found-card:nth-child(3) { animation-delay: 0.16s; }
+
+@keyframes found-deal {
+  from { opacity: 0; transform: translateY(26px) rotate(calc(var(--tilt) - 1.1deg)); }
+  to { opacity: 1; transform: rotate(var(--tilt)); }
+}
+
+.found-card:hover {
+  box-shadow: 0 1px 0 rgba(43, 34, 24, 0.35), 0 16px 34px rgba(20, 12, 4, 0.55);
+  transform: translateY(-3px) rotate(var(--tilt));
+}
+
+/* Two Rivers: bitumen and red ochre. The Aegean: woad and fresco red. */
+.found-two-rivers { --accent: var(--her-two-rivers); --accent-2: var(--her-two-rivers-rule); }
+.found-aegean { --accent: var(--her-aegean); --accent-2: var(--her-aegean-rule); }
+
+/* Each field's ink, for the favoured field's rule (the same inks the discoveries screen gives its columns). */
+.found-card .tree-agriculture { --tree-ink: var(--tree-agriculture); }
+.found-card .tree-craft { --tree-ink: var(--tree-craft); }
+.found-card .tree-architecture { --tree-ink: var(--tree-architecture); }
+.found-card .tree-warfare { --tree-ink: var(--tree-warfare); }
+.found-card .tree-trade { --tree-ink: var(--tree-trade); }
+.found-card .tree-faith { --tree-ink: var(--tree-faith); }
+.found-card .tree-statecraft { --tree-ink: var(--tree-statecraft); }
+
+/* The skyline is an engraving pasted in the leaf: it keeps its own colours, in an inked frame, and is aged by one static overlay. */
+.found-art {
+  position: relative;
+  margin: 10px 10px 0;
+  aspect-ratio: 320 / 126;
+  border: 1px solid var(--ink);
+  outline: 1px solid var(--accent-2);
+  outline-offset: 2px;
+}
+
+.found-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Age: the grain and an 18% sepia radial, multiplied into the picture. Confined to this small box, static, never clickable. */
+.found-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--grain), radial-gradient(ellipse at 50% 45%, rgba(110, 72, 28, 0.06), rgba(110, 72, 28, 0.18));
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/*
+ * The heritage's trim, previewed (paper.css, "Heritage trim": .found-<id> sets the same tokens a city of that people has).
+ * Its seal is pressed into the corner of the picture, carrying the first epoch's numeral, in the shape and with the band that
+ * the top bar will wear; its divider is the fleuron rule over the facts. Both are decoration: nothing here can be pressed.
+ */
+.found-art::before {
+  content: 'I';
+  position: absolute;
+  z-index: 2;
+  right: 12px;
+  bottom: -15px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--seal-shape, var(--wax-shape));
+  font-family: var(--font-display);
+  font-size: 19px;
+  line-height: 1;
+  color: var(--seal-mark);
+  text-shadow: 0 1px 0 var(--wax-deep);
+  background: var(--seal-face, var(--wax-disc));
+  box-shadow: var(--wax-ring), 0 1px 2px color-mix(in srgb, var(--wax-deep) 55%, transparent);
+  pointer-events: none;
+}
+
+.found-tag {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+  background: var(--slip);
+  border: 1px solid var(--rule);
+  border-radius: 1px;
+  box-shadow: var(--shadow-slip);
+}
+
+.found-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 18px 14px;
+}
+
+.found-body h2 {
+  margin: 1px 0 6px;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 27px;
+  font-variant-caps: small-caps;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+
+/* The name's rule, in the second ink, a short band under it. */
+.found-body h2::after {
+  content: '';
+  display: block;
+  width: 64px;
+  height: 0;
+  margin-top: 3px;
+  border-top: 3px double var(--accent-2);
+}
+
+.found-body p {
+  margin: 0 0 6px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+/* The facts are a ruled list: a hairline between every pair. */
+.found-body dl {
+  flex: 1;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0 14px;
+  margin: 2px 0 10px;
+  padding-top: 18px;
+  background: var(--fleuron-rule);
+  background-position: center top, center top 6px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  align-content: start;
+}
+
+.found-body dt,
+.found-body dd {
+  padding: 2px 0;
+  border-top: 1px solid var(--rule-soft);
+}
+
+.found-body dt:first-of-type,
+.found-body dt:first-of-type + dd {
+  border-top: 1px solid var(--accent-2);
+}
+
+.found-body dt {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.1em;
+  color: var(--ink-faint);
+}
+
+.found-body dd {
+  margin: 0;
+  font-family: var(--font-body);
+  color: var(--ink);
+}
+
+.found-body dd b {
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline solid var(--tree-ink, var(--accent-2)) 2px;
+  text-underline-offset: 3px;
+}
+
+.found-foot {
+  max-width: 660px;
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: 13.5px;
+}
+
+/* On the table, so its words are pale; the button in it is an ordinary stamped tab. */
+.found-foot.paper {
+  color: var(--table-ink-soft);
+}
+
+.menu .whose {
+  font-size: 12.5px;
+  color: var(--ink-faint);
+}
+
+@media (max-width: 760px) {
+  .found-cards { flex-direction: column; align-items: center; }
+  .found-card { width: 100%; flex: none; }
+  .found-head h1 { font-size: 40px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .found, .found-card { animation: none; }
+  .found-card, .found-card:hover { transform: rotate(var(--tilt)); }
+}

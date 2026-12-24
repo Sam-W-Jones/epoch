@@ -1,0 +1,43 @@
+Colour-vision simulation, wave 5: Machado, Oliveira and Fernandes (2009) at severity 1.0, applied in linear sRGB; differences are CIEDE2000 between the simulated colours, contrast is WCAG on the ground named. Below about 10 two inks are hard to tell apart side by side. Script: computed, not filtered in the page.
+
+
+## odds (text on paper)
+contrast on ground   good: 5.8/5.5/6.0/5.8  fair: 5.8/6.0/5.6/5.8  poor: 5.8/6.7/5.3/5.8  grim: 8.3/10.0/7.5/8.0   (normal/protan/deutan/tritan)
+    good vs fair     dE2000  normal: 21.7  protan:  2.9  deutan:  4.7  tritan: 37.5
+    good vs poor     dE2000  normal: 38.8  protan:  4.5  deutan:  6.0  tritan: 43.8
+    good vs grim     dE2000  normal: 48.7  protan: 14.5  deutan:  5.2  tritan: 45.7
+    fair vs poor     dE2000  normal: 16.2  protan:  2.5  deutan:  1.5  tritan: 10.7
+    fair vs grim     dE2000  normal: 27.4  protan: 13.7  deutan:  6.8  tritan: 14.9
+    poor vs grim     dE2000  normal: 13.8  protan: 11.3  deutan:  8.3  tritan:  7.9
+
+## verdict stamps (text on paper)
+contrast on ground   won: 5.8/5.5/6.0/5.8  even: 5.8/6.0/5.6/5.8  lost: 6.2/8.0/5.5/6.0  yielded: 8.4/8.4/8.3/8.3   (normal/protan/deutan/tritan)
+     won vs even     dE2000  normal: 21.7  protan:  2.9  deutan:  4.7  tritan: 37.5
+     won vs lost     dE2000  normal: 50.8  protan:  9.1  deutan:  4.9  tritan: 47.5
+     won vs yielded  dE2000  normal: 23.7  protan: 15.1  deutan: 10.7  tritan: 32.4
+    even vs lost     dE2000  normal: 27.8  protan:  8.5  deutan:  0.6  tritan: 15.6
+    even vs yielded  dE2000  normal: 15.4  protan: 15.4  deutan: 15.0  tritan: 10.4
+    lost vs yielded  dE2000  normal: 23.4  protan:  7.9  deutan: 15.3  tritan: 22.0
+
+## board inks (rules and names)
+contrast on ground   ours: 6.2/5.7/6.7/5.9  theirs: 5.9/7.3/5.2/5.9   (normal/protan/deutan/tritan)
+    ours vs theirs   dE2000  normal: 38.9  protan: 39.9  deutan: 46.8  tritan: 56.1
+
+## board washes (10% over paper)
+contrast on ground   ours: 1.2/1.1/1.2/1.2  theirs: 1.2/1.2/1.2/1.2   (normal/protan/deutan/tritan)
+    ours vs theirs   dE2000  normal:  5.8  protan:  3.2  deutan:  3.8  tritan:  6.8
+
+## tablet pale sides (on char)
+contrast on ground   ours: 7.3/7.8/7.0/7.4  theirs: 7.3/6.9/7.6/7.2   (normal/protan/deutan/tritan)
+    ours vs theirs   dE2000  normal: 31.2  protan: 29.0  deutan: 33.9  tritan: 44.9
+
+## 3D soldiers
+    ours vs theirs   dE2000  normal: 43.0  protan: 44.8  deutan: 50.6  tritan: 70.6
+
+## risk 11: brick vs poor
+contrast on ground   brick: 4.9/5.7/4.5/4.9  poor: 5.8/6.7/5.3/5.8   (normal/protan/deutan/tritan)
+   brick vs poor     dE2000  normal:  5.1  protan:  4.3  deutan:  4.4  tritan:  4.1
+
+## risk 11: ours vs favour
+contrast on ground   ours: 6.2/5.7/6.7/5.9  favour: 4.9/4.5/5.3/4.7   (normal/protan/deutan/tritan)
+    ours vs favour   dE2000  normal:  5.5  protan:  5.9  deutan:  5.5  tritan:  5.6

@@ -1,0 +1,944 @@
+/* ------------------------------------------------------------------ fortune */
+
+.strip {
+  position: absolute;
+  left: 12px;
+  top: var(--topbar-h);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 320px;
+}
+
+/*
+ * The strip is a row of slips: small pieces of paper with a rule down the left in the ink of the card's kind. Each is
+ * pressable, so each stands up off the table (the slip shadow's hard under-edge) and lifts 1px when pointed at. They tilt
+ * by a fixed amount, which the hover and press keep (one transform, written with --tilt). The hand pill is the stamped tab.
+ */
+.strip .pill {
+  --cut: var(--slip);
+  --tilt: -0.4deg;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 12px 4px 6px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-variant-caps: normal;
+  letter-spacing: normal;
+  line-height: 1.3;
+  color: var(--ink-soft);
+  background: var(--grain), var(--slip);
+  border: 1px solid var(--rule-soft);
+  border-left: 4px solid var(--kind-ink, var(--ink-faint));
+  border-radius: 1px;
+  box-shadow: var(--shadow-slip);
+  text-align: left;
+  transform: rotate(var(--tilt));
+}
+
+.strip .pill:nth-child(even) { --tilt: 0.35deg; }
+
+.strip .pill:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--grain), var(--press-fill-hover);
+  border-color: var(--rule);
+  border-left-color: var(--kind-ink, var(--ink-faint));
+  box-shadow: var(--shadow-slip), inset 0 0 0 1px var(--gilt-hi);
+  transform: rotate(var(--tilt)) translateY(-1px);
+}
+
+.strip .pill:active:not(:disabled) {
+  box-shadow: var(--stamp-sink);
+  transform: rotate(var(--tilt)) translateY(1px);
+}
+
+.pill span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pill i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--ink-soft);
+}
+
+.pill i svg {
+  width: 18px;
+  height: 18px;
+}
+
+.pill.good i { color: var(--good); }
+.pill.bad i { color: var(--bad); }
+
+/* Three cards, fanned: the backs stay lapis, with a gilt line, because they are the cards' backs. */
+.pill i.cards {
+  position: relative;
+}
+
+.pill i.cards::before,
+.pill i.cards::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 14px;
+  border: 1.5px solid var(--ink-soft);
+  border-radius: 2px;
+  background: linear-gradient(#24376a, #121b38);
+  box-shadow: inset 0 0 0 1px var(--gilt);
+}
+
+.pill i.cards::before { transform: translateX(-3px) rotate(-12deg); }
+.pill i.cards::after { transform: translateX(3px) rotate(10deg); }
+
+/* The hand pill: a stamped tab (the ordinary button, in small capitals), with a gilt ring that pulses while a hand waits. */
+.strip .pill.hand-pill {
+  --tilt: 0deg;
+  padding: 4px 14px 4px 7px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.1em;
+  color: var(--ink);
+  background: var(--slip);
+  border: 1px solid var(--ink-soft);
+  border-radius: 2px;
+  box-shadow: var(--stamp);
+}
+
+.strip .pill.hand-pill:hover:not(:disabled) {
+  background: var(--press-fill-hover);
+  border-color: var(--ink);
+  box-shadow: var(--stamp-hover);
+}
+
+.strip .pill.hand-pill:active:not(:disabled) {
+  box-shadow: var(--stamp-sink);
+}
+
+.strip .pill.hand-pill.waiting {
+  animation: beckon-ring 1.6s ease-in-out infinite;
+}
+
+.pill.hand-pill.waiting i { color: var(--ink); }
+
+@keyframes beckon-ring {
+  0%, 100% { box-shadow: var(--stamp), 0 0 0 0 transparent; }
+  50% { box-shadow: var(--stamp), 0 0 0 4px color-mix(in srgb, var(--gilt) 60%, transparent); }
+}
+
+/* The hand lies on the table veil: a warm umber shadow over the city, no blur. Nothing here is a filter, mask or opacity on the cards or their ancestors, which would flatten the turn. */
+.hand {
+  position: absolute;
+  inset: calc(var(--topbar-h) - 8px) 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 12px 18px;
+  overflow-y: auto;
+  background: var(--veil);
+  animation: rise 0.2s ease-out;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--paper) 45%, transparent) transparent;
+}
+
+/* The heading is a leaf of its own: the veil over bright ground is too light for pale type. */
+.hand-head {
+  position: relative;
+  width: min(640px, calc(100% - 16px));
+  padding: 9px 24px 11px;
+  text-align: center;
+  background: var(--paper-bg);
+  background-clip: padding-box;
+  border: 1px solid transparent;
+  border-image: var(--deckle) 24 / 8px / 7px round;
+  box-shadow: var(--shadow-leaf);
+}
+
+.hand-head h2 {
+  margin: 2px 0 4px;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 27px;
+  font-variant-caps: small-caps;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+}
+
+.hand-head h2::first-letter {
+  font-size: 1.25em;
+  color: var(--rubric);
+}
+
+.hand-head p {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.hand-cards {
+  perspective: 1600px;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  gap: 14px;
+  width: 100%;
+  max-width: 1120px;
+}
+
+.hand-foot {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.hand.empty {
+  justify-content: center;
+}
+
+/*
+ * A card: the tarot on the table, and under it the reading, a parchment leaf. The card itself paints nothing, so the
+ * turn (.tarot, preserve-3d) has no flattening ancestor of mine; the leaf is a sibling of the tarot, never its ancestor.
+ */
+.fcard {
+  --kind: var(--gilt);
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  padding: 0 9px 14px;
+  animation: deal 0.34s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+}
+
+.fcard:nth-child(2) { animation-delay: 0.07s; }
+.fcard:nth-child(3) { animation-delay: 0.14s; }
+
+@keyframes deal {
+  from { opacity: 0; transform: translateY(26px) rotate(-1.5deg); }
+  to { opacity: 1; transform: none; }
+}
+
+/*
+ * Card kinds. --kind is the sky of the tarot and stays pastel; --kind-ink is its darker ink, for the suit marks, the
+ * reading's rule and a strip slip's edge. Literal hex, so that it reads the same inside and outside a .paper scope.
+ */
+.fcard, .pill, .entry, .annals li {
+  --kind-ink: #2b2218;
+}
+
+.entry { --kind: var(--gilt); }
+
+.kind-weather { --kind: #86bfe6; --kind-ink: var(--kind-weather-ink); }
+.kind-visitor { --kind: #e0b356; --kind-ink: var(--kind-visitor-ink); }
+.kind-windfall { --kind: #a3d68d; --kind-ink: var(--kind-windfall-ink); }
+.kind-trouble { --kind: #ff8f73; --kind-ink: var(--kind-trouble-ink); }
+.kind-scenario { --kind: #c9a8ee; --kind-ink: var(--kind-story-ink); }
+.kind-legendary { --kind: #ffe08a; --kind-ink: var(--kind-legend-ink); }
+.fcard.looms { --kind: #ff8f73; --kind-ink: var(--kind-trouble-ink); }
+
+/*
+ * The face of a card, laid out as a tarot card: parchment, an inked frame, the
+ * card's number at the head, its suit in the corners, one picture, and its
+ * name on the band beneath. Everything inside is sized from the card's height.
+ */
+.tarot {
+  --cut: var(--parch);
+  --tarot-h: clamp(232px, 33vh, 304px);
+  position: relative;
+  flex: none;
+  align-self: center;
+  height: var(--tarot-h);
+  aspect-ratio: 0.66;
+  margin: 14px 0 12px;
+  font-size: calc(var(--tarot-h) / 20);
+  transform-style: preserve-3d;
+  animation: turn 0.7s cubic-bezier(0.3, 0.7, 0.25, 1) 0.1s backwards;
+}
+
+.fcard:nth-child(2) .tarot { animation-delay: 0.24s; }
+.fcard:nth-child(3) .tarot { animation-delay: 0.38s; }
+
+@keyframes turn {
+  from { transform: rotateY(180deg); }
+  to { transform: none; }
+}
+
+.tarot-front, .tarot-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 0.6em;
+  backface-visibility: hidden;
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--murk) 55%, transparent), 0 0 0 1px color-mix(in srgb, var(--murk) 40%, transparent);
+}
+
+/* The back: lapis and a gold lattice, with a sun at the middle. It is dark, so its ink is the light one. */
+.tarot-back {
+  --ink: #f0e6d2;
+  transform: rotateY(180deg);
+  display: grid;
+  place-items: center;
+  border: 0.4em solid var(--parch);
+  background:
+    repeating-linear-gradient(45deg, color-mix(in srgb, var(--gilt) 30%, transparent) 0 1px, transparent 1px 0.7em),
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--gilt) 30%, transparent) 0 1px, transparent 1px 0.7em),
+    linear-gradient(#24376a, #121b38);
+}
+
+.tarot-back i {
+  width: 34%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--gilt);
+  background:
+    radial-gradient(circle, var(--gilt) 0 26%, transparent 27%),
+    repeating-conic-gradient(var(--gilt) 0 7deg, transparent 7deg 22.5deg),
+    #121b38;
+}
+
+.tarot-front {
+  padding: 0.42em;
+  color: var(--sepia);
+  background:
+    radial-gradient(ellipse at 28% 16%, color-mix(in srgb, var(--wash) 40%, transparent), transparent 58%),
+    radial-gradient(ellipse at 84% 92%, rgba(110, 80, 30, 0.2), transparent 55%),
+    linear-gradient(var(--parch), var(--parch-deep));
+}
+
+.tarot-frame {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1.5px solid var(--sepia);
+  border-radius: 0.34em;
+  box-shadow: inset 0 0 0 0.16em var(--parch), inset 0 0 0 calc(0.16em + 1px) color-mix(in srgb, var(--sepia) 60%, transparent);
+}
+
+.tarot-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5em 0.72em 0.3em;
+}
+
+.tarot-top b {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 1.02em;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-indent: 0.14em;
+}
+
+.tarot .pip {
+  display: block;
+  width: 0.86em;
+  height: 0.86em;
+  color: var(--kind-ink);
+}
+
+.tarot .pip svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The picture: an arched window on a sky of the card's own colour, rays behind the figure and ground under it. */
+.tarot-art {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 0.6em;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1.5px solid var(--sepia);
+  border-radius: 50% 50% 0.2em 0.2em / 24% 24% 0.2em 0.2em;
+  background:
+    linear-gradient(transparent 0 79%, color-mix(in srgb, var(--sepia) 70%, transparent) 79% 80%, color-mix(in srgb, var(--kind) 34%, var(--parch-deep)) 80%),
+    radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--parch) 92%, transparent) 0 22%, transparent 56%),
+    repeating-conic-gradient(from 2.5deg at 50% 46%, color-mix(in srgb, var(--sepia) 11%, transparent) 0 5deg, transparent 5deg 10deg),
+    linear-gradient(color-mix(in srgb, var(--kind) 70%, var(--parch)), color-mix(in srgb, var(--kind) 20%, var(--parch)) 80%);
+}
+
+.tarot-art svg {
+  width: 56%;
+  height: auto;
+  aspect-ratio: 1;
+  margin-bottom: 12%;
+  color: var(--sepia);
+  filter: drop-shadow(0 0.1em 0 color-mix(in srgb, var(--wash) 45%, transparent));
+}
+
+.tarot-art em {
+  position: absolute;
+  left: 50%;
+  bottom: 0.38em;
+  transform: translateX(-50%);
+  padding: 0.12em 0.7em;
+  font-style: normal;
+  font-size: max(8.5px, 0.6em);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sepia);
+  background: var(--parch);
+  border: 1px solid var(--sepia);
+  border-radius: 1em;
+}
+
+.fcard.looms .tarot-art em {
+  color: #fbeee0;
+  background: #a02b1c;
+  border-color: #5e150c;
+}
+
+.tarot-title {
+  display: grid;
+  align-content: center;
+  min-height: 3.5em;
+  padding: 0.36em 0.5em 0.46em;
+  text-align: center;
+}
+
+.tarot-title h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.74em;
+  line-height: 1.18;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--sepia);
+}
+
+.tarot-title small {
+  display: block;
+  margin-top: 0.3em;
+  font-size: max(8px, 0.56em);
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--sepia) 66%, transparent);
+}
+
+/* A legend is printed on gold. */
+.kind-legendary .tarot-front {
+  background:
+    radial-gradient(ellipse at 28% 16%, color-mix(in srgb, var(--wash) 55%, transparent), transparent 55%),
+    linear-gradient(135deg, #f6e6a8, #dcb954 48%, #f4e3a0 70%, #cda847);
+}
+
+.kind-legendary .tarot-art {
+  background:
+    linear-gradient(transparent 0 79%, color-mix(in srgb, var(--sepia) 70%, transparent) 79% 80%, #d9bb62 80%),
+    radial-gradient(circle at 50% 46%, #fff7d6 0 22%, transparent 58%),
+    repeating-conic-gradient(from 2.5deg at 50% 46%, rgba(120, 84, 10, 0.3) 0 5deg, transparent 5deg 10deg),
+    linear-gradient(#f3d77c, #fbf0c4 80%);
+}
+
+/* The reading: a parchment leaf under the tarot, ruled at the head in the ink of the card's kind. */
+.reading {
+  --tilt: -0.4deg;
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 19px 14px 14px;
+  background: var(--paper-bg);
+  background-clip: padding-box;
+  border: 1px solid transparent;
+  border-image: var(--deckle) 24 / 8px / 7px round;
+  box-shadow: var(--shadow-leaf);
+  transform: rotate(var(--tilt));
+}
+
+.fcard:nth-child(even) .reading { --tilt: 0.35deg; }
+
+.reading::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 7px;
+  height: 0;
+  border-top: 3px double var(--kind-ink);
+  pointer-events: none;
+}
+
+.reading .text {
+  margin: 0 0 10px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+/* What looms is a problem: a ruled-margin note in the loss ink. */
+.reading .loom-note {
+  margin: 0 0 10px;
+  padding: 6px 9px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.4;
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 7%, transparent);
+  border-left: 3px solid var(--bad);
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+}
+
+/* An answer is a ruled box. */
+.reading .option {
+  padding: 9px 10px 10px;
+  background: var(--tint);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+}
+
+.option button.primary {
+  margin-top: 8px;
+}
+
+.option .price {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+/* After a card is played its grade is told, in the odds inks; before, nothing marks one. */
+.grade.g0 { --g: var(--odds-grim); }
+.grade.g1 { --g: var(--odds-fair); }
+.grade.g2 { --g: var(--odds-good); }
+
+/* What in the city an answer turns on: never how it is likely to go. */
+.bearing {
+  margin-bottom: 8px;
+}
+
+.bearing-note {
+  margin: 0 0 6px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.factors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 13px;
+}
+
+/* A factor is an underlined term: a good-ink tick and a solid underline when the city has it, a ring and a dashed one when it has not. */
+.paper .factor {
+  padding: 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--ink-soft);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  text-decoration: underline dashed var(--ink-soft) 1px;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.paper .factor.trait {
+  color: var(--ink);
+  text-decoration: underline solid var(--rule) 1px;
+}
+
+.paper .factor.on {
+  color: var(--ink);
+  background: none;
+  text-decoration: underline solid var(--odds-good) 1.5px;
+}
+
+.factor .mark {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 4px;
+  vertical-align: -1px;
+  color: var(--ink-soft);
+}
+
+.factor .mark.on { color: var(--odds-good); }
+
+/* What each grade of an answer would bring, best first. Nothing marks one, so the names are plain ink. */
+.grades {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.grade-row {
+  --g: var(--ink);
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  gap: 8px;
+  align-items: baseline;
+  padding-top: 5px;
+  border-top: 1px solid var(--rule-soft);
+}
+
+.grade-row > b {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 14px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.08em;
+  color: var(--g);
+}
+
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.lines li {
+  padding-left: 13px;
+  position: relative;
+  color: var(--ink-soft);
+}
+
+.lines li::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 0.55em;
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: var(--ink-faint);
+}
+
+.lines li.good { color: var(--good); }
+.lines li.good::before { background: var(--good); }
+.lines li.bad { color: var(--bad); }
+.lines li.bad::before { background: var(--bad); }
+
+/* What came of a card: a passage on parchment, edged by how it went, with the grade stamped under it. */
+.hand.report {
+  justify-content: center;
+  perspective: 1600px;
+}
+
+.fcard.big {
+  flex: none;
+  width: min(480px, 100%);
+  max-width: none;
+  padding: 0 9px 18px;
+}
+
+.fcard.big.g0 { --edge: #b4492f; }
+.fcard.big.g1 { --edge: #b08a2e; }
+.fcard.big.g2 { --edge: #4f8a3f; }
+
+.fcard.big .tarot {
+  --tarot-h: clamp(250px, 38vh, 350px);
+}
+
+.fcard.big .telling {
+  --tilt: -0.3deg;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 17px 22px 16px 28px;
+  background: var(--paper-bg);
+  background-clip: padding-box;
+  border: 1px solid transparent;
+  border-image: var(--deckle) 24 / 8px / 7px round;
+  box-shadow: var(--shadow-leaf);
+  transform: rotate(var(--tilt));
+}
+
+.fcard.big .telling::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  background: var(--edge, #b08a2e);
+  pointer-events: none;
+}
+
+.fcard.big .how {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.14em;
+  color: var(--rubric);
+}
+
+.fcard.big .outcome {
+  margin: 6px 0 12px;
+  font-family: var(--font-body);
+  font-size: 16.5px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+/* The grade is a stamp: one word in a double-ruled box, in its odds ink. Not pressable, so it carries no under-edge. */
+.fcard.big .grade {
+  align-self: center;
+  margin: 2px 0 12px;
+  padding: 3px 18px 2px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 19px;
+  letter-spacing: 0.16em;
+  text-indent: 0.16em;
+  text-transform: uppercase;
+  color: var(--g);
+  background: color-mix(in srgb, var(--g) 6%, transparent);
+  border: 3px double var(--g);
+  transform: rotate(-2deg);
+}
+
+.fcard.big .lines {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+/* The chronicle: a scroll, parchment between two wooden rollers, as the side panel is. */
+.panel.chronicle {
+  left: 12px;
+  width: 400px;
+}
+
+.panel.chronicle.paper {
+  padding: 9px 18px 11px;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 8px 1px;
+  border-image: var(--rollers-wood) var(--rollers-fit);
+  border-radius: 0;
+  background: var(--scroll-bg);
+  background-clip: padding-box;
+  box-shadow: var(--shadow-leaf);
+  scrollbar-color: color-mix(in srgb, var(--ink) 35%, transparent) transparent;
+}
+
+/* The close × keeps its place: the padding box now starts 7px lower. */
+.panel.chronicle.paper > button.close {
+  top: 1px;
+}
+
+.entry {
+  display: flex;
+  gap: 10px;
+  padding: 7px 0;
+}
+
+.entry + .entry {
+  border-top: 1px solid var(--rule-soft);
+}
+
+/* What it came to, in a ruled margin: good ink for a gain, loss ink for a trouble. */
+.entry.good { border-left: 2px solid var(--good); padding-left: 8px; }
+.entry.bad { border-left: 2px solid var(--bad); padding-left: 8px; }
+
+/* A thumbnail is the card in small: the shared parchment, an inked frame, and the kind's sky. */
+.entry > i, .annals li > i {
+  --cut: var(--parch);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 46px;
+  border-radius: 2px;
+  color: var(--sepia);
+  background: linear-gradient(color-mix(in srgb, var(--kind) 38%, var(--parch)), var(--parch-deep));
+  box-shadow: inset 0 0 0 2px var(--parch), inset 0 0 0 3px color-mix(in srgb, var(--sepia) 70%, transparent), 0 2px 5px color-mix(in srgb, var(--murk) 40%, transparent);
+}
+
+.entry > i svg, .annals li > i svg {
+  width: 20px;
+  height: 20px;
+}
+
+.entry > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.entry b {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 15.5px;
+  color: var(--ink);
+}
+
+.entry small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.paper.panel .entry p {
+  margin: 4px 0 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.aspects {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 2px;
+}
+
+.aspect {
+  display: grid;
+  grid-template-columns: 62px 1fr 34px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: help;
+}
+
+/* A mark is a hatched bar in a 1px ink trough. */
+.paper .aspect .bar {
+  height: 8px;
+  margin: 0;
+  background: var(--tint);
+  border: 1px solid var(--ink-soft);
+  border-radius: 0;
+}
+
+.paper .aspect .bar i {
+  color: var(--ink-soft);
+  background: var(--hatch);
+  border-radius: 0;
+}
+
+.aspect b {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.annals {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.annals li {
+  display: flex;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--rule-soft);
+}
+
+.annals small {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.1em;
+  color: var(--ink-faint);
+}
+
+.annals b {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.paper.panel .annals p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+/* What the dawn brought, in one line above the hand: a slip. */
+.dawn-line {
+  --tilt: 0.3deg;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 3px 14px;
+  max-width: 760px;
+  margin: 0;
+  padding: 7px 16px;
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  color: var(--ink-soft);
+  background: var(--grain), var(--slip);
+  border: 1px solid var(--rule-soft);
+  border-radius: 1px;
+  box-shadow: var(--shadow-slip);
+  transform: rotate(var(--tilt));
+}
+
+.dawn-line b {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.16em;
+  color: var(--rubric);
+}
+
+.dawn-line .good { color: var(--ink); }
+.dawn-line .bad { color: var(--bad); }
+
+@media (max-width: 1140px) {
+  .hand-cards { gap: 8px; }
+  .fcard { padding: 0 8px 10px; }
+  .reading { padding: 19px 11px 11px; }
+  .reading .text { font-size: 13px; }
+  .reading .option { padding: 7px 8px 8px; }
+  .grade-row { grid-template-columns: 64px 1fr; gap: 6px; }
+}
+
+@media (max-width: 820px) {
+  .hand-cards { flex-direction: column; align-items: center; }
+  .fcard { flex: none; width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fcard, .tarot, .hand, .strip .pill.hand-pill.waiting { animation: none; }
+}
+
