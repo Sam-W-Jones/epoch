@@ -20,13 +20,16 @@ import { column, drystone, olive, pithoi, pitchedRoof } from './parts';
 interface Rect { x0: number; x1: number; z0: number; z1: number }
 type Out = Pick<BuildingModel, 'core' | 'smoke' | 'lamp'>;
 
-export function buildFarm(level: number, seed: number, prevLevel: number, site: Pick<ModelSite, 'w' | 'd'>): BuildingModel {
+export function buildFarm(level: number, seed: number, prevLevel: number, site: Pick<ModelSite, 'w' | 'd' | 'ground'>): BuildingModel {
   const g = new Geo();
   const rng = new Rng(seed);
   const fresh = freshness(level, prevLevel);
   // Half the plot, less a margin, so nothing sits on its edge.
   const hw = site.w / 2 - 0.4, hd = site.d / 2 - 0.4;
-  const out = stageOf(level) === 0 ? barleyPlot(g, rng, level, fresh, hw, hd) : farmstead(g, rng, level, fresh, hw, hd);
+  // On a town lot or a bank the plot is smaller than the farm was drawn for: what is placed by a constant is brought inside it.
+  // On a field, in a wood, on a pit, and wherever the ground is not given, the farm is drawn exactly as it always was.
+  const tight = site.ground === 'lot' || site.ground === 'river';
+  const out = stageOf(level) === 0 ? barleyPlot(g, rng, level, fresh, hw, hd) : farmstead(g, rng, level, fresh, hw, hd, tight ? site.w / 2 - OLIVE_REACH : undefined);
   return { geometry: g.build(), partCount: g.partCount, ...out };
 }
 
@@ -38,12 +41,26 @@ function field(g: Geo, rng: Rng, r: Rect, ripe: number, animated: boolean): void
   cropRows(g, { x0: r.x0 + 0.15, x1: r.x1 - 0.15, z0: r.z0 + 0.1, z1: r.z1 - 0.1 }, ripe, rng, (row) => g.part(row, animated));
 }
 
-/** A row of olive trees along x, each its own part. */
-function oliveRow(g: Geo, rng: Rng, x0: number, x1: number, z: number, animated: boolean): void {
+/** How far an olive's crown reaches from its trunk, for keeping it inside a small plot. */
+const OLIVE_REACH = 1.1;
+
+/**
+ * A row of olive trees along x, each its own part. With a `bound`, no trunk stands past it; a tree that has to be
+ * moved in, and would then stand on top of one that did not move, is left off whole (its random draws are still taken).
+ */
+function oliveRow(g: Geo, rng: Rng, x0: number, x1: number, z: number, animated: boolean, bound?: number): void {
   const n = Math.max(2, Math.floor((x1 - x0) / 2.6) + 1);
+  const xs = Array.from({ length: n }, (_, i) => x0 + ((x1 - x0) * i) / (n - 1));
+  const moved = (x: number): boolean => bound !== undefined && Math.abs(x) > bound;
   for (let i = 0; i < n; i++) {
-    const x = x0 + ((x1 - x0) * i) / (n - 1);
-    g.part(() => olive(g, x + rng.range(-0.2, 0.2), 0, z + rng.range(-0.12, 0.12), rng.range(2.3, 2.65), rng), animated);
+    const x = xs[i] as number;
+    const crowded = moved(x) && xs.some((o) => !moved(o) && Math.abs(o - Math.min(bound as number, Math.max(-(bound as number), x))) < 1.0);
+    g.part(() => {
+      const jx = rng.range(-0.2, 0.2), jz = rng.range(-0.12, 0.12), height = rng.range(2.3, 2.65);
+      if (crowded) return;
+      const px = x + jx;
+      olive(g, bound === undefined ? px : Math.min(bound, Math.max(-bound, px)), 0, z + jz, height, rng);
+    }, animated);
   }
 }
 
@@ -158,14 +175,14 @@ function press(g: Geo, rng: Rng, px: number, bz: number, Z0: number, animated: b
 
 // ---------------------------------------------------------------- stage B
 
-function farmstead(g: Geo, rng: Rng, level: number, fresh: Fresh, hw: number, hd: number): Out {
+function farmstead(g: Geo, rng: Rng, level: number, fresh: Fresh, hw: number, hd: number, bound?: number): Out {
   const X0 = -hw, Z0 = -hd;
   const yardX1 = X0 + 7.4;
   const wallZ = hd - 0.22, wallX = hw - 0.22;
 
   // The barley, riper and thicker, the olives behind it, and the wall round them.
   field(g, rng.fork(11), { x0: yardX1 + 0.5, x1: hw - 0.7, z0: Z0 + 2.6, z1: hd - 0.85 }, 0.7, fresh(3));
-  oliveRow(g, rng.fork(13), yardX1 + 1.6, hw - 1.9, Z0 + 1.3, fresh(3));
+  oliveRow(g, rng.fork(13), yardX1 + 1.6, hw - 1.9, Z0 + 1.3, fresh(3), bound);
   const walls = rng.fork(14);
   g.part(() => drystone(g, [yardX1 + 0.2, wallZ], [wallX, wallZ], 0, 0.8, walls), fresh(3));
   g.part(() => drystone(g, [wallX, wallZ - 0.35], [wallX, Z0 + 0.3], 0, 0.8, walls), fresh(3));

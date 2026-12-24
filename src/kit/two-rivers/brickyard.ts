@@ -42,7 +42,7 @@ export function buildBrickyard(level: number, seed: number, prevLevel = 0): Buil
   mouldingTable(g, rng, tx, tz, fresh(first));
   g.part(() => jarCluster(g, tx - 1.6, 0, tz + 0.3, 3, rng), fresh(first));
   // Chopped straw, to bind the clay.
-  const [hx, hz] = stage === 0 ? [-2.6, -2.5] : [4.7, 2.3];
+  const [hx, hz] = stage === 0 ? [-2.6, -2.5] : [4.2, 2.3];
   g.part(() => g.cyl(hx, 0, hz, 0.75, 0.1, 0.65, 8, Pal.thatch, { surf: Surf.Reed, smooth: true, noCaps: true }), fresh(first));
 
   const model: BuildingModel = { geometry: g.build(), core: { x: tx, z: tz, w: 3.0, d: 2.0, h: 1.4 }, partCount: 0 };
@@ -120,7 +120,7 @@ function kilns(g: Geo, rng: Rng, level: number, fresh: Fresh, tx: number, tz: nu
   g.part(() => {
     for (let i = 0; i < 8; i++) {
       const y = 0.08 + Math.floor(i / 4) * 0.14, z = -0.55 + (i % 4) * 0.15;
-      g.strut([-5.4, y, z], [-4.4, y, z - 0.1], 0.13, vary(Pal.timber, 0.15, more.next()));
+      g.strut([-5.1, y, z], [-4.1, y, z - 0.1], 0.13, vary(Pal.timber, 0.15, more.next()));
     }
   }, fresh(3));
   // Brick fired hard and red, stacked to cool.
@@ -134,15 +134,15 @@ function kilns(g: Geo, rng: Rng, level: number, fresh: Fresh, tx: number, tz: nu
     smoke.push([k2x, vent2, k2z]);
     // A roof over the stacks, and the stacks grown to fill it.
     g.part(() => {
-      for (const [px, pz] of [[0.75, -1.3], [4.85, -1.3], [0.75, 0.15], [4.85, 0.15]] as const) g.strut([px, 0, pz], [px, 2.3, pz], 0.12, Pal.timberDark);
+      for (const [px, pz] of [[0.75, -1.3], [4.65, -1.3], [0.75, 0.15], [4.65, 0.15]] as const) g.strut([px, 0, pz], [px, 2.3, pz], 0.12, Pal.timberDark);
     }, fresh(4));
-    g.part(() => slab(g, [0.5, 2.3, 0.45], [5.1, 2.3, 0.45], [5.1, 2.55, -1.6], [0.5, 2.55, -1.6], 0.16, Pal.thatch, Surf.Reed), fresh(4));
+    g.part(() => slab(g, [0.5, 2.3, 0.45], [4.9, 2.3, 0.45], [4.9, 2.55, -1.6], [0.5, 2.55, -1.6], 0.16, Pal.thatch, Surf.Reed), fresh(4));
     g.part(() => {
       g.box(1.9, 1.0, -0.6, 1.5, 0.55, 0.85, vary(Pal.firedBrick, 0.06, more.next()), { surf: Surf.Brick });
       g.box(3.9, 0.7, -0.55, 1.1, 0.6, 0.8, vary(Pal.firedBrick, 0.06, more.next()), { surf: Surf.Brick });
     }, fresh(4));
     g.part(() => cart(g, -0.65, 0, 1.0, -Math.PI / 2, more, { load: 'bricks' }), fresh(4));
-    g.part(() => g.box(3.3, 0, -3.6, 4.2, 0.9, 0.3, tint(Pal.mudbrick, 0.95), { surf: Surf.Brick, grime: 1, taper: [1, 0.85] }), fresh(4));
+    g.part(() => g.box(3.1, 0, -3.6, 3.8, 0.9, 0.3, tint(Pal.mudbrick, 0.95), { surf: Surf.Brick, grime: 1, taper: [1, 0.85] }), fresh(4));
     return { core: { x: -2.0, z: -2.15, w: 5.2, d: 3.6, h: 3.5 }, smoke, lamp: [kx, 0.6, kz + r + 0.6] };
   }
   return { core: { x: kx, z: kz, w: r * 2 + 0.5, d: r * 2 + 0.5, h: 3.4 }, smoke, lamp: [kx, 0.6, kz + r + 0.6] };

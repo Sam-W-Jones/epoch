@@ -2,7 +2,7 @@
 
 *This brief builds section 3 of the city critique (stages 1 to 6 of "the plan I would build") and replaces `docs/PLAN.md` section 7.1 where that section says what stands today. It comes after stage R1b (`docs/briefs/R1b-one-engagement.md`) and before the Northern heritage. Where this brief and PLAN 7.1 disagree, this brief wins; everything in R1 and R1b that is not named here still holds. Root: `C:/Users/sam/Modelling/AI/personal/Epoch/epoch`; every path below is under it. "The lead" in this brief is the chat that hands it out.*
 
-*Line numbers. Every line number in this brief cites the committed tree, HEAD, commit 040148a, read with `git show HEAD:<path>`. Stage R1b is being built in the working tree while this is written and will move many of them. For every file R1b changes, the function or constant is named beside the number: go by the name. The lead refreshes the numbers after R1b lands and before wave 1 starts.*
+*Line numbers. Every line number in this brief cites the committed tree, HEAD, commit af3ec0a (R1b as committed), read with `git show HEAD:<path>`. The brief was first written against 040148a, while R1b was being built; the lead refreshed every number against R1b as committed on 2026-12-23, before wave 1. Where a function or constant is named beside a number, go by the name if they ever disagree.*
 
 *What was run for this brief. Nothing was built or run in the repository. The fit figures, the seat table, the map changes and the code given verbatim in sections 3.1 and 3.2 were checked on a scratch copy of the committed tree, outside the repository. Four verifiers then checked the brief against the committed tree on scratch copies of their own, and their corrections are in the text: what they measured is in sections 10.2 and 10.4, and what was and was not checked is in "Not verified" near the end.*
 
@@ -18,6 +18,59 @@ Written by the lead on 2026-12-23, after the four checks and the fixes. They ove
 6. **Shares, the market step and first levels.** The shares of 0.6 and 0.75 stand and are measured. The market step stays a flat 0.03 this stage. First levels in number stay the cheapest roofs and aspect points this stage; the owner is told, and the measurement says how far it goes.
 7. **`LIFT` 0.15** is judged in the lead's look A; a figure for each people is the remedy if the valley's yards look too proud.
 8. **Before wave 1** the lead refreshes the line numbers against R1b as built and checks section 4.5's figures against R1b's code.
+
+**The lead's rulings after R1b landed (2026-12-23).** Every line number was refreshed against af3ec0a and section 4.5's figures recomputed with R1b's `PLAIN` 1.1 (the rows of 4.5 are already corrected). These settle what the check raised:
+
+9. **`byWeight` written out by hand.** Besides `src/core/city.ts`, a `ContestRecord` or `Forecast` is written out in full in `readContest` (`src/core/save.ts`), `forecastOf` (`src/core/contest.ts`) and `made()` (`tests/contest.test.ts:632-638`). All three are core's: core adds `byWeight` to each in wave 5 (`false` in `made()`), so `npx tsc --noEmit` is clean after wave 5.
+10. **The telling of a win by weight.** The passage stays three sentences and reads as a won day (`ends.won`); the words "by weight" are in the verdict row and in `telling.notes` only, as section 3.6 says. No matter gets a new ending. Core also updates the `Telling.notes` doc comment and excepts a `byWeight` record from the `notes` assertion in `tests/contest.test.ts` (near line 511).
+11. **"Opens a way" and "Adds to a way" are read against the city** (city-ui, wave 4), now that a site may hold a second market or a twentieth storehouse. "Opens a way: X" shows only while the city lacks that thing for X (`lacksOf`), and "Adds to a way: X" only while the city does not yet have it (`has`); otherwise the line is left out.
+12. **The day's one-line summary** (`resultLine` in `src/game/ui/Round.tsx`) reads "Won by weight against {them}" for a `byWeight` record (round-ui, wave 6), beside the verdict row and the choosing-screen line of sections 3.6 and 8.6.
+13. **The re-based example cities of section 4.5** (eight storehouses, fourteen houses) follow ruling 2 and stand. Appendix rows that speak of the old counts are history.
+14. **The new contract checks in `Heritage`'s constructor** go after R1b's checks of the ways (`src/data/heritage.ts`, after the foe and way checks), throwing in the same manner.
+
+**The owner's ruling on the hand (2026-12-23), built in this stage.** The owner: "you should not be allowed to take none of the 3 cards for the hand; you must choose one".
+
+15. **The hand is a choice of one card.** Fortune's hand can no longer be passed: the player plays one card, one way, and the others are passed over as they are today (a card that looms is then on its way). The one exception is a hand none of whose answers the city can pay for (about one card in six has a price on every answer): then, and only then, the hand may be let go, as `passHand` does today. Who builds it:
+    - **Core, wave 3:** `City.canPass()` (OK only when the hand holds no answer `canPlay` allows, else "Choose one of the cards."); `passHand` refuses through it; the save is unchanged. In `tests/helpers.ts` (core's in wave 3) every place that passes a hand plays one instead: the scripted player's `hands` option keeps `'play'` and loses `'pass'`, `'play'` takes the best playable answer even when its value is not positive, and the plain loops (`while (city.state.fortune.hand) city.passHand()`) become a helper `answerHand(city)` that plays the first answer it can, or passes when `canPass` allows. Core brings its own test files (`round`, `contest`, `ways`, `open`) onto it, and adds tests of the rule: a hand with a playable answer cannot be passed; a hand with none can; playing one card still passes the others over and a looming one is on its way.
+    - **City-ui, wave 4:** `src/game/ui/Fortune.tsx` loses the "Take none" button. When `canPass` allows it, one quiet button takes its place, reading "The city can pay for none of these: let them go".
+    - **Tests, wave 4:** `tests/fortune.test.ts` and `tests/economy.test.ts` come onto `answerHand` and the rule; the pace figures of section 10.2 are taken with hands played, since a hand can no longer be passed. The README's step 2 and `docs/PLAN.md` are the lead's.
+    - **Pace.** Playing a card every round moves the pace. The tests chat takes the "before" figures of wave 2a both with hands passed (R1b as it stands) and with hands played, so the change of this ruling is seen apart from the open ground's. A pace that moves by more than a round is reported, not tuned.
+
+**The lead's rulings after wave 2a (2026-12-24).**
+
+16. **The storehouse's first rank stays at 5.** The balanced player reaches five storehouses at level 2 on 3 of 10 seeds on each map, and only in rounds 25 to 27 of thirty: a small, late reward (`eat -0.05`, `insight 40`) for a well-stocked city. No other rank is reached. The counts are measured again in wave 4, with the ground open and hands played.
+17. **The pace with hands played** (ruling 15) is the stage's new baseline. By terms the balanced player enters the second epoch a round sooner (valley 9, worst 10; bay 10, worst 11), inside the pace test's eight to twelve rounds; by arms much sooner. The "before" figures of section 10.2 are the hands-played ones.
+
+18. **The owner's ruling on bar 3 (2026-12-24): the fairer comparison.** Measured as written, the control `lots` already wins about twice as often as the balanced city by terms (2.0 valley, 2.15 bay, hands played). But a balanced city that meets by terms every day is not a balanced city playing well. Bar 3's balanced city is now the balanced player choosing, each day, the open way the forecast likes best (its outlook in words, and on a tie the higher win share). A specialist winning more often is the point of odd cities, and the contest is not weakened for it. Bar 3 itself stands: no odd city wins more than twice as often as that balanced city. The tests chat adds the way-choosing balanced player in wave 4 (a `way: 'best'` option of `scriptedPlayer`, adding only) and reports both comparisons, the old one beside the new. Ruling 3's measurement is redone on it, and ruling 4 (whether sub-stage 6 is built) is judged on the new comparison.
+
+**The lead's first look (A), 2026-12-24: passed.** Both peoples pass `tests/ground.test.ts` with their away pairs on (120 of 120). In the gallery and in the game nothing is cut through or floats, the decks stand over the water and the yards on the ground, the bay quarry's away form reads as a stone yard, and the farms off their fields read as small farms. The pits, the lane between the valley's pits and the ziggurat, river-1 and river-3, field-3, and the courts on the bay's fields are as the brief says.
+
+19. **What wave 2b left to the look stands as built.** The lift stays at 0.15; `seatModel` raises `core` by it and does not shrink it for `keep`; the away quarry's scaffold over bare ground stands; the valley farm on the bank at level 4 has no palms (none fits without standing on a bin or the shaduf); the gallery's bank ground is its own stand-in. Wave 3 is open.
+
+**The lead's rulings after wave 3 (2026-12-24).** Wave 3 is accepted. tsc has one error (`tests/economy.test.ts:183`, `hands: 'pass'`, ruling 15's); 744 pass and 13 fail, all in the tests chat's files: the 9.2 list, ruling 15's four in `fortune` and two in `economy`, and two in `army`. A review against sections 3.3 to 3.5, 5 and 9.8 found no fault in the code.
+
+20. **Wave 3's loose ends.**
+    - The pace test answers each hand with the best playable answer (`playBest`): it is ruling 17's balanced player. Answered with the first payable answer, it leaves its bounds (13 and 14), which says only that a careless hand is slow.
+    - `tests/army.test.ts` "pays for a battle…" (295) and "gets nothing for losing…" (349): `contendBy` now answers a hand before the contest, after the test took its snapshot of the stores. The tests chat answers the hand before the snapshot in wave 4; no figure is tuned.
+    - Core's legend check in `tests/open.test.ts` (a legend on allowed ground is never refused for its ground, since an empty city cannot store 534 brick) stands.
+    - Core tightens five of its own tests, which claim more than they check: within each group of `options()`, legends first and then the pack's order, and `under` read; a field that comes before a lot in staffing (a map reordered in the test); the better market placed second in the map; a load and a rout raise no `quarter` event and leave `quarters()` as it was; a hand of priced answers that looms, passed, is on its way (a card made in the test).
+    - `goals.ts:6` ("Fields lie outside the wall…") and the garden's "in the middle of the town" stay: the first says where a farm's home is, the second is the story.
+    - The fortune screen's head line (`Fortune.tsx:49`, "Play one card, one way, or none of them.") becomes "Play one card, one way." (the conditional sentence after it stays). City-ui's, in wave 4, with ruling 15's button.
+
+**The lead's rulings after wave 4 (2026-12-24).** Wave 4 is accepted: tsc clean, 833 tests pass and none is skipped, the build works. The lead's look B passed: the panel's three groups, the away rows, a built site off its ground, the barter card of two markets, the quarter block, the fortune screen's head line, and its "let them go" button shown only when the city can pay for nothing.
+
+21. **Two fixes from look B** (city-ui): the progress line writes a rank's leading "The" in lower case ("At 5 they are called the breadbasket."); a quarter chip shows the whole rank name or the ◆ alone, never a name cut short, and the bar does not wrap at 1280 or 1000 with two quarters held.
+22. **Bar 3, by ruling 18's comparison, passes with room:** against the balanced player choosing its way (43.0% valley, 42.0% bay) the odd cities win 1.21 to 1.36 times as often, and inside-out 0.34. Against the balanced player by terms they win 2.01 to 2.30 times, as the control `lots` does, so none of that is this stage's. Before ruling 4 is settled, the tests chat counts the days sub-stage 6 would turn for each city (a scratch count, nothing built), so the room is measured with the edge, not guessed.
+23. **Sub-stage 6 is built (ruling 4).** The tests chat's count (2026-12-24, `R2-tests-weight-count.md` in the notes folder; a first approximation that leaves out the halved spoils and the missing settlers): with the edge, the city of shrines would win 68.0% of its days in the valley and 67.0% in the bay, 1.58 and 1.60 times the balanced player choosing its way. The city of markets would win 62.0% and 59.3%, 1.44 and 1.41 times. No other city turns a day: the balanced players, `lots` and inside-out hold no second rank, and a city of granaries or of farms is almost never overwhelming. Every turned day came by awe or by trade. That is clear room under twice, and the edge is narrow where it should be: it rewards the two quarters that can be both held and overwhelming. The constants are as section 3.6 gives them; nobody tunes them. Wave 6's tests part three measures the edge built, knock-on included. If an odd city then reaches 1.8 times the balanced player choosing its way, the lead takes it to the owner with `WEIGHT_SPOILS` as the lever.
+
+**The lead's rulings after wave 5 (2026-12-24).** Wave 5 is accepted: tsc clean, 841 pass, the build works. A review against sections 3.6, 8.6 and 9.13 found no fault in the code. Over 2,047 pairings of city, neighbour and matter, the forecast and 500 seeded days each agree to within sampling noise (largest gap z = 2.1). Only `odd.test.ts` moves: shrines 68.7% and 67.0% (1.60 times the balanced player choosing its way), markets 62.0% and 59.3% (1.44 and 1.41), as ruling 23's count foretold.
+
+24. **Seven shrines that have learnt nothing may still win by weight, now and then.** Section 3.6 says such a city "does not win by weight either". The review found it does, a little: in 10 of 124 pairings its forecast holds a part by weight of 0.05 to 0.11, all against the weakest neighbours in matters where awe is at home. The rule stands as built, and that sentence of 3.6 is history: the city has had to raise seven shrines past their first level, which is being one thing, and against the weakest neighbour at home its faith is overwhelming whatever it has learnt. Nothing is tuned.
+25. **Core tightens two of its tests in `tests/contest.test.ts`.** "With the trial lost is not won" never meets a day that is even with the trial lost, so dropping `trial?.result === 'won'` from `contend` passes. Build such a day outright. "Over one already held moves it as half a win does" starts the held rival at 60, where the cap could not bite. Start it where the cap would bite (90).
+
+**The lead's third look (C), 2026-12-24: passed.** From the tests chat's Two Rivers save (seed 2, round 16, ten shrines, the Sea Lords over the boundary stones), played by awe: the choosing pane carries the weight line, the setting-out shows nothing of the outcome, and the sheet reads "Won by weight" with "The day itself was even. The spoils are halved." The ledger shows 48 food, 24 brick and 16 favour, half of the forecast's full win, with no settlers, and the notes end with the telling's sentence. Wave 6 is accepted: tsc clean, 843 tests pass, bar 3 asserted on ruling 18's comparison (shrines 1.60 on both maps, markets 1.44 and 1.41).
+
+26. **One older slip, put right in this stage:** the ledger's "the goodwill your singers won" (R1b's) names who went, singers or elders (round-ui).
 
 The owner asked for this, and it is the measure of the stage:
 
@@ -47,7 +100,7 @@ Two names used throughout. "The valley" is the Land of Two Rivers (`two-rivers`,
 - **Home ground pays, other ground does not forbid.** A farm on a town lot or among the trees gives three fifths of what it gives on a field, on the bank three quarters, on the clay two fifths. A woodcutter or a brickyard gives three quarters on a field and two fifths on any other ground that is not its own. Houses, shrines, stores and markets give the same anywhere. The panel shows the figure for this site before the player builds.
 - **Two pairings have a name and give more**: a shrine among the trees, and a market at the water.
 - **Markets in number.** A city may have several. They trade at the rate of the best, and give 3% more for every trade for each further market that has its hands, up to the cap that stands today. The first level of a market costs timber only, so a city with no brickyard can still buy brick.
-- **Quarters.** Four, seven or ten shrines past their first level, four or seven storehouses, three or six markets, four woodcutters, three brickyards, five or seven farms, nine or twelve houses: each makes a named quarter with a standing bonus. A named banner shows in the top bar and in the panel. A city that reaches none of these counts loses nothing.
+- **Quarters.** Four, seven or ten shrines past their first level, five or eight storehouses, three or six markets, four woodcutters, three brickyards, five or seven farms, eleven or fourteen houses: each makes a named quarter with a standing bonus. A named banner shows in the top bar and in the panel. A city that reaches none of these counts loses nothing.
 - **Hands matter.** A building with no hands counts half toward what the city is known for. Spamming buildings the city cannot staff no longer inflates it.
 - **The city that is one thing** (the last sub-stage, which the lead may cut): a city that holds the second rank of a quarter, and whose strength in the way that quarter feeds is overwhelming, wins an even day "by weight", for half the spoils.
 - **The balanced city of today is all but untouched**: its buildings look as they looked and yield what they yielded. What does change for it is listed in sections 2 and 3.2 and is small: its market's first level costs 80 timber and no brick; two bank sites of the valley stand 2 m further west; the scatter of reeds, trees and stones round it is drawn afresh; and a building of its own that has no hands counts half toward what the city is known for.
@@ -58,14 +111,14 @@ Two names used throughout. "The valley" is the Land of Two Rivers (`two-rivers`,
 
 | Where (HEAD) | What |
 |---|---|
-| `src/core/city.ts:463`, in `canBuild` | the test `b.kind !== def.kind` and its refusal "A ... cannot be built on this ground." |
-| `src/data/heritage.ts:176-178`, `buildingsFor` | the equality of kinds: it becomes the table of section 4.1 |
-| `src/core/save.ts:83`, in the plots loop of the reader | the line that drops a building whose kind is not the plot's; and with it the import at `save.ts:1` (`import type { BuildingDef } from '../data/buildings';`), which line 83 alone uses |
+| `src/core/city.ts:464`, in `canBuild` | the test `b.kind !== def.kind` and its refusal "A ... cannot be built on this ground." |
+| `src/data/heritage.ts:191-193`, `buildingsFor` | the equality of kinds: it becomes the table of section 4.1 |
+| `src/core/save.ts:86`, in the plots loop of the reader | the line that drops a building whose kind is not the plot's; and with it the import at `save.ts:1` (`import type { BuildingDef } from '../data/buildings';`), which line 86 alone uses |
 | `src/game/ui/SidePanel.tsx:41-43`, the empty-site branch | the list drawn from `h.buildingsFor(def.kind)` as one full card each |
 | `src/game/weather.ts:227`, `hearthOf` | the reading of "any built lot" as "a house" |
 | both packs' `buildings.ts`, the market (valley line 79, bay line 83) | `unique: true`; and the brick in its first level's cost |
-| `src/core/city.ts:507`, `canDemolish` | the words `&& ps.building !== 'market'`, which are dead once the market is not unique |
-| `src/game/describe.ts:103`, `modLines` | the singular "The market gives": it becomes "Markets give" (section 3.4) |
+| `src/core/city.ts:508`, `canDemolish` | the words `&& ps.building !== 'market'`, which are dead once the market is not unique |
+| `src/game/describe.ts:104`, `modLines` | the singular "The market gives": it becomes "Markets give" (section 3.4) |
 | `tests/city.test.ts:34-42, 55-60, 309-322`, `tests/cards.test.ts:41-54` | the expectations that pin the restriction (section 9.12 says what each becomes) |
 
 **Stays**:
@@ -365,7 +418,7 @@ refusal(id: BuildingId, kind: PlotKind): string | null {
 
 `heritage.ts` imports `GROUND`, `type PairingId` and `type Under` from `./ground`, and `QUARTERS`, `type QuarterId` and `type QuarterWords` from `./quarters`. Neither new file imports `heritage.ts`.
 
-The constructor checks the contract and throws, as it does for foes (`heritage.ts:152-156`): for every building of the pack, `GROUND[b.id][b.kind] === 1`; for every `QuarterId`, `pack.quarters[id].ranks.length === QUARTERS[id].length`; every `PairingId` and both `Under` values have their words. `buildingsFor` (176-178) is left as it is in this sub-stage; section 3.3 changes it.
+The constructor checks the contract and throws, as it does for foes (`heritage.ts:158-162`): for every building of the pack, `GROUND[b.id][b.kind] === 1`; for every `QuarterId`, `pack.quarters[id].ranks.length === QUARTERS[id].length`; every `PairingId` and both `Under` values have their words. `buildingsFor` (191-193) is left as it is in this sub-stage; section 3.3 changes it.
 
 `src/data/buildings.ts` (core), two comments. `BuildingDef.kind` is line 69 and has no comment today (line 67 is the comment on `many`, and stays): above line 69 goes `/** The ground it is at home on. Where else it may stand, and what it gives there, is in ground.ts. */`. And the comment on `PlotKind` at line 33, "which decides what can stand on it", becomes `/** What kind of ground a plot is. What can stand on it, and what it gives there, is in ground.ts. */`. Nothing else in that file changes.
 
@@ -458,7 +511,7 @@ What that leaves to be looked at (section 10.3, A): at level 2 the side run of t
 - **the deck**, under a house, storehouse, shrine or market on the bank: a platform from 0.3 m inside the site's back edge to `DECK` (3.5 m) beyond its front edge, and `DECK_SIDE` (0.3 m) wider than the site on each side. In the valley it is planks on piles over the water (the ground under its outer edge falls to 1.8 m below the site, and a little over half of its reach is over water). In the bay the beach runs 4 m beyond the site before the sea, so the platform is a stone terrace built out over the sand (the sand falls 0.7 to 0.8 m, inside the terrace's 1.3 m of stone);
 - **the yard**, under any building but the farm on a field, and under any building but the farm and the brickyard on a clay bed or outcrop: a court of beaten earth over the whole rectangle, which covers the tilled soil or the dug clay that is baked into the terrain. It covers the rectangle and no more: the baked tint fades out beyond it, 0.6 m round a field and 2.5 to 3 m round a pit, so a fringe of tilled soil about 0.4 m wide and a halo of dug clay remain round the court. That is accepted and looked at (section 10.3, A). On a field the yard has a fence or wall across each end and a few things at its east end.
 
-Both rise before the building (`joinModels` orders the parts), both are re-laid when the building is rebuilt at its third level and stand untouched when it is only added to (they follow `freshness`, so the scene's test for a rebuild, `hasStanding` at `src/game/scene.ts:980-984`, reads the joined model rightly), and the building is lifted by `LIFT` so that it stands on them. `LIFT` is 0.15 m because the ground inside a site is not flat in the bay: it rises above the site's origin by up to 0.11 m (field-4; field-1 0.09, field-2 0.08, shore-1 0.07, shore-3 0.06), and a court lower than that lets the tilled soil show through it in patches. The valley is level to 0.01 m. The price is that a prop of a lifted building that stands outside the court hovers by 0.15 m: on the valley's clay beds the storehouse reaches up to 0.71 m beyond the yard, the dwelling 0.70 m and the market 0.65 m. The lead looks at those three (section 10.3, A); if they read wrong the remedy is a `LIFT` for each people, 0.05 in the valley and 0.15 in the bay, which this brief does not build. The four recipes, whole. Joined to every seated building on every site, at every level, they pass the fit rules (checked on the scratch copy, with `LIFT` at 0.15).
+Both rise before the building (`joinModels` orders the parts), both are re-laid when the building is rebuilt at its third level and stand untouched when it is only added to (they follow `freshness`, so the scene's test for a rebuild, `hasStanding` at `src/game/scene.ts:1187-1191`, reads the joined model rightly), and the building is lifted by `LIFT` so that it stands on them. `LIFT` is 0.15 m because the ground inside a site is not flat in the bay: it rises above the site's origin by up to 0.11 m (field-4; field-1 0.09, field-2 0.08, shore-1 0.07, shore-3 0.06), and a court lower than that lets the tilled soil show through it in patches. The valley is level to 0.01 m. The price is that a prop of a lifted building that stands outside the court hovers by 0.15 m: on the valley's clay beds the storehouse reaches up to 0.71 m beyond the yard, the dwelling 0.70 m and the market 0.65 m. The lead looks at those three (section 10.3, A); if they read wrong the remedy is a `LIFT` for each people, 0.05 in the valley and 0.15 in the bay, which this brief does not build. The four recipes, whole. Joined to every seated building on every site, at every level, they pass the fit rules (checked on the scratch copy, with `LIFT` at 0.15).
 
 `src/kit/two-rivers/deck.ts` (NEW, kit-valley):
 
@@ -633,7 +686,7 @@ export function buildModel(id: BuildingId, level: number, seed: number, prevLeve
 
 with `import { underOf } from '../../data/ground';`, `import { joinModels, LIFT, seatModel } from '../seat';`, and the pack's own `SEATS`, `buildDeck` and `buildYard`. On home ground `underOf` gives null and there is no seat, so the model is returned untouched.
 
-**The scene** (valley). `src/game/scene.ts:243`, where the `PlotView` is made: the site context gains `ground: def.kind, cx: def.cx, cz: def.cz`. That is the whole change to `scene.ts`; `model()` (685-687) already passes the context. `src/game/weather.ts:225-231`, `hearthOf`: the filter becomes "a plot whose building is `'house'` and whose level is above 0", whatever its kind:
+**The scene** (valley). `src/game/scene.ts:303`, where the `PlotView` is made: the site context gains `ground: def.kind, cx: def.cx, cz: def.cz`. That is the whole change to `scene.ts`; `model()` (888-890) already passes the context. `src/game/weather.ts:225-231`, `hearthOf`: the filter becomes "a plot whose building is `'house'` and whose level is above 0", whatever its kind:
 
 ```ts
 const houses = this.map.plots.filter((p) => { const ps = city.plot(p.id); return ps?.building === 'house' && ps.level > 0; });
@@ -652,7 +705,7 @@ Nothing else in the gallery changes.
 
 All of this is core's but the panel (section 6) and the words (section 8).
 
-**Where a building may be founded.** `src/core/city.ts:454-467`, `canBuild`. Line 463 goes. In its place:
+**Where a building may be founded.** `src/core/city.ts:455-468`, `canBuild`. Line 464 goes. In its place:
 
 ```ts
 const why = this.heritage.refusal(building, def.kind);
@@ -661,7 +714,7 @@ if (why) return no(why);
 
 The order of the refusals is otherwise as now: no such plot; ground not yet open; something already stands here; no such building; **the ground** (this one); only one of these; only fortune can offer this; then `canRaise`. The refusal strings are those of `Heritage.refusal` (section 3.1), listed with examples in section 8.1.
 
-`src/data/heritage.ts:176-178`, `buildingsFor(kind)`: the filter becomes `this.standsOn(id, kind)`, and the result is ordered with the buildings at home on that kind first, then the rest, each group in the pack's order.
+`src/data/heritage.ts:191-193`, `buildingsFor(kind)`: the filter becomes `this.standsOn(id, kind)`, and the result is ordered with the buildings at home on that kind first, then the rest, each group in the pack's order.
 
 `src/core/city.ts`, new, for the panel:
 
@@ -695,11 +748,11 @@ Which buildings are listed, for a plot of kind `k`:
 
 So a land site lists its home buildings, the away buildings, and as closed rows the fishery and any water legend held: seven buildings to found, and up to two town legends. A bank site lists the fishery (and a water legend held), then the house, farm, storehouse, shrine and market, and as closed rows the woodcutter, the brickyard and any town legend held: six to found, and one water legend.
 
-**What it yields there.** `src/core/city.ts:377-433`, `computeEconomy`. Three changes, and section 3.4 adds a fourth:
+**What it yields there.** `src/core/city.ts:378-434`, `computeEconomy`. Three changes, and section 3.4 adds a fourth:
 
-1. each entry of `working` (declared at line 388, filled at 399) also carries `ground: this.heritage.yieldOn(ps.building, p.kind)`;
-2. the sort at line 401 becomes `working.sort((a, b) => a.order - b.order || b.ground - a.ground || a.index - b.index);`. This is "within a staffing order, hands go by effective yield first": of two farms, the one on a field is staffed before the one on a town lot; of two shrines, the one in the grove first. A city with every building on its home ground is staffed exactly as today, because every `ground` is 1. **It closes the trap inside one staffing order only.** Across orders nothing changes: farms are order 1, so a barley plot on a town lot at 0.6 still takes its three hands before a woodcutter at home (order 3), a brickyard (4) or a shrine (5). That is left so on purpose: to staff away trades last would starve a city whose farms are all away, which is worse. The panel says it (section 6.1), and it bites only when hands are short, after a muster or a famine;
-3. the output line (416) and the knowledge line (417) multiply by `w.ground`:
+1. each entry of `working` (declared at line 389, filled at 400) also carries `ground: this.heritage.yieldOn(ps.building, p.kind)`;
+2. the sort at line 402 becomes `working.sort((a, b) => a.order - b.order || b.ground - a.ground || a.index - b.index);`. This is "within a staffing order, hands go by effective yield first": of two farms, the one on a field is staffed before the one on a town lot; of two shrines, the one in the grove first. A city with every building on its home ground is staffed exactly as today, because every `ground` is 1. **It closes the trap inside one staffing order only.** Across orders nothing changes: farms are order 1, so a barley plot on a town lot at 0.6 still takes its three hands before a woodcutter at home (order 3), a brickyard (4) or a shrine (5). That is left so on purpose: to staff away trades last would starve a city whose farms are all away, which is worse. The panel says it (section 6.1), and it bites only when hands are short, after a muster or a famine;
+3. the output line (417) and the knowledge line (418) multiply by `w.ground`:
 
 ```ts
 for (const r of RESOURCES) gross[r] += ((w.def.output?.[r] ?? 0) * more + extra[r]) * share * w.ground;
@@ -708,7 +761,7 @@ knowledge += extra.knowledge * share * w.ground;
 
 The figure scales everything the building produces by working (its own output, and what discoveries and quarters make "every farm" give). It does not touch housing, storage, the favour cap, growth or a market's rate: town buildings yield the same anywhere, and their cells are 1.
 
-**A building with no hands counts half.** `src/core/fortune.ts`, beside `aspectOf` (140-142). One new function, and `aspects` (149-167) and `thingsFor` (`src/core/contest.ts:202-217`) both read their buildings through it, so the two cannot disagree:
+**A building with no hands counts half.** `src/core/fortune.ts`, beside `aspectOf` (140-142). One new function, and `aspects` (149-167) and `thingsFor` (`src/core/contest.ts:264-279`) both read their buildings through it, so the two cannot disagree:
 
 ```ts
 /** What a building with nobody in it counts for, as a share of what it would. */
@@ -729,29 +782,29 @@ hands  = 1                                         when city.economy.staff[plot]
 rank   = FURTHER_MARKET for every market but the best; 1 for the best and for everything else
 ```
 
-"The best market" is the one of the highest level; of several, the first in the map's order. `aspects` adds `weight` to `out[aspect]` for each entry in place of its own loop over plots (159-165). `thingsFor` pushes `{ thing: { kind: 'building', building, level }, weight }` for each entry of the aspect in place of its own loop (209-215). Discoveries and mastery count as now.
+"The best market" is the one of the highest level; of several, the first in the map's order. `aspects` adds `weight` to `out[aspect]` for each entry in place of its own loop over plots (159-165). `thingsFor` pushes `{ thing: { kind: 'building', building, level }, weight }` for each entry of the aspect in place of its own loop (271-277). Discoveries and mastery count as now.
 
-A building needing hands and having none counts half; with half its hands, three quarters. A dwelling, the wall and the monument need no hands and count in full. A damaged building counts in full, as today: a rout should not punish twice. Because soldiers are not in the fields (`computeEconomy`, 403-405), a city that musters every hand now also loses a little of its faith and order while they are under arms. That is meant, and it is measured: the balanced player that meets by terms is never short of hands, so section 10.2 also runs the one that meets by arms, which is short on most days.
+A building needing hands and having none counts half; with half its hands, three quarters. A dwelling, the wall and the monument need no hands and count in full. A damaged building counts in full, as today: a rout should not punish twice. Because soldiers are not in the fields (`computeEconomy`, 404-406), a city that musters every hand now also loses a little of its faith and order while they are under arms. That is meant, and it is measured: the balanced player that meets by terms is never short of hands, so section 10.2 also runs the one that meets by arms, which is short on most days.
 
 **The save** is in section 5.
 
 ### 3.4 Sub-stage 4: markets in number
 
 - Both packs' `buildings.ts` (kit-valley: `src/data/heritages/two-rivers/buildings.ts:79, 82`; kit-bay: `src/data/heritages/aegean/buildings.ts:83, 86`): the market loses `unique: true`, and its first level's cost `{ timber: 60, brick: 20 }` becomes `{ timber: 80 }`. Nothing else in the market changes. A city with no brickyard can now found a market and barter for brick; its second level still asks brick (50), which it buys.
-- `src/core/city.ts`, `computeEconomy`. New constant beside `MAX_BARTER` (line 62): `/** What each further market with its hands adds to the rate. */ const MARKET_STEP = 0.03;`. `MAX_BARTER` gains `export`, for the panel (section 6.2). In the first loop (398) the rate of the plot's own market includes its pairing: `barter = Math.max(barter, def.barter ? def.barter + (pairingOf(ps.building, p.kind)?.barter ?? 0) : 0);`. In the staffing loop, `if (w.def.barter) traders += share;` with `let traders = 0` before it. The result (427) becomes:
+- `src/core/city.ts`, `computeEconomy`. New constant beside `MAX_BARTER` (line 63): `/** What each further market with its hands adds to the rate. */ const MARKET_STEP = 0.03;`. `MAX_BARTER` gains `export`, for the panel (section 6.2). In the first loop (399) the rate of the plot's own market includes its pairing: `barter = Math.max(barter, def.barter ? def.barter + (pairingOf(ps.building, p.kind)?.barter ?? 0) : 0);`. In the staffing loop, `if (w.def.barter) traders += share;` with `let traders = 0` before it. The result (428) becomes:
 
 ```ts
 barter: barter > 0 ? Math.min(MAX_BARTER, Math.max(MIN_BARTER, barter + MARKET_STEP * Math.max(0, traders - 1) + mods.barter)) : 0,
 ```
 
 So the rate is the best market's own rate, plus 0.03 for each further market's worth of hands, up to the cap of 0.95 that stands today. One market gives today's rate whether or not it has its hands. Ten market stalls with their hands give 0.5 + 0.27 = 0.77. **The cap is reached early, and that is today's rule, not this stage's**: in the valley one great market is already at 0.95 with three discoveries a trading city makes (0.8, and 0.05 each from Wandering Traders, Envoys and Weights & Measures, the last of which is the discovery that opens the great market); and in the first epoch six markets reach it, with three of them at level 2 (the quarter's first rank), the best of those on the bank, and the two first-tier discoveries (0.65, 0.1, five steps of 0.03 and the quarter's 0.05). Past the cap a further market, or a market's upgrade, adds to what the city counts toward trade and nothing to its rate. So the panel says when the rate is at its cap (section 6.2), and the market quarter gives goods as well as rate (section 4.4), which the cap cannot void. Whether an upgrade should also raise the step is the lead's (section 10.4). A damaged market is not in `working`: it still lends its own rate, as any market does, and adds nothing to `traders`.
-- `src/core/city.ts:507`, `canDemolish`: `&& ps.building !== 'market'` is deleted. A market is now an ordinary building: it can be pulled down as before, and a rout can damage it (`damage`, line 1417, skips only what is unique or a legend). That changes which building some seeded routs damage: section 9 names the tests.
+- `src/core/city.ts:508`, `canDemolish`: `&& ps.building !== 'market'` is deleted. A market is now an ordinary building: it can be pulled down as before, and a rout can damage it (`damage`, line 1440, skips only what is unique or a legend). That changes which building some seeded routs damage: section 9 names the tests.
 - Toward trade, the city's best market counts as today (1.5 a level) and every other market a third of that (`FURTHER_MARKET`, section 3.3). Without this, six great markets would count 36 toward trade against a hardest neighbour's 10 or so, and "by trade" would be won by any merchant city on its first roll. With it they count 16. Shrines and storehouses in number are not damped: several of each could already be built before this stage (thirteen town lots take thirteen shrines today), they count half as much a level as a market, and section 10.2 measures them.
-- `src/game/describe.ts:74, 100`, `modLines`: `def.unique ? 'produces' : 'produce'` and `'costs' : 'cost'` now read "Markets produce" and "Markets cost" by themselves. Line 103 is changed by city-ui: "The market gives {n}% more for every trade" becomes "Markets give {n}% more for every trade" (and "less" as now), since a city may have several. No pack has a line that depended on the singular: the kit chats check their people's `techs.ts` for a sentence that reads wrong and report it.
+- `src/game/describe.ts:75, 101`, `modLines`: `def.unique ? 'produces' : 'produce'` and `'costs' : 'cost'` now read "Markets produce" and "Markets cost" by themselves. Line 104 is changed by city-ui: "The market gives {n}% more for every trade" becomes "Markets give {n}% more for every trade" (and "less" as now), since a city may have several. No pack has a line that depended on the singular: the kit chats check their people's `techs.ts` for a sentence that reads wrong and report it.
 
 ### 3.5 Sub-stage 5: quarters
 
-A quarter is **derived, never stored**: it is a reading of how many buildings of a lineage stand at `QUARTER_LEVEL` (2) or above, wherever they stand, damaged or not, with hands or without. Nothing about it is saved. The data is `QUARTERS` (section 3.1); the names and words are in section 8.3; section 4.4 is the table. Hands cannot be asked of it: `get mods()` reads the quarters, and `computeEconomy`, which hands the workers out, reads `mods` (lines 384-430), so a quarter that waited on staffing would go round in a circle. A building earns its place by its upgrade, which costs goods, and seven magazines nobody works in still hold the name.
+A quarter is **derived, never stored**: it is a reading of how many buildings of a lineage stand at `QUARTER_LEVEL` (2) or above, wherever they stand, damaged or not, with hands or without. Nothing about it is saved. The data is `QUARTERS` (section 3.1); the names and words are in section 8.3; section 4.4 is the table. Hands cannot be asked of it: `get mods()` reads the quarters, and `computeEconomy`, which hands the workers out, reads `mods` (lines 385-431), so a quarter that waited on staffing would go round in a circle. A building earns its place by its upgrade, which costs goods, and seven magazines nobody works in still hold the name.
 
 `src/core/city.ts` (core), new:
 
@@ -772,8 +825,8 @@ quarters(): QuarterHeld[];
 
 `rank` is the number of entries of `QUARTERS[id]` whose `at` is at most `count`.
 
-- `get mods()` (365-375): after the loop over standing buildings, `for (const q of this.quarters()) if (q.rank > 0) addMods(totals, QUARTERS[q.id][q.rank - 1]?.mods);`. A higher rank replaces the lower: only the held rank's `mods` are added. The totals are thrown away whenever the city changes, as now, so a quarter comes and goes with the buildings.
-- A new member of `CityEvent` (line 150): `| { type: 'quarter'; quarter: QuarterId; rank: number; from: number }`. In `raise` (583-596) and in `demolish` (598-618): take `this.quarters()` before the plot is changed and again after `this.changed()`, and for each quarter whose rank differs push the event, after the `built` or `demolished` event. Nothing else raises it.
+- `get mods()` (366-376): after the loop over standing buildings, `for (const q of this.quarters()) if (q.rank > 0) addMods(totals, QUARTERS[q.id][q.rank - 1]?.mods);`. A higher rank replaces the lower: only the held rank's `mods` are added. The totals are thrown away whenever the city changes, as now, so a quarter comes and goes with the buildings.
+- A new member of `CityEvent` (line 151): `| { type: 'quarter'; quarter: QuarterId; rank: number; from: number }`. In `raise` (584-597) and in `demolish` (599-619): take `this.quarters()` before the plot is changed and again after `this.changed()`, and for each quarter whose rank differs push the event, after the `built` or `demolished` event. Nothing else raises it.
 
 Why from the second level. A reed hut costs 20 timber and a reed shrine 40. If a first level counted, four shrines' worth of bonus would cost 160 timber, and the strongest line would be a field of first levels that never upgrades, which is also the look this stage must not produce (section 7). A building earns its place in a quarter by its first upgrade.
 
@@ -787,7 +840,7 @@ This is the last sub-stage. It is built only after the lead has read the measure
 
 > When the way throws an aspect, the day would be **even**, the way's own trial was **won**, the city holds **the second rank or better of the quarter whose buildings count toward that aspect**, and the city's figure in that trial is **overwhelming**, the day is won "by weight", and what the win brings is halved.
 
-Which quarter stands behind which way, by `aspectOf` (`src/core/fortune.ts:140-142`): seven shrines for awe (faith), seven storehouses for terms (order), six markets for trade, seven farms for bounty (plenty), twelve houses for great works. The woodcutter's and the brickyard's quarters have one rank and count toward craft, which no way throws. By arms and by learning there is no win by weight.
+Which quarter stands behind which way, by `aspectOf` (`src/core/fortune.ts:140-142`): seven shrines for awe (faith), eight storehouses for terms (order), six markets for trade, seven farms for bounty (plenty), fourteen houses for great works. The woodcutter's and the brickyard's quarters have one rank and count toward craft, which no way throws. By arms and by learning there is no win by weight.
 
 In `src/core/contest.ts`, beside `HOME`:
 
@@ -818,18 +871,18 @@ export function weighty(city: City, way: WayDef): boolean {
 
 `mine` and `theirs` are the trial's own figures as R1b section 5 works them out (`throwOf + backingOf + HOME` against `resistanceOf`).
 
-**Why the quarter, and not the figure alone.** The first draft of this rule asked only that the figure be overwhelming, and reckoned that five shrines would not reach it and seven would. That was wrong, because it counted three to five discoveries where the trees hold far more. Counted from the packs at HEAD: the first tier of faith is worth 6 (five discoveries, one of three ranks) and its mastery 2, the second tier 5 and 2; so a learned city has 8 toward faith in the first epoch and 15 in the second before it builds a shrine. Three shrines at level 2 make 12.5, which is overwhelming against Ubara. Against Karum in the second epoch 15 is overwhelming with no temple at all. Against Keshur, the hardest, three temples do it. The same holds by terms (the valley's statecraft is worth 16, the bay's 14) and by trade (14 and 16, and three bands), where one great market is enough against every neighbour that is not proud of its trade. So an overwhelming figure is what learning gives, not what being one thing gives, and no pair of constants excludes three shrines with a full tree and still admits seven with half of one. The quarter is what says "this city is one thing": it is counted in buildings past their first level, a rounded city never holds its second rank, and it makes "five shrines do not, seven do" true by construction. `overwhelming` stays as the second condition, so that a city of seven shrines that has learnt nothing of its gods does not win by weight either.
+**Why the quarter, and not the figure alone.** The first draft of this rule asked only that the figure be overwhelming, and reckoned that five shrines would not reach it and seven would. That was wrong, because it counted three to five discoveries where the trees hold far more. Counted from the packs at HEAD: the first tier of faith is worth 6 (five discoveries, one of three ranks) and its mastery 2, the second tier 5 and 2; so a learned city has 8 toward faith in the first epoch and 15 in the second before it builds a shrine. Three shrines at level 2 make 12.5, which is overwhelming against Ubara. Against Karum in the second epoch 15 is overwhelming with no temple at all. Against Keshur, the hardest, three temples do it. The same holds by terms (the valley's statecraft is worth 16, the bay's 14) and by trade (14 and 16, and three bands), where one great market is enough against every neighbour that is not proud of its trade but the two greatest, Dur-Sharri and The Lion Gate. So an overwhelming figure is what learning gives, not what being one thing gives, and no pair of constants excludes three shrines with a full tree and still admits seven with half of one. The quarter is what says "this city is one thing": it is counted in buildings past their first level, a rounded city never holds its second rank, and it makes "five shrines do not, seven do" true by construction. `overwhelming` stays as the second condition, so that a city of seven shrines that has learnt nothing of its gods does not win by weight either.
 
-**Why it cannot make seven shrines win everything.** The trial is still rolled. A city can win by weight only on a day when it has **won its own trial**, and the chance of that is capped at 0.85 as before (`beatChance`, `contest.ts:176-178`, with `SUREST` at line 41). So the edge never lifts a city's chance of winning above 0.85, whatever it builds. What it does is turn the even days of a city that is strong in one thing and weak in everything the matter asks into narrow wins at half. For a city at the cap in its trial and at the floor (0.15) in two ordinary tests: today it wins 23.6% of days and is even on 61.4%; with the edge it wins 85%, of which 61.4 points are by weight, at half. A rounded city, which wins its ordinary tests, has few even days to turn, and does not hold the quarter.
+**Why it cannot make seven shrines win everything.** The trial is still rolled. A city can win by weight only on a day when it has **won its own trial**, and the chance of that is capped at 0.85 as before (`beatChance`, `contest.ts:238-240`, with `SUREST` at line 45). So the edge never lifts a city's chance of winning above 0.85, whatever it builds. What it does is turn the even days of a city that is strong in one thing and weak in everything the matter asks into narrow wins at half. For a city at the cap in its trial and at the floor (0.15) in two ordinary tests: today it wins 23.6% of days and is even on 61.8%, 61.4 points of it with its own trial won; with the edge it wins 85%, of which 61.4 points are by weight, at half. A rounded city, which wins its ordinary tests, has few even days to turn, and does not hold the quarter.
 
 **It is still a large edge, and the lead may cut it.** A city of seven shrines that meets by awe every day would win up to 85 days in 100 where a rounded city wins 21 to 31, and the verifiers' runs put the city of shrines above twice the balanced city's share before this sub-stage is built at all (section 10.2). Two more things are held back so that a win by weight is narrow in what it does as well as in what it pays:
 
 - **it brings no settlers**, whatever the way: half of awe's settlers on most days of a round would compound;
-- **it cannot by itself bring a city into the orbit**: with a rival that is not held, the standing after a win by weight is at most `ORBIT - 1` (`src/core/region.ts:27`). A full win, or drift, has to finish it.
+- **it cannot by itself bring a city into the orbit**: with a rival that is not held, the standing after a win by weight is at most `ORBIT - 1` (`src/core/region.ts:28`). A full win, or drift, has to finish it.
 
 **What is not built, and why** (decision 7 asked for "even or lost narrowly"). A day is lost only when the trial itself was lost. To win those days by weight would mean the city wins even when its one great strength failed its roll: its chance of winning would rise to between 0.89 (two ordinary tests at the floor) and 0.96 (at evens), and a city of seven shrines would win all but one day in ten or twenty against any neighbour. That is the "wins everything" the decision forbids, so the lost half is left out. The other even day (trial lost, every ordinary test won) is left even too: it is not a day carried by the city's weight. If the lead wants more than this form gives, the constant to move is `WEIGHT_SPOILS`, not the rule.
 
-**In `City.contend`** (`src/core/city.ts:1284`; R1b rewrites its middle, so go by the names). `result` is declared with `const` today (line 1310) and is read again for the event (1315), the tally (1362) and the record: it becomes `let`. After `result`, `sweep` and `rout` are worked out and before `how`:
+**In `City.contend`** (`src/core/city.ts:1298`). `result` is declared with `const` today (line 1324) and is read again for the event (1329), the tally (1384) and the record: it becomes `let`. After `result`, `sweep` and `rout` are worked out and before `how`:
 
 ```ts
 const trial = beats.find((b) => b.decisive);
@@ -858,9 +911,9 @@ standing = wonOver(rival, st, { ...brings, standing: worth }, r.no);
   (`swayOf(def, brings)` and `wonOver` are R1b's, section 4 of its brief; `ORBIT` and `swayOf` are imported from `./region`.)
 - renown for a first win, `army.beaten` and `army.how` are as for any win.
 
-`ContestRecord` (`contest.ts:93-126`) gains `byWeight: boolean`. `readContest` in `src/core/save.ts` reads it as `saved.byWeight === true`: a file without it reads false, whatever its version.
+`ContestRecord` (`contest.ts:137-176`) gains `byWeight: boolean`. `readContest` in `src/core/save.ts` reads it as `v.byWeight === true`, beside `sweep` (`save.ts:541`, in `readContest` from line 518): a file without it reads false, whatever its version.
 
-**In `forecastOf`** (`contest.ts:332-375`). `weighty(city, plan.way)` is worked out once, before the walk. The `walk` carries one more flag, whether the decisive beat was won, and at a leaf where `mine === theirs`, that flag is set, the city is weighty and `overwhelming(trial.mine, trial.theirs)` holds for the plan's decisive beat, the probability goes to `win` instead of `even`, and is also added to a new field. `Forecast` gains `byWeight: number`: the part of `win` that would be by weight. The forecast must count exactly the leaves `contend` turns, or forecast and play disagree. `won` (what a win would bring) stays the full win's figures.
+**In `forecastOf`** (`contest.ts:523-573`). `weighty(city, plan.way)` is worked out once, before the walk. The `walk` carries one more flag, whether the decisive beat was won, and at a leaf where `mine === theirs`, that flag is set, the city is weighty and `overwhelming(trial.mine, trial.theirs)` holds for the plan's decisive beat, the probability goes to `win` instead of `even`, and is also added to a new field. `Forecast` gains `byWeight: number`: the part of `win` that would be by weight. The forecast must count exactly the leaves `contend` turns, or forecast and play disagree. `won` (what a win would bring) stays the full win's figures.
 
 **In `tell`** (`contest.ts`, R1b section 7): when `record.byWeight`, one sentence is appended to `telling.notes`, after the lines of `leanLines`: "The day stood even until the weight of the city's {aspect} told." `{aspect}` is `ASPECT_INFO[way.throws.aspect].name` in lower case.
 
@@ -897,7 +950,7 @@ The three reasons, and why each is physical:
 
 ### 4.2 The yield off home ground, in the game's own figures
 
-One figure a cell. What the player is shown is that figure applied to the level's own output, in the words `effects` uses today (`src/game/describe.ts:20-37`): a round's yield, through `perRound`.
+One figure a cell. What the player is shown is that figure applied to the level's own output, in the words `effects` uses today (`src/game/describe.ts:21-38`): a round's yield, through `perRound`.
 
 | Building, level 1 | At home | Town lot | Field | Bank | Wood | Pit |
 |---|---|---|---|---|---|---|
@@ -962,7 +1015,7 @@ Measured before any clamp, for the record: the valley farm on a town lot is up t
 
 ### 4.4 The quarters
 
-`QUARTERS` (section 3.1) with what the player reads. The lines in the last column are what `modLines` (`src/game/describe.ts:67-105`) makes of the rank's `mods`: no new words are written for them, and they come in `modLines`'s own order (what buildings produce, what every one of a kind gives, goods a round, knowledge, stores, favour held, knowledge kept, roofs, settling, crews, crews' work, cost, eating, barter). Names are in section 8.3. A rank's line replaces the line of the rank below it.
+`QUARTERS` (section 3.1) with what the player reads. The lines in the last column are what `modLines` (`src/game/describe.ts:68-106`) makes of the rank's `mods`: no new words are written for them, and they come in `modLines`'s own order (what buildings produce, what every one of a kind gives, goods a round, knowledge, stores, favour held, knowledge kept, roofs, settling, crews, crews' work, cost, eating, barter). Names are in section 8.3. A rank's line replaces the line of the rank below it.
 
 | Quarter | Count, at level 2 or above | What it gives, as the game will say it |
 |---|---|---|
@@ -995,7 +1048,7 @@ The figures are starting values and a balance point (section 10.4). Four notes o
 
 ### 4.5 The edge, against the neighbours
 
-All figures here are from R1b's brief (its sections 3.2, 4 and 5) and from the packs' discoveries at HEAD, not from R1b's code as built: the lead checks them against the code before wave 5. A trial is overwhelming when the city's figure reaches `max(3 * theirs, theirs + 10)`. A day is won by weight only when the city also holds the second rank of the way's quarter (section 3.6).
+All figures here are checked against R1b's code as built (af3ec0a: `resistanceOf`, `PLAIN` 1.1 and `PROUD` 1.3 in `src/core/region.ts`; `throwOf`, `backingOf` and `HOME` in `src/core/contest.ts`; the packs' `ways.ts`) and against the packs' discoveries, which R1b did not change. A trial is overwhelming when the city's figure reaches `max(3 * theirs, theirs + 10)`. A day is won by weight only when the city also holds the second rank of the way's quarter (section 3.6).
 
 What the figure must reach:
 
@@ -1012,16 +1065,16 @@ What the figure must reach:
 | epoch II, valley: Dur-Sharri, by terms | 9 | 27 | 36 against 12 |
 | epoch II, valley: Keshur, by trade (proud) | 8.13 | 24.4 | 36.1 against 12.03 |
 | epoch II, valley: Dur-Sharri, by great works (proud) | 10.08 | 30.2 | 41.9 against 13.98 |
-| epoch II, valley: Keshur, by bounty (not proud) | 5.63 | 16.9 | 25 against 8.33 |
-| epoch II, valley: The Landing, by bounty or trade (not proud) | 5.4 | 16.2 | 24.3 against 8.1 |
-| epoch II, valley: Dur-Sharri, by bounty or trade (not proud) | 6.98 | 20.9 | 29 against 9.68 |
+| epoch II, valley: Keshur, by bounty (not proud) | 6.88 | 20.6 | 30.5 against 10.18 |
+| epoch II, valley: The Landing, by bounty or trade (not proud) | 6.6 | 19.8 | 29.7 against 9.9 |
+| epoch II, valley: Dur-Sharri, by bounty or trade (not proud) | 8.53 | 25.6 | 35.5 against 11.83 |
 | epoch II, bay: Karum, by awe | 5 | 15 | 24 against 8 |
 | epoch II, bay: Akra, by awe | 7 | 21 | 30 against 10 |
 | epoch II, bay: The Lion Gate, by terms | 9 | 27 | 36 against 12 |
 | epoch II, bay: Karum, by bounty (proud) | 6.83 | 20.5 | 32.2 against 10.73 |
 | epoch II, bay: The Lion Gate, by great works (proud) | 10.08 | 30.2 | 41.9 against 13.98 |
-| epoch II, bay: Akra, by bounty or trade (not proud) | 5.85 | 17.55 | 25.65 against 8.55 |
-| epoch II, bay: The Lion Gate, by bounty or trade (not proud) | 6.98 | 20.9 | 29 against 9.68 |
+| epoch II, bay: Akra, by bounty or trade (not proud) | 7.15 | 21.45 | 31.35 against 10.45 |
+| epoch II, bay: The Lion Gate, by bounty or trade (not proud) | 8.53 | 25.6 | 35.5 against 11.83 |
 
 What a city's figure is made of (`src/core/fortune.ts`, `LINEAGE_ASPECT`, and R1b section 5): a shrine or a storehouse counts 0.75 a level, the best market 1.5 a level and each other market 0.5, a farm or fishery 0.3, a dwelling 0.2, the monument 1.5, each with its hands; a discovery in the aspect's tree counts 1 and each further rank a half; a mastery 2; companies of singers or heralds up to 3, or for a party of people one for each of up to three things the way names (`party.more`); `HOME` 1.5 when the matter suits the way. A whole tree, with the mastery of each tier, is worth, in the first epoch and in both: faith 8 and 15 in both peoples; statecraft 8 and 16 in the valley, 7 and 14 in the bay; trade 7 and 14 in the valley, 8 and 16 in the bay; agriculture 8 and 16; architecture 7 and 14.
 
@@ -1037,40 +1090,40 @@ The cities:
 | seven shrines at level 2, five discoveries, in the second epoch | yes | awe | 15.5 | Karum only (15) | against Karum |
 | seven shrines at level 2, the whole tree | yes | awe | 25.5 | every neighbour of the second epoch that has not grown (Keshur 22.5) | yes |
 | seven temples at level 4, the whole tree | yes | awe | 36 | everybody, after three growths too (31.5) | yes |
-| seven storehouses at level 2, four discoveries of statecraft | yes | terms | 14.5 | every neighbour of the first epoch (the raiders 14.5) | yes |
-| seven storehouses at level 2, the whole tree | yes | terms | 26.5 valley, 24.5 bay | the second epoch but Dur-Sharri and The Lion Gate (27); those too with three companies of heralds | yes |
-| seven great magazines, the whole tree | yes | terms | 37 valley, 35 bay | everybody ungrown; after three growths (36) the valley's still, the bay's with heralds | yes |
-| six markets at level 2, the first tier of trade, one band (pack donkeys; pack mules) | yes | trade | 14 valley, 15 bay | every neighbour of the first epoch (the sea raiders 13.9) | yes |
-| one great market, the whole tree, three bands | no | trade | 23 valley, 25 bay | every neighbour that is not proud of its trade (20.9 at most) | never: one market is no quarter |
-| six great markets, the whole tree, three bands | yes | trade | 33 valley, 35 bay | everybody ungrown (Keshur 24.4); not Keshur after three growths (36.1) | yes |
+| eight storehouses at level 2, four discoveries of statecraft | yes | terms | 16 | every neighbour of the first epoch (the raiders 14.5) | yes |
+| eight storehouses at level 2, the whole tree | yes | terms | 28 valley, 26 bay | every neighbour of the second epoch in the valley, Dur-Sharri (27) too; in the bay all but The Lion Gate (27), and it too with three companies of heralds | yes |
+| eight great magazines, the whole tree | yes | terms | 40 valley, 38 bay | everybody, after three growths too (36) | yes |
+| six markets at level 2, the first tier of trade, three bands (Barter, Reed Boats and Pack Donkeys; Barter, Longboats and Pack Mules, all of the first tier) | yes | trade | 16 valley, 17 bay | every neighbour of the first epoch (the sea raiders 13.9) | yes |
+| one great market, the whole tree, three bands | no | trade | 23 valley, 25 bay | everybody ungrown but Keshur (24.4) and Dur-Sharri (25.6) in the valley, and The Lion Gate (25.6) in the bay | never: one market is no quarter |
+| six great markets, the whole tree, three bands | yes | trade | 33 valley, 35 bay | everybody ungrown (25.6 at most); after three growths not Keshur (36.1) or Dur-Sharri (35.5) in the valley, nor The Lion Gate (35.5) in the bay | yes |
 | seven farms and two fisheries at level 2, the first tier of agriculture and its mastery | yes | bounty | 13.4 | every neighbour of the first epoch but Ubara (13.58); Ubara in a matter of plenty (14.9) | yes |
-| seven estate farms and three fish quays at level 4, the whole tree, three bands | yes | bounty | 31 | everybody ungrown (20.9 at most); after three growths all but Karum (32.2) | yes |
+| seven estate farms and three fish quays at level 4, the whole tree, three bands | yes | bounty | 31 | everybody ungrown (25.6 at most); after three growths not Dur-Sharri or The Lion Gate (35.5), Karum (32.2) or Akra (31.35) | yes |
 | eight houses at level 4, the monument at its third level, the whole tree, three bands | no | great works | 27.9 | everybody but Dur-Sharri and The Lion Gate | never: eight are no quarter |
-| twelve houses at level 4, the monument at its third level, the whole tree, three bands | yes | great works | 31.1 | everybody ungrown, Dur-Sharri and The Lion Gate only just (30.2); not those two once grown | yes |
+| fourteen houses at level 4, the monument at its third level, the whole tree, three bands | yes | great works | 32.7 | everybody ungrown (Dur-Sharri and The Lion Gate 30.2); after three growths all but The Landing (35.1), Akra (37.05), Dur-Sharri and The Lion Gate (41.9) | yes |
 
 So, with the quarter as a condition, the edge is within reach of the five cities the quarters name (shrines, storehouses, markets, farms, houses) once each has also learnt its own tree, and of no other: of nothing a rounded city builds, and of nothing a learned city builds with an ordinary count of buildings. It never fires by arms or by learning. What is left unbounded is time: a city of the kind, once made, wins by weight on most of its even days for the rest of the run, against neighbours that have grown as well as those that have not. The tests chat measures how often it fires in the three odd cities and in the balanced city (section 10), and the lead rules on it before round-ui writes a word.
 
 
 ## 5. The save
 
-R1b takes version 8. This stage is **version 9**: `SAVE_VERSION = 9` (`src/core/save.ts:29`), set in sub-stage 3. A file of a later version is refused as now (line 60), so a city saved with a shrine in the fields cannot be opened by an older build and lose it.
+R1b takes version 8. This stage is **version 9**: `SAVE_VERSION = 9` (`src/core/save.ts:32`), set in sub-stage 3. A file of a later version is refused as now (line 63), so a city saved with a shrine in the fields cannot be opened by an older build and lose it.
 
 - **No shape changes in sub-stages 1 to 5.** `CityState` is as R1b leaves it. Quarters are derived; a plot still holds `building`, `level` and `damaged`. A version 8 file loads unchanged, and so does a version 7 one as far as R1b lets it.
-- `src/core/save.ts:83`, in the plots loop of the reader (from line 78): the line becomes `if (!heritage.standsOn(building, def.kind)) continue;`. The import at line 1, `import type { BuildingDef } from '../data/buildings';`, is used by that line alone and is deleted with it: left in, it is an unused import and `npx tsc --noEmit` fails (`noUnusedLocals`).
+- `src/core/save.ts:86`, in the plots loop of the reader (from line 81): the line becomes `if (!heritage.standsOn(building, def.kind)) continue;`. The import at line 1, `import type { BuildingDef } from '../data/buildings';`, is used by that line alone and is deleted with it: left in, it is an unused import and `npx tsc --noEmit` fails (`noUnusedLocals`).
 - **A building on the wrong ground in an old file.** No file written by the game holds one, because the old reader dropped it. If one does (a file edited by hand, as `tests/city.test.ts:309-322` makes), nothing happens to it: it is now allowed, and it is kept wherever section 4.1 lets it stand. It is dropped, as before, only where it may not stand at all (a fishery on a town lot).
 - **Several markets in a file of version 8 or older**: there are none. A file of version 9 with several is read as it is.
 - Sub-stage 6 adds one field inside `round.contest`, `byWeight`, read as false when it is missing. The version stays 9.
-- `tests/round.test.ts:591` asserts `SAVE_VERSION` (8 after R1b): core changes it to 9.
+- `tests/round.test.ts:591` and `tests/ways.test.ts:627` assert `SAVE_VERSION` (8 after R1b): core changes both to 9.
 
 ## 6. The panel and the top bar
 
-City-ui, wave 4. R1b adds lines to the side panel ("Opens a way: ...", "Adds to a way: ..."): they stay on every row and card that shows them after R1b, home or away.
+City-ui, wave 4. R1b adds lines to the side panel ("Opens a way: ...", "Adds to a way: ..."): they stay on every row and card that shows them, home or away, but are read against the city (ruling 11).
 
 ### 6.1 An empty site
 
-`src/game/ui/SidePanel.tsx:38-74`, the branch for a plot with no building. The list is `city.options(plotId)` (section 3.3), in three groups. Each group has its small heading only when it has a row.
+`src/game/ui/SidePanel.tsx:38-77`, the branch for a plot with no building. The list is `city.options(plotId)` (section 3.3), in three groups. Each group has its small heading only when it has a row.
 
-1. **"At home here"**: the `home` rows. Each is today's full card, unchanged (53-71): eyebrow for a legend, the first level's name, the blurb, the effects, the cost, the Build button, the reason.
+1. **"At home here"**: the `home` rows. Each is today's full card, unchanged (53-74): eyebrow for a legend, the first level's name, the blurb, the effects, the cost, the Build button, the reason.
 2. **"Can also stand here"**: the `away` rows, compact. Each row has, in this order:
    - the first level's name as its heading (`h.level(id, 1).name`), and the legend's eyebrow when it is one;
    - **its yield here**, as the game shows yields: the list `effectsOn(h, first, option.share, pairing barter)` (section 6.4), which is today's effects list with the output scaled. So a farm on a town lot reads "18 food a round", "3 workers";
@@ -1088,13 +1141,13 @@ The yields shown are figures, as everywhere else in the city screens. The R1b ru
 
 ### 6.2 A site with a building
 
-`SidePanel.tsx:76-148`. With `share = h.yieldOn(id, def.kind)`:
+`SidePanel.tsx:79-154`. With `share = h.yieldOn(id, def.kind)`:
 
-- the effects of the standing level and of the next-level card (127-143) are `effectsOn(h, level, share, pairing barter)`;
-- line 115, "Discoveries add {n}% to what it produces", becomes "Discoveries and quarters add {n}% to what it produces": `boost` reads the city's `mods`, and a quarter's share of them (the farms') is now in it;
+- the effects of the standing level and of the next-level card (130-149) are `effectsOn(h, level, share, pairing barter)`;
+- line 118, "Discoveries add {n}% to what it produces", becomes "Discoveries and quarters add {n}% to what it produces": `boost` reads the city's `mods`, and a quarter's share of them (the farms') is now in it;
 - when the building is not on its home ground, one line under the level's name, the same line the empty-site row shows (section 8.2), the `standing` sentence when it has one, and the line about its turn when its share is below 1 and it needs workers (section 6.1);
-- the staff line (116-121) is unchanged. When the building needs hands and has fewer than it needs, one line is added under it: "With too few hands it counts for less in the city's name.";
-- `<Barter>` (125, 194-242) shows on every market, as it does on the one today. When the city has more than one market it gains one line above the rates: "{n} markets. They trade at the best one's rate, and give 3% more for every trade for each of the others that has its hands." The figure is `MARKET_STEP` as a whole percentage; city-ui writes 3 and the lead changes it with the constant. When the rate is at the cap (`city.economy.barter >= MAX_BARTER`) it gains one more: "The rate is as good as it gets: 95%.";
+- the staff line (119-124) is unchanged. When the building needs hands and has fewer than it needs, one line is added under it: "With too few hands it counts for less in the city's name.";
+- `<Barter>` (128, 200-248) shows on every market, as it does on the one today. When the city has more than one market it gains one line above the rates: "{n} markets. They trade at the best one's rate, and give 3% more for every trade for each of the others that has its hands." The figure is `MARKET_STEP` as a whole percentage; city-ui writes 3 and the lead changes it with the constant. When the rate is at the cap (`city.economy.barter >= MAX_BARTER`) it gains one more: "The rate is as good as it gets: 95%.";
 - **the quarter** (section 6.3), when the building's lineage has one.
 
 ### 6.3 Quarters: the banner
@@ -1107,9 +1160,9 @@ Required in two places.
 - always, one line of progress, in figures: "{count} {many} past their first level." followed by "At {next} they are called {next rank's name}." when there is a next rank. `{many}` is `b.many` in lower case: "3 shrines past their first level. At 4 they are called Temple quarter.";
 - nothing at all when the count is 0.
 
-**In the top bar** (`src/game/ui/Hud.tsx`, `TopBar`, line 70): directly after the epoch chip (the `button.epoch-chip` at line 103), one chip for each quarter held, in `QUARTER_IDS` order, showing the rank's name. Its `title` is the words and the mod lines joined with full stops. It is not a button and is not gold: gold is for things that can be pressed (`docs/STYLE.md`). Nothing is rendered when no quarter is held, so the bar of a city without one is as it is today. During a contest's telling the bar shows the city as it stood before (the `before` at line 75): the chips are read from the live city all the same, since a quarter cannot change during a telling.
+**In the top bar** (`src/game/ui/Hud.tsx`, `TopBar`, line 70): directly after the epoch chip (the `button.epoch-chip` at line 106), one chip for each quarter held, in `QUARTER_IDS` order, showing the rank's name. Its `title` is the words and the mod lines joined with full stops. It is not a button and is not gold: gold is for things that can be pressed (`docs/STYLE.md`). Nothing is rendered when no quarter is held, so the bar of a city without one is as it is today. While the party sets out (`game.marching`) the bar shows the city as it stood before the contest (the `before` at line 74): the chips are read from the live city all the same, since a quarter cannot change during the setting-out.
 
-**A toast** (shell, `src/game/game.ts`, beside the `built` case at line 484), for the `quarter` event: when `rank > from`, tone good, "{name}. {mod lines joined with '. '}."; when `rank < from`, tone bad, "Lost: {the name of the rank it fell from}."
+**A toast** (shell, `src/game/game.ts`, beside the `built` case at line 501), for the `quarter` event: when `rank > from`, tone good, "{name}. {mod lines joined with '. '}."; when `rank < from`, tone bad, "Lost: {the name of the rank it fell from}."
 
 ### 6.4 `describe.ts`
 
@@ -1122,7 +1175,7 @@ export function effectsOn(h: Heritage, def: LevelDef, share: number, barter?: nu
 export function groundLine(h: Heritage, id: BuildingId, kind: PlotKind): string;
 ```
 
-`effectsOn` is `effects` (20-37) with two differences: an output line reads `perRound(n * share)`, and the barter line reads `Math.round((def.barter + (barter ?? 0)) * 100)`. `effects(h, def)` stays and is `effectsOn(h, def, 1)`.
+`effectsOn` is `effects` (21-38) with two differences: an output line reads `perRound(n * share)`, and the barter line reads `Math.round((def.barter + (barter ?? 0)) * 100)`. `effects(h, def)` stays and is `effectsOn(h, def, 1)`.
 
 ### 6.5 The fortune screen
 
@@ -1234,7 +1287,7 @@ Toasts: "{name}. {mod lines}." on gaining a rank ("Temple quarter. Holds 100 mor
 
 `grounds` in each pack's `index.ts` (core, wave 3). Names do not change. The blurbs of the five building grounds become (the wall's and the monument's stay):
 
-| | Valley (`two-rivers/index.ts:32-40`) | Bay (`aegean/index.ts:32-40`) |
+| | Valley (`two-rivers/index.ts:33-41`) | Bay (`aegean/index.ts:33-41`) |
 |---|---|---|
 | `lot` | "Level ground inside the valley. Houses, shrines, stores and markets belong here. A farm or a workshop can be squeezed in, and gives less." | "Level ground in the lower town or on the terrace above it. Houses, shrines, stores and markets belong here. A farm or a workshop can be squeezed in, and gives less." |
 | `field` | "Good soil outside the wall, within reach of river water. Farms give most here. Anything else stands in a yard." | "Thin soil outside the wall: enough for barley, and for olives. Farms give most here. Anything else stands in a yard." |
@@ -1304,14 +1357,14 @@ No file is under two chats in the same wave. Three files change hands between wa
 - **Wave 5**: core part three (sub-stage 6), alone.
 - **Wave 6**, two chats side by side: round-ui; tests part three (the edge's measurements). **The lead's third look** (C).
 
-**What `npx tsc --noEmit` may complain of between waves.** After waves 1, 2, 3 and 4: nothing. (The new `quarter` member of `CityEvent` breaks nothing in wave 3: `announce` in `src/game/game.ts` ends in a `default:` at line 567, and `src/game/scene.ts:406` returns early for every event it does not draw. `save.ts` compiles only with its first import deleted, section 5.) After wave 5: only a file that writes a `ContestRecord` or a `Forecast` out by hand without `byWeight`. At HEAD there is none outside `src/core/city.ts` (the tests and `Round.tsx` only read them); if R1b has added one in a tests-chat file, tests part three adds the field in wave 6, and the lead greps for it before wave 5 so that the answer is known. After wave 6: nothing. An error anywhere else is reported to the lead, not fixed by a chat that does not own the file.
+**What `npx tsc --noEmit` may complain of between waves.** After waves 1, 2, 3 and 4: nothing. (The new `quarter` member of `CityEvent` breaks nothing in wave 3: `announce` in `src/game/game.ts` ends in a `default:` at line 584, and `src/game/scene.ts:479` returns early for every event it does not draw. `save.ts` compiles only with its first import deleted, section 5.) After wave 5: only a file that writes a `ContestRecord` or a `Forecast` out by hand without `byWeight`. At HEAD there are three besides `src/core/city.ts`: `readContest`'s literal in `src/core/save.ts:539-545` and `forecastOf`'s in `src/core/contest.ts:565-572`, both core's to change in wave 5 anyway, and `made()` in `tests/contest.test.ts:632-638`, core's file, where core adds `byWeight: false` in wave 5 (ruling 9). After wave 6: nothing. An error anywhere else is reported to the lead, not fixed by a chat that does not own the file.
 
 **What `npx vitest run` may fail between waves.** After waves 1 and 2 every test passes that passed when R1b landed. From wave 3 these may fail, with their figures reported and nothing tuned:
 
 - until tests part two has landed: `tests/city.test.ts` "refuses the wrong ground, locked ground and occupied ground" (34-42), "allows only one market, wall and ziggurat" (55-60) and the saved farm on the wrong ground (309-322); `tests/cards.test.ts`, whatever rests on `aspectCeiling` (41-54);
-- R1b's "named tests" of pace, which stay named: `tests/economy.test.ts` 38-50 and 142-148, `tests/round.test.ts` "pace". The balanced player's pace must stay within a round of what it was when R1b landed (section 10.2): a chat that sees it move reports the round each seed entered the second epoch in, and stops;
-- tests that rest on seeded runs and may move because a rout can now damage a market, because a building without hands counts half, or because a market's first level costs no brick: `tests/economy.test.ts` 52-62, 65-123 and the suite from 125; the seeded searches at `tests/peace.test.ts:458-515` and in `tests/contest.test.ts` the suites "a rout" (131-205) and "spoils and losses" (from 318, to 350). Where one of these asserts a rule this stage changes, its owner brings it up to date and says so; where it asserts a seeded outcome, the figures are reported and nothing is tuned;
-- after wave 5, until core has amended it in the same wave: the first suite of `tests/contest.test.ts`, lines 110 and 113-119, which assert that the result is the comparison of the points and that a day with the trial won and every ordinary test lost is even, with no `how`, no spoils and no losses. A day won by weight breaks both, and core excepts such days there (section 9.13).
+- R1b's "named tests" of pace, which stay named: `tests/economy.test.ts` 39-51 and 143-149, `tests/round.test.ts` "pace". The balanced player's pace must stay within a round of what it was when R1b landed (section 10.2): a chat that sees it move reports the round each seed entered the second epoch in, and stops;
+- tests that rest on seeded runs and may move because a rout can now damage a market, because a building without hands counts half, or because a market's first level costs no brick: `tests/economy.test.ts` 53-63, 66-124 and the suite from 126; the seeded searches at `tests/peace.test.ts:458-515` and in `tests/contest.test.ts` the suites "a rout" (135-209) and "spoils and losses" (from 322, to 354). Where one of these asserts a rule this stage changes, its owner brings it up to date and says so; where it asserts a seeded outcome, the figures are reported and nothing is tuned;
+- after wave 5, until core has amended it in the same wave: the first suite of `tests/contest.test.ts`, lines 114 and 117-123, which assert that the result is the comparison of the points and that a day with the trial won and every ordinary test lost is even, with no `how`, no spoils and no losses. A day won by weight breaks both, and core excepts such days there (section 9.13).
 
 Every other test must pass after every wave.
 
@@ -1386,7 +1439,7 @@ Also in this step, because it is the last moment the rules stand as R1b left the
 
 ### 9.7 Valley (wave 2a)
 
-The two changes of section 3.2: the three fields in the site context at `src/game/scene.ts:243`, and `hearthOf` in `src/game/weather.ts`. Nothing else: a building on any ground is raised, upgraded, damaged, mended and pulled down by the code that does it today. Check: `npx tsc --noEmit`, the build. Two other places read a plot's kind, and both are about the ground and stay: `scene.ts:518` (the host musters beside the first field) and `weather.ts:217` (`fields`, where a swarm comes down). Report anything else in `scene.ts`, `townsfolk.ts`, `markers.ts` or `weather.ts` that takes a plot's kind to mean what is built on it, with the line; and report how a plot's `door` (`PlotView.door`, made at `scene.ts:243`) is worked out, since a seat moves a building by up to 1.8 m and its door with it. Neither is changed without the lead's word.
+The two changes of section 3.2: the three fields in the site context at `src/game/scene.ts:303`, and `hearthOf` in `src/game/weather.ts`. Nothing else: a building on any ground is raised, upgraded, damaged, mended and pulled down by the code that does it today. Check: `npx tsc --noEmit`, the build. Two other places read a plot's kind, and both are about the ground and stay: `scene.ts:602` (the host musters beside the first field) and `weather.ts:217` (`fields`, where a swarm comes down). Report anything else in `scene.ts`, `townsfolk.ts`, `markers.ts` or `weather.ts` that takes a plot's kind to mean what is built on it, with the line; and report how a plot's `door` (`PlotView.door`, made at `scene.ts:303`) is worked out, since a seat moves a building by up to 1.8 m and its door with it. Neither is changed without the lead's word.
 
 ### 9.8 Core, part two (wave 3): open ground, markets, quarters, the save
 
@@ -1397,7 +1450,7 @@ From sections 3.3, 3.4, 3.5 and 5:
 3. `fortune.ts`: `IDLE_WORTH`, `FURTHER_MARKET`, `standingWorths`; `aspects` and `thingsFor` read through it. `aspects` now reads `city.economy`, so nothing in `computeEconomy` or `get mods()` may read `aspects` (nothing does at HEAD: its callers in `city.ts` are `temper`, `neighbours` and `turnRegion`);
 4. `canDemolish`: the dead words;
 5. `QuarterHeld`, `quarters()`, the quarter's `mods` in `get mods()`, the `quarter` event in `raise` and `demolish`;
-6. `save.ts`: version 9, line 83, and the import at line 1 deleted; `tests/round.test.ts`: the version;
+6. `save.ts`: version 9, line 86, and the import at line 1 deleted; `tests/round.test.ts`: the version;
 7. both packs' `index.ts`: the blurbs of section 8.4;
 8. `tests/open.test.ts` (NEW), which holds these rules. On both maps, with a city made rich and all-knowing in its second epoch by the helpers of `tests/helpers.ts`:
    - for every building and every site, `canBuild` is refused for the ground exactly where `GROUND` is not a number, in the words of `heritage.refusal`, and nowhere else;
@@ -1417,7 +1470,7 @@ Each in its own pack: the two changed sentences of `cards/legendary.ts` (section
 
 ### 9.10 City-ui (wave 4)
 
-Section 6, whole: the empty site in three groups, the built site, the quarter block and the top bar's chips, `effectsOn` and `groundLine`, the line at `describe.ts:103` ("Markets give"), the line at `SidePanel.tsx:115` ("Discoveries and quarters add"), the two lines about the rate's cap, the line about an away trade's turn, the fortune screen's line, and the styles for them in `src/game/game.css` (compact rows, the closed rows in the muted tone the panel already uses for a refusal, the chip in the top bar's existing chip style without gold). R1b's "Opens a way" and "Adds to a way" lines stay. Check: `npx tsc --noEmit`, the build. The lead looks at it.
+Section 6, whole: the empty site in three groups, the built site, the quarter block and the top bar's chips, `effectsOn` and `groundLine`, the line at `describe.ts:104` ("Markets give"), the line at `SidePanel.tsx:118` ("Discoveries and quarters add"), the two lines about the rate's cap, the line about an away trade's turn, the fortune screen's line, and the styles for them in `src/game/game.css` (compact rows, the closed rows in the muted tone the panel already uses for a refusal, the chip in the top bar's existing chip style without gold). R1b's "Opens a way" and "Adds to a way" lines stay. Check: `npx tsc --noEmit`, the build. The lead looks at it.
 
 ### 9.11 Shell (wave 4)
 
@@ -1430,7 +1483,7 @@ Section 6, whole: the empty site in three groups, the built site, the quarter bl
    - `tests/city.test.ts:55-60`: one wall and one monument, as now; a second market is allowed;
    - `tests/city.test.ts:309-322`: the saved farm on `lot-a2` is kept; add a saved fishery on `lot-a2`, which is dropped;
    - `tests/cards.test.ts:41-54`, `aspectCeiling`: `plots` counts the sites whose kind the building stands on (`GROUND`), not only its home; the market counts `each * top * (1 + FURTHER_MARKET * (plots - 1))`;
-   - `tests/economy.test.ts:223-242`: both tests are expected to hold as they are (the first builds only on town lots, the second reads the buildings' home grounds). No change.
+   - `tests/economy.test.ts:293-312`: both tests are expected to hold as they are (the first builds only on town lots, the second reads the buildings' home grounds). No change.
 2. `tests/ground.test.ts`: the ready list goes (section 9.6); and one test is added, that every seat of both kits' `SEATS` is for a pair the table allows and is not a home pair.
 3. The three odd cities, the control city and the measurements of section 10.2: `oddPlayer` in `tests/helpers.ts` (adding only) and `tests/odd.test.ts`. The "before" figures are those the chat reported in step 2a.
 
@@ -1438,11 +1491,11 @@ Report: the table of section 10.2, whole.
 
 ### 9.13 Core, part three (wave 5), round-ui and tests part three (wave 6): the edge
 
-Core: section 3.6 in `contest.ts`, `city.ts` and `save.ts`. In `City.contend`, `result` becomes `let`. In `tests/contest.test.ts` core amends the first suite where it asserts what a win by weight changes (lines 110 and 113-119 at HEAD: the result as the comparison of the points, and the day with the trial won and every ordinary test lost as even with no `how`, no spoils and no losses): each excepts a record whose `byWeight` is true, and asserts for it `result` `'won'` and `how` the way chosen. And new tests there: `overwhelming` at its two edges (12.5 against 2.5 holds, 12.4 does not; 22.5 against 7.5 holds, 22.4 does not); `weighty` is true by awe with seven shrines at level 2 and false with six, false with seven at level 1, false by arms and by learning whatever stands; a day that would be even with the trial won, the quarter held and the figures overwhelming is won, with `byWeight` true, `sweep` false, spoils and favour half of a plain win's (floored) and no settlers; the same day without the quarter's second rank is even; the same day with the trial lost is not won; a win by weight over a rival that is not held leaves its standing at most `ORBIT - 1` and its `hold` null, and over one already held moves it as half a win does; `forecastOf`'s `win` and `byWeight` equal the share of such days over the leaves; a record without `byWeight` reads false.
+Core: section 3.6 in `contest.ts`, `city.ts` and `save.ts`. In `City.contend`, `result` becomes `let`. In `tests/contest.test.ts` core amends the first suite where it asserts what a win by weight changes (lines 114 and 117-123 at HEAD: the result as the comparison of the points, and the day with the trial won and every ordinary test lost as even with no `how`, no spoils and no losses): each excepts a record whose `byWeight` is true, and asserts for it `result` `'won'` and `how` the way chosen. And new tests there: `overwhelming` at its two edges (12.5 against 2.5 holds, 12.4 does not; 22.5 against 7.5 holds, 22.4 does not); `weighty` is true by awe with seven shrines at level 2 and false with six, false with seven at level 1, false by arms and by learning whatever stands; a day that would be even with the trial won, the quarter held and the figures overwhelming is won, with `byWeight` true, `sweep` false, spoils and favour half of a plain win's (floored) and no settlers; the same day without the quarter's second rank is even; the same day with the trial lost is not won; a win by weight over a rival that is not held leaves its standing at most `ORBIT - 1` and its `hold` null, and over one already held moves it as half a win does; `forecastOf`'s `win` and `byWeight` equal the share of such days over the leaves; a record without `byWeight` reads false.
 
 Round-ui: the verdict row and the choosing screen's line (sections 3.6 and 8.6).
 
-Tests part three: the measurement of section 10.2 again with the edge in, and how many days in each run were won by weight. If any test file of its own writes a `ContestRecord` or a `Forecast` out by hand, it adds `byWeight` there (section 9.2).
+Tests part three: the measurement of section 10.2 again with the edge in, and how many days in each run were won by weight. No tests-chat file writes a `ContestRecord` or a `Forecast` out by hand at HEAD (section 9.2); if one has by then, it adds `byWeight` there.
 
 ## 10. Checks, and the exit test
 
@@ -1474,7 +1527,7 @@ export interface OddCity { id: string; name: string; way: readonly WayId[]; bart
 export function oddPlayer(h: Heritage, seed: number, city: OddCity, options: Omit<PaceOptions, 'way'>): PaceRun;
 ```
 
-`oddPlayer` plays as `scriptedPlayer` (`tests/helpers.ts:222`) does in everything but what it builds:
+`oddPlayer` plays as `scriptedPlayer` (`tests/helpers.ts:291`) does in everything but what it builds:
 
 - **discoveries.** For each step, in step order, it wants `heritage.gateOf(building, l)` for every `l` from 1 to the step's `level`: a step that jumps levels needs the discovery of every level on the way. Then the cheapest open discovery, until the gate's count and spread are met. The discoveries of the `after` steps are wanted only once the second epoch is entered;
 - **the hand** is passed or played as `options.hands` says;
@@ -1648,15 +1701,15 @@ Nothing was run in the repository. What follows was checked on scratch copies of
 - **The farm's clamp** and **the quarry's away form** are not written. The overhangs in section 3.2 are measured, with what each lands on; the remedy is specified by its outcome and by the test. The valley farm's palms at their new place and height were not drawn.
 - **The rules of sub-stages 3 to 6** as this brief now has them are specified, not built: `canBuild`, `options`, the economy's changes, `standingWorths`, the quarters, the save, the edge. The `Heritage` methods of section 3.1 were not compiled. Changed since the verifiers' runs and run by nobody: the shares of 0.6 and 0.75 together with the plans of section 10.2 (one verifier ran the inside-out plan at them, alone); the market quarter's goods; the halved ranks of the woodcutters and brickmakers; and the whole of sub-stage 6 in its new form (`weighty`, no settlers, the standing held under the orbit).
 - **The gallery's four changes** (section 3.2) were not compiled or run.
-- **R1b's code as built.** This brief was written while R1b was being built. Sub-stage 6, section 4.5, the panel's R1b lines, `SAVE_VERSION = 8` and every name in `contest.ts` are taken from R1b's brief. If R1b lands differently (the names `way`, `brings`, `spoilsBy`, `wonOver`, `Telling.notes`, `leanLines`, the verdict table), the lead corrects section 3.6 before wave 5.
-- **Every line number** is HEAD's and will move when R1b lands.
+- **R1b's code as built.** *(Checked by the lead on 2026-12-23 against af3ec0a: the names below are as built and section 3.6 fits; see rulings 9 to 14.)* This brief was written while R1b was being built. Sub-stage 6, section 4.5, the panel's R1b lines, `SAVE_VERSION = 8` and every name in `contest.ts` are taken from R1b's brief. If R1b lands differently (the names `way`, `brings`, `spoilsBy`, `wonOver`, `Telling.notes`, `leanLines`, the verdict table), the lead corrects section 3.6 before wave 5.
+- **Every line number** cites af3ec0a (R1b as committed).
 - **The pace of any city** on the tree the stage will be built on. What was simulated is in section 10.2, on R1's contest and on two readings of an unwritten player. The shares, the quarters' `mods`, `MARKET_STEP`, `FURTHER_MARKET`, `IDLE_WORTH`, the market's first cost, `LIFT` and the `WEIGHT_` constants are starting values (section 10.4).
 - **The three odd cities' plans** as section 10.2 now has them: the shrines' with both of its changes together, and the fourth city `lots`, were not played. A plan that stalls is a fault of the plan first.
 - **What a "normal city" builds** (section 3.5): one verifier's run of the scripted balanced player found four storehouses past their first level by round 30 on every seed, and eight houses. Nothing else about it was measured.
 - **The cards.** A city with an aspect at 30 will find that aspect's cards easy and, as marks rise with the average (`src/core/fortune.ts`, the judging), the others harder. Not measured, and not changed.
-- **`Hud.tsx`'s top bar** was read only as far as line 103: where exactly the chips sit among its children is city-ui's to settle.
-- **Whether R1b has added a file that writes a `ContestRecord` or a `Forecast` out by hand** (section 9.2). At HEAD there is none outside `src/core/city.ts`.
-- **Other code that reads a plot's `kind` to mean a building.** A search of `src/game` and `src/core` at HEAD for a comparison of a kind with one of the five grounds finds `hearthOf` (changed), `scene.ts:518` and `weather.ts:217` (both about the ground, kept). Code that reads kinds another way was not searched for. **Where people walk to** (`PlotView.door`) is the plot's, and a seated building's door is up to 1.8 m from it: not looked at. The valley chat reports on both (section 9.7).
+- **`Hud.tsx`'s top bar** was read only as far as line 106: where exactly the chips sit among its children is city-ui's to settle.
+- **Whether R1b has added a file that writes a `ContestRecord` or a `Forecast` out by hand** (section 9.2). *Answered 2026-12-23: see ruling 9.*
+- **Other code that reads a plot's `kind` to mean a building.** A search of `src/game` and `src/core` at HEAD for a comparison of a kind with one of the five grounds finds `hearthOf` (changed), `scene.ts:602` and `weather.ts:217` (both about the ground, kept). Code that reads kinds another way was not searched for. **Where people walk to** (`PlotView.door`) is the plot's, and a seated building's door is up to 1.8 m from it: not looked at. The valley chat reports on both (section 9.7).
 - **Sentences in the packs' discoveries and cards that assume one market or a building's ground** were not searched. The kit chats search and report (section 9.9).
 - **The valley dwelling's `keep` box** was measured on the five sites it applies to (two clay beds, three bank sites), at `z1` 3.52. What it leaves off is named from the recipe (at level 2 the two front runs of the fence, the drying rack staying; at level 4 the gate palm on three of the five), not seen.
 - **The props that hover beside a yard** at `LIFT` 0.15 were found by measurement (which pairs, how far out), not seen.

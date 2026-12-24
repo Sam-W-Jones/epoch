@@ -1,8 +1,10 @@
-import type { BuildingId, LegendId, LevelDef } from '../data/buildings';
+import type { BuildingDef, BuildingId, LegendId, LevelDef } from '../data/buildings';
 import type { AspectId, CardDef, Grade, Outcome } from '../data/cards/types';
 import { EPOCHS, LAST_PLAYABLE_EPOCH, epochDef, type EpochDef } from '../data/epochs';
+import { pairingOf, underOf, type PairingId, type Under } from '../data/ground';
 import type { Heritage, HeritageId } from '../data/heritage';
 import type { MapDef, PlotDef } from '../data/map';
+import { QUARTER_IDS, QUARTER_LEVEL, QUARTERS, type QuarterId } from '../data/quarters';
 import { BASE_STORAGE, RESOURCES, emptyBundle, type Bundle, type ResourceId } from '../data/resources';
 import type { BandDef, Hold, RivalDef, Tier } from '../data/rivals';
 import { TREES, masteryKey, techCost, type MasteryKey, type TechId, type TreeId } from '../data/techs';
@@ -11,11 +13,11 @@ import { YIELD, type Has, type WayDef, type WayId } from '../data/ways';
 import { MEND_SHARE, MIN_CIVILIANS, battleSeed, canStand, companyName, fieldArmy, firstPost, isReady, newArmy, nextNo, roomIn, soldiersOf, type ArmyState, type BattleRecord, type Company } from './army';
 import { simulate } from './battle/sim';
 import type { BattleLog, BattleSetup, SquadSetup } from './battle/types';
-import { ANNALS_MAX, FIRST_DAMAGE_ROUND, TRIALS, damageRoll, forecastOf, has, isOpen, lacksOf, lossesOf, planContest, settlersOf, spoilsBy, type Annal, type Beat, type ContestRecord, type Forecast, type Plan } from './contest';
+import { ANNALS_MAX, FIRST_DAMAGE_ROUND, TRIALS, WEIGHT_SPOILS, damageRoll, forecastOf, has, isOpen, lacksOf, lossesOf, overwhelming, planContest, settlersOf, spoilsBy, weighty, type Annal, type Beat, type ContestRecord, type Forecast, type Plan } from './contest';
 import { CHRONICLE_MAX, LOOM_DAYS, OWED_MAX, aspects, deal, effectMods, judge, newFortune, outcomeAt, priceOf, realise, strikeRoll, type FortuneState, type Realised } from './fortune';
 import {
-  FEAR_NEEDS, FEAR_SHAKEN, FEAR_SLIP, GROW_DAYS, MAX_GROWN, driftOf, figuresOf, hostOf, lentBy, lost as lostTo, newRegion, nudge, regardOf, themOf, tierOf, tributeOf,
-  won as wonOver, worthOf, type RegionState, type RivalState, type Shift,
+  FEAR_NEEDS, FEAR_SHAKEN, FEAR_SLIP, GROW_DAYS, MAX_GROWN, ORBIT, driftOf, figuresOf, hostOf, lentBy, lost as lostTo, newRegion, nudge, regardOf, swayOf, themOf, tierOf,
+  tributeOf, won as wonOver, worthOf, type RegionState, type RivalState, type Shift,
 } from './region';
 import { RECENT_MATTERS, ROUND_MINUTES, arrivalOf, crewDays, isKnown, openMeetings, pickMeeting, type Choice, type DawnReport, type RoundState } from './round';
 import { addMods, totalMods, type Totals } from './tech';
@@ -60,7 +62,9 @@ export const QUEUE_MAX = 5;
 /** Discounts never take more than half off. */
 const MIN_COST = 0.5;
 /** However good the market, something is lost in every exchange. */
-const MAX_BARTER = 0.95;
+export const MAX_BARTER = 0.95;
+/** What each further market with its hands adds to the rate. */
+const MARKET_STEP = 0.03;
 /**
  * Floors under what misfortune can do. Cards take away as well as give, and
  * several may run at once; none of it can stop a city working altogether.
@@ -156,6 +160,8 @@ export type CityEvent =
   | { type: 'demolished'; plot: string; building: BuildingId }
   /** A rout has left a building damaged. */
   | { type: 'damaged'; plot: string; building: BuildingId }
+  /** A quarter has come to a new rank, or lost one: `from` is the rank it held before, 0 for none. */
+  | { type: 'quarter'; quarter: QuarterId; rank: number; from: number }
   /** A crew mended a damaged building at dawn. */
   | { type: 'mended'; plot: string; building: BuildingId }
   | { type: 'epoch'; epoch: number }
@@ -198,6 +204,34 @@ const DAY_DONE = 'The day is done.';
 export interface Staffing {
   assigned: number;
   needed: number;
+}
+
+/** What could be asked for on a plot, as the panel lists it. */
+export interface GroundOption {
+  building: BuildingId;
+  /** At home here, allowed here, or not allowed here. */
+  group: 'home' | 'away' | 'closed';
+  /** The share of its home yield it gives here: 1 at home, 0 when closed. */
+  share: number;
+  /** The named pairing it makes here, or null. */
+  pairing: PairingId | null;
+  /** What it stands on here, or null. */
+  under: Under | null;
+  /** Why it may not stand here, as Heritage.refusal says it; '' when it may. */
+  reason: string;
+  /** canBuild(plotId, building), whatever it answers. On open, empty ground a closed row's answer is the ground's refusal; on locked or occupied ground canBuild says that first. */
+  can: Result;
+}
+
+/** A quarter as the city holds it now. */
+export interface QuarterHeld {
+  id: QuarterId;
+  /** Buildings of the lineage at QUARTER_LEVEL or above. */
+  count: number;
+  /** 0 when the count is below the first rank. */
+  rank: number;
+  /** The count at which the next rank comes, or null at the last. */
+  next: number | null;
 }
 
 /**
@@ -353,6 +387,15 @@ export class City {
     return n;
   }
 
+  /** Every quarter, held or not, in QUARTER_IDS order. A quarter is a reading of what stands, damaged or not, with hands or without: nothing of it is saved. */
+  quarters(): QuarterHeld[] {
+    return QUARTER_IDS.map((id) => {
+      const count = this.finished(id, QUARTER_LEVEL), ranks = QUARTERS[id];
+      const rank = ranks.filter((r) => r.at <= count).length;
+      return { id, count, rank, next: ranks[rank]?.at ?? null };
+    });
+  }
+
   get economy(): Economy {
     if (!this.cached) this.cached = this.computeEconomy();
     return this.cached;
@@ -360,8 +403,8 @@ export class City {
 
   /**
    * Everything that changes the numbers the city runs on: its discoveries and
-   * mastery choices, its legendary buildings, and whatever the cards have set
-   * going that has not yet run its course.
+   * mastery choices, its legendary buildings, the quarters it holds, and
+   * whatever the cards have set going that has not yet run its course.
    */
   get mods(): Totals {
     if (!this.totals) {
@@ -369,6 +412,8 @@ export class City {
       for (const p of Object.values(this.state.plots)) {
         if (p.building && p.level > 0) addMods(totals, this.heritage.level(p.building, p.level)?.mods);
       }
+      // A higher rank replaces the one below: only the held rank's mods are added.
+      for (const q of this.quarters()) if (q.rank > 0) addMods(totals, QUARTERS[q.id][q.rank - 1]?.mods);
       for (const e of this.state.fortune.effects) addMods(totals, effectMods(this.heritage.cards[e.card], e));
       this.totals = totals;
     }
@@ -385,8 +430,9 @@ export class City {
     let knowledge = BASE_KNOWLEDGE + KNOWLEDGE_PER_HEAD * s.population + mods.forage.knowledge;
     for (const r of RESOURCES) gross[r] += (FORAGE[r] ?? 0) + mods.forage[r];
 
-    // Who works where: the most vital trades are staffed first. A damaged building houses and stores, and nobody works in it.
-    const working: { id: string; building: BuildingId; def: LevelDef; order: number; index: number }[] = [];
+    // Who works where: the most vital trades are staffed first, and within a staffing order the building that gives most where it stands.
+    // A damaged building houses and stores, and nobody works in it. `ground` is the share of its home yield it gives on its plot.
+    const working: { id: string; building: BuildingId; def: LevelDef; order: number; index: number; ground: number }[] = [];
     this.map.plots.forEach((p, index) => {
       const ps = s.plots[p.id];
       if (!ps || !ps.building || ps.level < 1) return;
@@ -396,15 +442,15 @@ export class City {
       if (def.storage) for (const r of ['food', 'timber', 'brick'] as const) caps[r] += def.storage;
       caps.favour += def.favourCap ?? 0;
       growth += def.growth ?? 0;
-      barter = Math.max(barter, def.barter ?? 0);
-      if (!ps.damaged) working.push({ id: p.id, building: ps.building, def, order: this.heritage.buildings[ps.building].staffOrder, index });
+      barter = Math.max(barter, def.barter ? def.barter + (pairingOf(ps.building, p.kind)?.barter ?? 0) : 0);
+      if (!ps.damaged) working.push({ id: p.id, building: ps.building, def, order: this.heritage.buildings[ps.building].staffOrder, index, ground: this.heritage.yieldOn(ps.building, p.kind) });
     });
-    working.sort((a, b) => a.order - b.order || a.index - b.index);
+    working.sort((a, b) => a.order - b.order || b.ground - a.ground || a.index - b.index);
 
     // Whoever carries a spear is not in the fields.
     const soldiers = soldiersOf(s.army);
     const workforce = Math.max(0, Math.floor(s.population) - soldiers);
-    let free = workforce, wanted = 0;
+    let free = workforce, wanted = 0, traders = 0;
     const staff: Record<string, Staffing> = {};
     for (const w of working) {
       const needed = w.def.workers ?? 0;
@@ -413,9 +459,10 @@ export class City {
       wanted += needed;
       if (needed > 0) staff[w.id] = { assigned, needed };
       const share = needed > 0 ? assigned / needed : 1;
+      if (w.def.barter) traders += share;
       const more = Math.max(MIN_OUTPUT, 1 + mods.output[w.building]), extra = mods.yields[w.building];
-      for (const r of RESOURCES) gross[r] += ((w.def.output?.[r] ?? 0) * more + extra[r]) * share;
-      knowledge += extra.knowledge * share;
+      for (const r of RESOURCES) gross[r] += ((w.def.output?.[r] ?? 0) * more + extra[r]) * share * w.ground;
+      knowledge += extra.knowledge * share * w.ground;
     }
 
     const eaten = s.population * EAT * Math.min(1.5, Math.max(0.5, 1 + mods.eat));
@@ -425,7 +472,8 @@ export class City {
     return {
       housing, workforce, soldiers, employed: workforce - free, wanted, staff, gross, eaten, net, caps,
       growth: Math.max(MIN_GROWTH, growth),
-      barter: barter > 0 ? Math.min(MAX_BARTER, Math.max(MIN_BARTER, barter + mods.barter)) : 0,
+      // The best market's own rate, and a step for each further market's worth of hands.
+      barter: barter > 0 ? Math.min(MAX_BARTER, Math.max(MIN_BARTER, barter + MARKET_STEP * Math.max(0, traders - 1) + mods.barter)) : 0,
       crews, buildSpeed,
       crewsLeft: Math.max(0, crewDays(s.round.carry, crews, buildSpeed) - s.round.built),
       knowledge: Math.max(0, knowledge) * Math.max(MIN_OUTPUT, 1 + mods.knowledgePct),
@@ -461,10 +509,39 @@ export class City {
     if (ps.building) return no('Something already stands here.');
     const b = this.heritage.buildings[building];
     if (!b) return no('These people build no such thing.');
-    if (b.kind !== def.kind) return no(`A ${b.name.toLowerCase()} cannot be built on this ground.`);
+    const why = this.heritage.refusal(building, def.kind);
+    if (why) return no(why);
     if (b.unique && this.count(building) > 0) return no(b.legend ? `${b.name} already stands.` : `The city already has a ${b.name.toLowerCase()}.`);
     if (b.legend && !this.state.fortune.legends.includes(building as LegendId)) return no('Only fortune can offer this.');
     return this.canRaise(building, 1);
+  }
+
+  /** Everything that could be asked for on a plot, in the panel's order: home, then away, then closed. Empty for an unknown plot. */
+  options(plotId: string): GroundOption[] {
+    const def = this.plotDefs.get(plotId);
+    if (!def) return [];
+    const h = this.heritage, k = def.kind, rights = this.state.fortune.legends;
+    const kept = k === 'wall' || k === 'monument';
+    const ids = h.buildingIds.filter((id) => {
+      const b = h.buildings[id] as BuildingDef;
+      // The wall's site and the monument's offer only what is at home there, and nowhere else offers either.
+      if (kept || b.kind === 'wall' || b.kind === 'monument') return b.kind === k;
+      // A legend only once fortune has given the right to raise it, and only once.
+      return !b.legend || (rights.includes(id as LegendId) && this.count(id) === 0);
+    });
+    const order = { home: 0, away: 1, closed: 2 } as const;
+    const legend = (id: BuildingId): number => Number(!!h.buildings[id]?.legend);
+    return ids
+      .map((id): GroundOption => ({
+        building: id,
+        group: h.buildings[id]?.kind === k ? 'home' : h.standsOn(id, k) ? 'away' : 'closed',
+        share: h.yieldOn(id, k),
+        pairing: pairingOf(id, k)?.id ?? null,
+        under: underOf(id, k),
+        reason: h.refusal(id, k) ?? '',
+        can: this.canBuild(plotId, id),
+      }))
+      .sort((a, b) => order[a.group] - order[b.group] || legend(b.building) - legend(a.building));
   }
 
   /** What stands in the way of raising a plot's building one level, or OK. */
@@ -505,7 +582,7 @@ export class City {
     const ps = this.state.plots[plotId];
     if (!ps || !ps.building) return no('Nothing stands here.');
     if (ps.damaged) return no('It must be mended first.');
-    if (this.heritage.buildings[ps.building].unique && ps.building !== 'market') return no('This cannot be pulled down.');
+    if (this.heritage.buildings[ps.building].unique) return no('This cannot be pulled down.');
     return OK;
   }
 
@@ -583,6 +660,7 @@ export class City {
 
   private raise(plotId: string, building: BuildingId, level: number): void {
     const def = this.heritage.level(building, level) as LevelDef;
+    const held = this.quarters();
     this.pay(this.cost(building, level));
     const ps = this.state.plots[plotId] as PlotState;
     const from = ps.level;
@@ -591,6 +669,7 @@ export class City {
     this.state.round.built += 1;
     this.changed();
     this.events.push({ type: 'built', plot: plotId, building, level, from, rebuild: !!def.rebuild && from > 0 });
+    this.quarterEvents(held);
     // Finishing something great earns a hand.
     const b = this.heritage.buildings[building];
     if (b && (b.kind === 'monument' || b.legend)) this.earnDraw();
@@ -601,7 +680,7 @@ export class City {
     if (!check.ok) return check;
     const ps = this.state.plots[plotId] as PlotState;
     const building = ps.building as BuildingId;
-    const caps = this.economy.caps;
+    const caps = this.economy.caps, held = this.quarters();
     for (let l = 1; l <= ps.level; l++) {
       const cost = this.cost(building, l);
       for (const r of RESOURCES) {
@@ -615,7 +694,16 @@ export class City {
     this.changed();
     this.clampToCaps();
     this.events.push({ type: 'demolished', plot: plotId, building });
+    this.quarterEvents(held);
     return this.ok();
+  }
+
+  /** A `quarter` event for each quarter whose rank is not what it was. */
+  private quarterEvents(before: readonly QuarterHeld[]): void {
+    for (const q of this.quarters()) {
+      const from = before.find((b) => b.id === q.id)?.rank ?? 0;
+      if (q.rank !== from) this.events.push({ type: 'quarter', quarter: q.id, rank: q.rank, from });
+    }
   }
 
   advanceEpoch(): Result {
@@ -1321,9 +1409,13 @@ export class City {
       if (b.result === 'won') points[0] += b.weight;
       else if (b.result === 'lost') points[1] += b.weight;
     }
-    const result: ContestRecord['result'] = choice === 'yield' ? 'yielded' : points[0] > points[1] ? 'won' : points[0] < points[1] ? 'lost' : 'even';
+    let result: ContestRecord['result'] = choice === 'yield' ? 'yielded' : points[0] > points[1] ? 'won' : points[0] < points[1] ? 'lost' : 'even';
     const sweep = beats.length > 0 && beats.every((b) => b.result === 'won');
     const rout = beats.length > 0 && beats.every((b) => b.result === 'lost');
+    // An even day with its trial won is carried by the weight of a city that is one thing, and overwhelming in it.
+    const trial = beats.find((b) => b.decisive);
+    const byWeight = result === 'even' && !!way && weighty(this, way) && trial?.result === 'won' && overwhelming(trial.mine, trial.theirs);
+    if (byWeight) result = 'won';
     let how: WayId | null = null;
     if (result === 'won' && way) how = way.throws.kind === 'host' && battle?.winner === 0 && (battle.ending === 'awe' || battle.ending === 'terms') ? battle.ending : choice;
     this.events.push({ type: 'contest', foe: foe.id, matter: matter.id, choice, result });
@@ -1335,7 +1427,10 @@ export class City {
       // What the win brings, by the way it is reckoned as.
       const brings = (h.ways[how] as WayDef).brings;
       first = !army.beaten[foe.id];
-      const gain = spoilsBy(matter, w, brings.share, sweep), extra = Math.round((brings.favour ?? 0) * w);
+      // A day won by weight brings WEIGHT_SPOILS of it, the goods floored.
+      const k = byWeight ? WEIGHT_SPOILS : 1;
+      const gain = spoilsBy(matter, w, brings.share, sweep), extra = Math.round((brings.favour ?? 0) * w * k);
+      if (byWeight) for (const res of RESOURCES) if (gain[res]) gain[res] = Math.floor((gain[res] ?? 0) * k);
       if (extra > 0) gain.favour = (gain.favour ?? 0) + extra;
       const caps = this.economy.caps;
       for (const res of RESOURCES) {
@@ -1350,7 +1445,8 @@ export class City {
         if (got > put) spilt[res] = got - put;
       }
       favour = Math.min(extra, spoils.favour ?? 0);
-      if (brings.settlers) {
+      // Nobody comes to live in a city that won by weight alone.
+      if (brings.settlers && !byWeight) {
         const room = Math.floor(this.economy.housing - s.population);
         settlers = Math.min(Math.max(0, room), Math.round(brings.settlers * settlersOf(w, room)));
         s.population += settlers;
@@ -1358,7 +1454,7 @@ export class City {
       }
       if (brings.knowledge) {
         // Knowledge comes in up to what the city can keep, as a dawn's does.
-        knowledge = Math.max(0, Math.min(Math.round(brings.knowledge * w), this.economy.insightCap - s.insight));
+        knowledge = Math.max(0, Math.min(Math.round(brings.knowledge * w * k), this.economy.insightCap - s.insight));
         s.insight += knowledge;
       }
       if (first) {
@@ -1367,7 +1463,16 @@ export class City {
       }
       army.beaten[foe.id] = (army.beaten[foe.id] ?? 0) + 1;
       army.how[foe.id] = brings.hold;
-      if (rival && st) standing = wonOver(rival, st, brings, r.no);
+      if (rival && st) {
+        // By weight a rival that is not held is brought no nearer than one short of the orbit: a full win, or drift, has to finish it.
+        let worth = brings.standing * k;
+        if (byWeight && st.hold === null) {
+          const sway = swayOf(rival, { ...brings, standing: worth });
+          const room = Math.max(0, ORBIT - 1 - st.standing);
+          if (sway > room) worth = sway > 0 ? (worth * room) / sway : 0;
+        }
+        standing = wonOver(rival, st, { ...brings, standing: worth }, r.no);
+      }
     } else if (result === 'lost' || result === 'yielded') {
       losses = lossesOf(matter, w, s.resources);
       for (const res of RESOURCES) s.resources[res] = Math.max(0, s.resources[res] - (losses[res] ?? 0));
@@ -1385,7 +1490,7 @@ export class City {
     else if (result === 'lost' || result === 'yielded') tally.lost += 1;
 
     const record: ContestRecord = {
-      round: r.no, foe: foe.id, matter: matter.id, choice, how, beats, points, result, sweep, rout, first,
+      round: r.no, foe: foe.id, matter: matter.id, choice, how, beats, points, result, sweep, byWeight, rout, first,
       spoils, spilt, losses, favour, settlers, renown, damaged, standing, battle, seed: s.seed,
       sent: plan.sent, leans: plan.leans, knowledge,
     };
@@ -1489,12 +1594,23 @@ export class City {
     return this.ok();
   }
 
-  /** Answer the hand by playing nothing. */
-  passHand(): Result {
+  /** May the hand be let go unanswered? Only when the city can pay for none of its answers. */
+  canPass(): Result {
     const closed = this.closed();
     if (closed) return closed;
-    const hand = this.hand;
     if (!this.state.fortune.hand) return no('There is no hand to pass.');
+    const hand = this.hand;
+    for (let i = 0; i < hand.length; i++) {
+      for (let o = 0; o < (hand[i] as { card: CardDef }).card.options.length; o++) if (this.canPlay(i, o).ok) return no('Choose one of the cards.');
+    }
+    return OK;
+  }
+
+  /** Let the hand go, playing nothing: only when the city can pay for none of its answers. */
+  passHand(): Result {
+    const check = this.canPass();
+    if (!check.ok) return check;
+    const hand = this.hand;
     this.state.fortune.hand = null;
     for (const h of hand) this.passOver(h.card);
     this.dealOwed();

@@ -49,13 +49,13 @@ const PLOTS: readonly PlotDef[] = [
   // Fields outside the wall.
   plot('field-1', 'field', 47, -13.5, 18, 12, 1),
   plot('field-2', 'field', 47, 4.5, 18, 11, 1),
-  plot('field-3', 'field', 47, 16.2, 18, 9, 1),
+  plot('field-3', 'field', 47, 16.7, 18, 10, 1),
   plot('field-4', 'field', 50, -27, 16, 10, 2),
 
   // The river bank.
-  plot('river-1', 'river', -19, 15.95, 9, 6.5, 1),
+  plot('river-1', 'river', -21, 15.95, 9, 6.5, 1),
   plot('river-2', 'river', 18.5, 19, 9, 7, 1),
-  plot('river-3', 'river', -52, 18.5, 9, 7, 2),
+  plot('river-3', 'river', -54, 18.5, 9, 7, 2),
 
   // Groves under the hills.
   plot('grove-1', 'grove', -30, -24, 10, 9, 1),
@@ -63,8 +63,8 @@ const PLOTS: readonly PlotDef[] = [
   plot('grove-3', 'grove', 35.6, -27.5, 10, 9, 2),
 
   // Clay by the river.
-  plot('clay-1', 'clay', -31.5, 10.9, 11, 7.5, 1),
-  plot('clay-2', 'clay', -43.5, 10.9, 11, 7.5, 1),
+  plot('clay-1', 'clay', -31.5, 10.9, 11, 8.85, 1, { cz: -0.675 }),
+  plot('clay-2', 'clay', -43.5, 10.9, 11, 8.85, 1, { cz: -0.675 }),
 ];
 
 const ROADS: readonly RoadDef[] = [
@@ -77,7 +77,7 @@ const ROADS: readonly RoadDef[] = [
   { pts: [[-10.5, 8.25], [13, 8.25], [18.5, 11.5], [18.5, 14.8]], width: 1.2 },
   // Out to the groves and the clay pits.
   { pts: [[-10.5, -30.2], [-36.5, -30.2]], width: 1.2 },
-  { pts: [[-10.5, 1.6], [-22.4, 1.6], [-25.6, 6.2], [-50.5, 6.2], [-52, 13.5]], width: 1.2 },
+  { pts: [[-10.5, 1.6], [-22.4, 1.6], [-25.6, 5.0], [-50.5, 5.0], [-52, 13.5]], width: 1.2 },
   // A track past the fields.
   { pts: [[36.5, 16], [36.3, 5], [36, -5], [36.8, -20.5], [40, -21]], width: 1.1 },
 ];

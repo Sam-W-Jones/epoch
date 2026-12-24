@@ -15,13 +15,9 @@ import { HOLDS, TEMPERS } from '../src/data/rivals';
 import type { TechId } from '../src/data/techs';
 import { UNIT_IDS, type UnitId } from '../src/data/units';
 import { COMMON_WAYS, YIELD, defineWays, type Has, type WayDef, type WayPatch } from '../src/data/ways';
-import { H, open } from './helpers';
+import { H, answerHand, open } from './helpers';
 
 const found = (h: Heritage = H, seed = 1): City => new City(h, City.found(h, seed));
-
-function pass(city: City): void {
-  while (city.state.fortune.hand) expect(city.passHand().ok).toBe(true);
-}
 
 function edit(city: City, change: (s: CityState) => void): City {
   change(city.state);
@@ -49,7 +45,7 @@ function host(h: Heritage, seed: number, units: UnitId[]): City {
     city.state.resources = { ...city.economy.caps };
     expect(city.muster(u), `muster ${u}`).toEqual({ ok: true });
   }
-  pass(city);
+  answerHand(city);
   return city;
 }
 
@@ -74,7 +70,7 @@ const weightOf = (city: City): number => figuresOf(city.heritage, city.state.reg
 function packOf(h: Heritage, change: Partial<HeritagePack>): HeritagePack {
   return {
     id: h.id, name: h.name, people: h.people, follows: h.follows, blurb: h.blurb, facts: h.facts, favoured: h.favoured, map: h.map, grounds: h.grounds,
-    buildings: h.buildingIds.map((id) => h.buildings[id]!), techs: h.techList, mastery: h.mastery, works: h.works, cards: h.cardList, goals: h.goals,
+    buildings: h.buildingIds.map((id) => h.buildings[id]!), quarters: h.quarters, pairings: h.pairings, standing: h.standing, techs: h.techList, mastery: h.mastery, works: h.works, cards: h.cardList, goals: h.goals,
     units: h.unitList, foes: h.foeList, region: h.region, matters: h.matterList, things: h.things, looks: {}, ...change,
   };
 }
@@ -216,7 +212,7 @@ describe('what is open', () => {
   it('to a new city is arms, awe and terms; a storehouse opens bounty, a market trade; the second epoch lists the rest', () => {
     for (const h of HERITAGE_LIST) {
       const city = found(h);
-      pass(city);
+      answerHand(city);
       const ways = city.ways();
       expect(ways.map((w) => w.def.id), h.id).toEqual(['arms', 'awe', 'terms', 'bounty', 'trade']);
       expect(ways.filter((w) => w.open).map((w) => w.def.id)).toEqual(['arms', 'awe', 'terms']);
@@ -229,21 +225,21 @@ describe('what is open', () => {
       expect(ways.find((w) => w.def.id === 'bounty')!.can).toEqual({ ok: false, reason: 'That way is not open to the city yet.' });
 
       const stores = open(found(h), 'bounty');
-      pass(stores);
+      answerHand(stores);
       expect(stores.ways().filter((w) => w.open).map((w) => w.def.id)).toEqual(['arms', 'awe', 'terms', 'bounty']);
       expect(stores.canContend('bounty')).toEqual({ ok: true });
       const market = open(found(h), 'trade');
-      pass(market);
+      answerHand(market);
       expect(market.ways().filter((w) => w.open).map((w) => w.def.id)).toEqual(['arms', 'awe', 'terms', 'trade']);
 
       // In the second epoch works and learning are listed, closed until their building and their discovery.
       const second = edit(found(h), (s) => (s.epoch = 2));
-      pass(second);
+      answerHand(second);
       expect(second.ways().map((w) => w.def.id)).toEqual(['arms', 'awe', 'terms', 'bounty', 'trade', 'works', 'learning']);
       expect(second.ways().filter((w) => w.open).map((w) => w.def.id)).toEqual(['arms', 'awe', 'terms']);
       for (const id of ['works', 'learning']) {
         const city2 = open(found(h), id);
-        pass(city2);
+        answerHand(city2);
         expect(isOpen(city2, h.ways[id]!), `${h.id} ${id}`).toBe(true);
         expect(lacksOf(city2, h.ways[id]!)).toEqual([]);
         expect(city2.canContend(id)).toEqual({ ok: true });
@@ -257,7 +253,7 @@ describe('what is open', () => {
       // Fortune's hand comes before the way.
       expect(city.canContend('bounty')).toEqual({ ok: false, reason: "Fortune's hand is still on the table." });
       expect(city.canContend('craft')).toEqual({ ok: false, reason: 'There is no such way.' });
-      pass(city);
+      answerHand(city);
       const closed = { ok: false, reason: 'That way is not open to the city yet.' };
       for (const id of ['bounty', 'trade', 'works', 'learning']) {
         expect(city.canContend(id), id).toEqual(closed);
@@ -271,7 +267,7 @@ describe('what is open', () => {
       // By learning the trial names the last discovery the way knows of, and a new city knows none.
       expect(city.forecast('learning').beats.find((b) => b.decisive)!.thing).toEqual({ kind: 'none' });
       const taught = open(found(h), 'learning');
-      pass(taught);
+      answerHand(taught);
       expect(taught.forecast('learning').beats.find((b) => b.decisive)!.thing).toEqual({ kind: 'tech', tech: h.ways.learning!.opens.find((x) => 'tech' in x)!.tech });
       // Nothing was done by forecasting.
       expect(city.state.round.phase).toBe('day');
@@ -289,7 +285,7 @@ describe('the trial of a way', () => {
       for (const h of HERITAGE_LIST) {
         for (let seed = 1; seed <= 200; seed++) {
           const city = open(found(h, seed), way);
-          pass(city);
+          answerHand(city);
           const f = city.forecast(way);
           expected += f.win;
           const r = contend(city, way);
@@ -314,7 +310,7 @@ describe('the trial of a way', () => {
       for (let seed = 1; seed <= 30; seed++) {
         for (const way of CIVIL) {
           const city = open(found(h, seed), way);
-          pass(city);
+          answerHand(city);
           const def = h.ways[way]!, f = city.forecast(way), trial = f.beats.find((b) => b.decisive)!;
           const matter = h.matters[city.state.round.meets.matter]!;
           const figures = figuresOf(h, city.state.region, city.state.round.meets.foe, city.state.round.no);
@@ -331,7 +327,7 @@ describe('the trial of a way', () => {
     }
     // By arms and giving way the neighbour's resistance is not told.
     const city = found();
-    pass(city);
+    answerHand(city);
     expect(city.forecast('arms').hears).toBeNull();
     expect(city.forecast(YIELD)).toMatchObject({ way: YIELD, hears: null, wants: [], leans: { home: false, proud: false }, sent: { bands: [], bare: false, arms: [] } });
   });
@@ -408,7 +404,7 @@ describe('what a win brings', () => {
     for (const h of HERITAGE_LIST) {
       for (let seed = 1; seed <= 80; seed++) {
         const city = housed(open(found(h, seed), 'bounty'));
-        pass(city);
+        answerHand(city);
         const w = weightOf(city), room = Math.floor(city.economy.housing - city.state.population);
         const awe = city.forecast('awe').won.settlers;
         expect(awe).toBe(settlersOf(w, room));
@@ -426,7 +422,7 @@ describe('what a win brings', () => {
 
         // With room for one only, one comes.
         const full = open(found(h, seed), 'bounty');
-        pass(full);
+        answerHand(full);
         edit(full, (s) => (s.population = Math.floor(full.economy.housing) - 1));
         expect(Math.floor(full.economy.housing - full.state.population)).toBe(1);
         const again = contend(full, 'bounty');
@@ -446,7 +442,7 @@ describe('what a win brings', () => {
       for (const h of HERITAGE_LIST) {
         for (let seed = 1; seed <= 40; seed++) {
           const city = open(found(h, seed), way);
-          pass(city);
+          answerHand(city);
           const r = contend(city, way);
           if (r.result !== 'won') {
             expect(r.how).toBeNull();
@@ -476,7 +472,7 @@ describe('what a win brings', () => {
     for (const h of HERITAGE_LIST) {
       for (let seed = 1; seed <= 100; seed++) {
         const city = open(found(h, seed), 'learning');
-        pass(city);
+        answerHand(city);
         const cap = city.economy.insightCap, near = seed % 2 === 1;
         edit(city, (s) => (s.insight = near ? cap - 3.5 : 20));
         const before = city.state.insight, w = weightOf(city), f = city.forecast('learning');
@@ -529,7 +525,7 @@ describe('who goes', () => {
     }
     // No soldiers fit to march: nobody goes by arms.
     const city = found();
-    pass(city);
+    answerHand(city);
     expect(city.forecast('arms').sent).toEqual({ bands: [], bare: false, arms: city.arms });
   }, 60000);
 
@@ -553,7 +549,7 @@ describe('who goes', () => {
       });
       expect(city.forecast('terms').sent).toEqual({ bands: [{ unit: null, heads: 3 }], bare: true, arms: city.arms });
       const fresh = found(h);
-      pass(fresh);
+      answerHand(fresh);
       for (const way of ['awe', 'terms']) expect(fresh.forecast(way).sent).toEqual({ bands: [{ unit: null, heads: 3 }], bare: true, arms: fresh.arms });
     }
   });
@@ -561,7 +557,7 @@ describe('who goes', () => {
   it('by townsfolk is a band, and one more for each thing of the way the city has, named at the city\'s highest level', () => {
     for (const h of HERITAGE_LIST) {
       const city = open(found(h), 'trade');
-      pass(city);
+      answerHand(city);
       expect(city.forecast('trade').sent).toEqual({ bands: [{ unit: null, heads: BAND_HEADS }], bare: false, arms: city.arms });
       expect(backingOf(city, h.ways.trade!)).toBe(0);
       // A great market is named as one, though the way asks for the level below it.
@@ -573,7 +569,7 @@ describe('who goes', () => {
 
       // Every thing bounty names, and no more than three bands beyond the first.
       const stores = open(found(h), 'bounty');
-      pass(stores);
+      answerHand(stores);
       const shed = Object.entries(stores.state.plots).find(([, p]) => p.building === 'storehouse')![0];
       edit(stores, (s) => {
         s.plots[shed] = { building: 'storehouse', level: 4 };
@@ -593,7 +589,7 @@ describe('who goes', () => {
 
   it('is nobody for a giving-way', () => {
     const city = found();
-    pass(city);
+    answerHand(city);
     const r = contend(city, YIELD);
     expect(r.sent).toEqual({ bands: [], bare: false, arms: [] });
     expect(r.leans).toEqual({ home: false, proud: false });
@@ -624,7 +620,7 @@ describe('a saved contest', () => {
   const told = (h: Heritage, r: ContestRecord): string => JSON.stringify(tell(h, r));
 
   it('of version 7 loads in the reckoning, with the party the rules would have sent', () => {
-    expect(SAVE_VERSION).toBe(8);
+    expect(SAVE_VERSION).toBe(9);
     for (const h of HERITAGE_LIST) {
       // By arms, with its battle.
       const armed = host(h, 2, ['spear', 'spear']);
@@ -647,14 +643,14 @@ describe('a saved contest', () => {
       expect(roundTrip(asV7(sung.state)).round.contest!.sent).toEqual({ bands: [{ unit: 'priest', heads: h.units.priest.stats.men, no: lead.no }], bare: false, arms: [] });
       // By terms with no heralds: elders.
       const plainCity = found(h, 4);
-      pass(plainCity);
+      answerHand(plainCity);
       contend(plainCity, 'terms');
       const t = roundTrip(asV7(plainCity.state));
       expect(t.round.contest!.sent).toEqual({ bands: [{ unit: null, heads: 3 }], bare: true, arms: [] });
       expect(told(h, t.round.contest!)).not.toContain('undefined');
       // After giving way: nobody.
       const gave = found(h, 5);
-      pass(gave);
+      answerHand(gave);
       contend(gave, YIELD);
       expect(roundTrip(asV7(gave.state)).round.contest!.sent).toEqual({ bands: [], bare: false, arms: [] });
       // A file of any version that lacks the fields reads them so.
@@ -671,7 +667,7 @@ describe('a saved contest', () => {
         if (way !== 'arms' && way !== YIELD) open(city, way);
         if (way === 'bounty') edit(city, (s) => (s.techs.plough = h.techs.plough!.ranks));
         if (way === 'learning') know(city, h.ways.learning!.party.more);
-        pass(city);
+        answerHand(city);
         const r = contend(city, way);
         const back = roundTrip(JSON.stringify(file(city.state)));
         expect(back.round.contest, `${h.id} ${way}`).toEqual(plain(r));
@@ -684,7 +680,7 @@ describe('a saved contest', () => {
     for (const h of HERITAGE_LIST) {
       const city = open(found(h, 8), 'bounty');
       edit(city, (s) => (s.techs.plough = h.techs.plough!.ranks));
-      pass(city);
+      answerHand(city);
       const r = contend(city, 'bounty');
       expect(r.sent.bands).toHaveLength(2);
       const with_ = (change: (sent: Record<string, any>) => void): CityState => {
@@ -718,7 +714,7 @@ describe('a saved contest', () => {
 
       // By terms a party of elders is bare, as it was written.
       const talked = found(h, 10);
-      pass(talked);
+      answerHand(talked);
       const byTerms = contend(talked, 'terms');
       expect(byTerms.sent.bare).toBe(true);
       expect(roundTrip(JSON.stringify(file(talked.state))).round.contest!.sent).toEqual(plain(byTerms.sent));
@@ -727,7 +723,7 @@ describe('a saved contest', () => {
 
   it('forgets a contest or an annal by a way the people no longer has', () => {
     const city = found(H, 12);
-    pass(city);
+    answerHand(city);
     contend(city, 'terms');
     const f = file(city.state);
     f.city.round.contest.choice = 'craft';

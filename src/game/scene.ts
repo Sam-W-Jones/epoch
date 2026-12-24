@@ -300,7 +300,7 @@ export class CityScene {
       const [wx, wz] = plotToWorld(def, ex, ez);
       const gap = Math.hypot(node.x - wx, node.z - wz) || 1;
       const door = { x: wx + ((node.x - wx) / gap) * 0.9, z: wz + ((node.z - wz) / gap) * 0.9 };
-      const view: PlotView = { def, site, marker, centre: { x: mx, z: mz }, reach: Math.hypot(mx - map.plaza.x, mz - map.plaza.z), y, ctx: { w: def.w, d: def.d, length: def.length, gateZ: def.gateZ, water: map.waterY - y, far: def.kind === 'river' ? farBank(map, def) : undefined }, door };
+      const view: PlotView = { def, site, marker, centre: { x: mx, z: mz }, reach: Math.hypot(mx - map.plaza.x, mz - map.plaza.z), y, ctx: { w: def.w, d: def.d, length: def.length, gateZ: def.gateZ, water: map.waterY - y, far: def.kind === 'river' ? farBank(map, def) : undefined, ground: def.kind, cx: def.cx, cz: def.cz }, door };
       this.views.push(view);
       this.byId.set(def.id, view);
       scene.add(site.group, marker.mesh);

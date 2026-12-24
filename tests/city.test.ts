@@ -32,14 +32,21 @@ describe('founding', () => {
 });
 
 describe('building', () => {
-  it('refuses the wrong ground, locked ground and occupied ground', () => {
+  it('refuses only the ground that is closed to a building, locked ground and occupied ground', () => {
     const city = rich();
-    expect(city.build('lot-a1', 'farm').ok).toBe(false);
-    expect(city.build('field-1', 'house').ok).toBe(false);
+    // A land building may stand on any land site (R2): a farm on a town lot, a house in the fields.
+    expect(city.build('lot-a1', 'farm').ok).toBe(true);
+    expect(city.build('field-1', 'house').ok).toBe(true);
+    // What needs water does not: a fishery away from the bank is refused in the heritage's own words.
+    const dry = city.build('lot-a2', 'fishery');
+    expect(dry.ok).toBe(false);
+    expect(dry.ok ? '' : dry.reason).toBe(H.refusal('fishery', 'lot'));
+    expect(H.refusal('fishery', 'lot')).toMatch(/needs water/i);
     expect(city.build('lot-b2', 'house').ok).toBe(false); // opens in epoch II
     expect(city.build('nowhere', 'house').ok).toBe(false);
-    expect(city.build('lot-a1', 'house').ok).toBe(true);
-    expect(city.build('lot-a1', 'house').ok).toBe(false);
+    expect(city.build('lot-a2', 'house').ok).toBe(true);
+    expect(city.build('lot-a2', 'house').ok).toBe(false); // occupied
+    expect(city.build('lot-a1', 'house').ok).toBe(false); // occupied by the farm
   });
 
   it('charges the cost up front and refuses what the city cannot afford', () => {
@@ -52,11 +59,28 @@ describe('building', () => {
     expect(second.ok ? '' : second.reason).toMatch(/timber/i);
   });
 
-  it('allows only one market, wall and ziggurat', () => {
+  it('allows more than one market', () => {
     const city = rich();
     expect(city.build('lot-a1', 'market').ok).toBe(true);
-    const again = city.build('lot-a2', 'market');
-    expect(again.ok).toBe(false);
+    expect(city.build('lot-a2', 'market').ok).toBe(true);
+    expect(city.count('market')).toBe(2);
+  });
+
+  it('keeps the wall and the monument to their own sites, one each', () => {
+    for (const [id, own, elsewhere] of [['wall', 'wall', 'lot-a3'], ['ziggurat', 'ziggurat', 'lot-c1']] as const) {
+      const city = rich();
+      const away = city.build(elsewhere, id);
+      expect(away.ok).toBe(false);
+      expect(away.ok ? '' : away.reason).toBe(H.refusal(id, 'lot'));
+      expect(city.build(own, id).ok).toBe(true);
+      expect(city.count(id)).toBe(1);
+      const again = city.build(own, id);
+      expect(again.ok).toBe(false);
+      // Nothing else is built on the site that is kept for them.
+      const other = rich().build(own, 'house');
+      expect(other.ok).toBe(false);
+      expect(other.ok ? '' : other.reason).toBe(H.refusal('house', id === 'wall' ? 'wall' : 'monument'));
+    }
   });
 
   // "Finishes a building after its build time" is replaced: nothing takes time, a building stands at once
@@ -308,8 +332,9 @@ describe('determinism and saves', () => {
 
     const odd = JSON.parse(serialize(new City(H).state, ''));
     odd.city.plots['lot-a1'] = { building: 'spaceport', level: 3 };
-    odd.city.plots['lot-a2'] = { building: 'farm', level: 1 }; // wrong ground
+    odd.city.plots['lot-a2'] = { building: 'fishery', level: 1 }; // ground it is closed to
     odd.city.plots['lot-a3'] = { building: 'house', level: 99 };
+    odd.city.plots['lot-c1'] = { building: 'farm', level: 1 }; // away from home, which is allowed
     odd.city.resources.timber = -5;
     odd.city.epoch = 40;
     const loaded = parseSave(JSON.stringify(odd));
@@ -317,6 +342,7 @@ describe('determinism and saves', () => {
     if (!loaded.ok) return;
     expect(loaded.state.plots['lot-a1']!.building).toBeNull();
     expect(loaded.state.plots['lot-a2']!.building).toBeNull();
+    expect(loaded.state.plots['lot-c1']!.building).toBe('farm');
     expect(loaded.state.plots['lot-a3']!.level).toBe(4);
     expect(loaded.state.resources.timber).toBe(0);
     expect(loaded.state.epoch).toBe(2);

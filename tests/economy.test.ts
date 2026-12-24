@@ -6,7 +6,7 @@ import { EPOCHS, LAST_PLAYABLE_EPOCH } from '../src/data/epochs';
 import { RESOURCES } from '../src/data/resources';
 import { City } from '../src/core/city';
 import { aspects } from '../src/core/fortune';
-import { scriptedPlayer, type PaceRun } from './helpers';
+import { answerHand, scriptedPlayer, type PaceRun } from './helpers';
 
 /**
  * Pacing, in rounds. The scripted player is the one `round.test.ts` holds its
@@ -108,7 +108,7 @@ describe.each(PEOPLES)('thirty rounds in the $name, by every way', ({ h }) => {
 
   it('by arms, with no soldiers, it is refused, which is why the player meets by terms until it has some', () => {
     const city = new City(h);
-    city.passHand();
+    answerHand(city);
     const refused = city.canContend('arms');
     expect(refused.ok ? '' : refused.reason).toMatch(/soldiers/);
     for (const way of ['awe', 'terms', 'yield'] as const) expect(city.canContend(way).ok, way).toBe(true);
@@ -179,13 +179,11 @@ describe.each(PEOPLES)('fortune in play in the $name', ({ h }) => {
     for (const r of runs) expect(r.city.state.fortune.legends.length).toBeGreaterThan(0);
   });
 
-  it('a city that never answers is dealt the same troubles and still gets through', () => {
-    const idle = scriptedPlayer(h, 3, { way: 'terms', most: 30, stopAtEpoch: false, hands: 'pass' });
-    expect(idle.starved).toBe(false);
-    expect(idle.refusals).toEqual([]);
-    expect(idle.entered!).toBeLessThanOrEqual(12);
-    expect(idle.struck.length).toBeGreaterThan(2);
-  });
+  // "A city that never answers is dealt the same troubles and still gets through" is gone with the hand that could be
+  // passed: a hand is a choice of one card and is let go only when no answer can be paid for (ruling 15), so no city
+  // can be built that never answers. What it held is held by the tests above, which every run keeps: no refusals
+  // (the player never lets a hand go while an answer is payable), no starving, the entry, and trouble that is passed
+  // over falling on the city.
 });
 
 /**

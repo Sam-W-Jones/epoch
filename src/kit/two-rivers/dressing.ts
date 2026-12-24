@@ -2,11 +2,12 @@ import type { Mesh } from 'three';
 import { fbm2 } from '../../core/noise';
 import { Rng } from '../../core/rng';
 import { riverCentre, riverHalfWidth } from '../../data/heritages/two-rivers/map';
-import { plotDistance, workGap, type MapDef } from '../../data/map';
+import { plotDistance, workGap, worldToPlot, type MapDef } from '../../data/map';
 import { Geo, Surf } from '../geo';
 import { kitMesh } from '../material';
 import { Pal, blend, vary } from '../palette';
 import { jarCluster, palm, poplar, reedClump, rock, shrub, tamarisk } from '../parts';
+import { DECK, DECK_SIDE } from '../seat';
 
 /**
  * Everything in the river valley that is there before the city and stays when
@@ -20,10 +21,16 @@ export function buildDressing(map: MapDef): Mesh {
   const rng = new Rng(20261220);
   const S = map.slab;
 
-  /** Distance to the nearest plot's edge (negative inside one). */
+  /** Distance to the nearest plot's edge (negative inside one). A bank site claims the ground a deck may one day cover. */
   const plotGap = (x: number, z: number): number => {
     let best = Infinity;
-    for (const p of map.plots) best = Math.min(best, plotDistance(p, x, z));
+    for (const p of map.plots) {
+      best = Math.min(best, plotDistance(p, x, z));
+      if (p.kind !== 'river') continue;
+      const [lx, lz] = worldToPlot(p, x, z);
+      const ax = Math.abs(lx - p.cx) - p.w / 2 - DECK_SIDE, az = Math.abs(lz - p.cz - p.d / 2 - DECK / 2) - DECK / 2;
+      best = Math.min(best, ax <= 0 && az <= 0 ? Math.max(ax, az) : Math.hypot(Math.max(ax, 0), Math.max(az, 0)));
+    }
     return best;
   };
   /** Distance to the nearest public work or canal, built or not. */

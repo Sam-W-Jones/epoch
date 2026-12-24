@@ -1,17 +1,18 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { currentGoal } from '../../core/goals';
 import { ROUND_MINUTES, crewDays } from '../../core/round';
 import { AGES, EPOCHS, epochDef } from '../../data/epochs';
+import { QUARTERS } from '../../data/quarters';
 import { RESOURCES } from '../../data/resources';
-import { amount, rate, whole } from '../describe';
+import { amount, modLines, rate, whole } from '../describe';
 import type { Game } from '../game';
 import { ui } from '../store';
 import { BattleHud } from './Battle';
 import { Chronicle, FortuneStrip, HandPanel } from './Fortune';
 import { Founding } from './Founding';
 import { ICON } from './icons';
-import { Bar, Cost, closePanel, homePanel } from './parts';
+import { Bar, Cost, chipsMini, closePanel, homePanel } from './parts';
 import { Contest, Tidings, TidingsCard } from './Round';
 import { SidePanel } from './SidePanel';
 import { TechTree } from './TechTree';
@@ -98,6 +99,8 @@ function TopBar({ game }: { game: Game }): ReactNode {
   const reckoning = round.phase === 'reckoning';
   const crewNote = reckoning ? 'Resting until dawn' : eco.crewsLeft <= 0 ? "The day's work is done" : mending > 0 ? `${mending} mended at dawn` : 'Ready to build';
   const posts = short === 1 ? 'post' : 'posts';
+  // The quarters the city holds, read from the live city: none can change while the party sets out.
+  const quarters = city.quarters().filter((q) => q.rank > 0);
   // The crews still free today: none in the reckoning.
   const free = reckoning ? 0 : eco.crewsLeft;
 
@@ -111,6 +114,16 @@ function TopBar({ game }: { game: Game }): ReactNode {
         </span>
         {ready && <em>Ready</em>}
       </button>
+
+      {quarters.length > 0 && (
+        <Quarters
+          key={quarters.map((q) => `${q.id}${q.rank}`).join()}
+          chips={quarters.map((q) => {
+            const said = h.quarters[q.id];
+            return { id: q.id, name: said.ranks[q.rank - 1] ?? '', title: [said.words.replace(/\.$/, ''), ...modLines(h, QUARTERS[q.id][q.rank - 1]?.mods)].join('. ') + '.' };
+          })}
+        />
+      )}
 
       <div className="stores">
         {RESOURCES.map((r) => {
@@ -344,6 +357,48 @@ function Menu({ game, fps }: { game: Game; fps: number }): ReactNode {
         <a href="./lookdev.html">Art look-dev scene</a> · <a href="./gallery.html">Building and works gallery</a> · {fps} frames a second
       </p>
     </aside>
+  );
+}
+
+/**
+ * The quarters the city holds, as chips straight after the epoch chip. A chip shows its whole name or its mark alone, never a name
+ * cut short. The names and the room differ too much for a width to say which: so the group measures what the bar has left (its
+ * spacer) and gives its names up when that is nearly nothing, and takes them back when they fit again. Under 800px the bar wraps
+ * and has the room.
+ */
+function Quarters({ chips }: { chips: { id: string; name: string; title: string }[] }): ReactNode {
+  const ref = useRef<HTMLDivElement>(null);
+  const [mini, setMini] = useState(false);
+  // The group's width with its names, as last seen with them.
+  const full = useRef(0);
+  const fit = (): void => {
+    const el = ref.current, spacer = el?.parentElement?.querySelector<HTMLElement>('.spacer');
+    if (!el || !spacer) return;
+    if (!mini) full.current = el.offsetWidth;
+    const wraps = getComputedStyle(spacer).display === 'none';
+    const next = wraps ? false : chipsMini(mini, spacer.offsetWidth, el.offsetWidth, full.current);
+    if (next !== mini) setMini(next);
+  };
+  // After every render, since what the stores hold changes what is left; and when the window itself changes.
+  useLayoutEffect(fit);
+  const latest = useRef(fit);
+  latest.current = fit;
+  useEffect(() => {
+    const bar = ref.current?.parentElement;
+    if (!bar || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => latest.current());
+    watch.observe(bar);
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className={`quarters${mini ? ' mini' : ''}`}>
+      {chips.map((c) => (
+        <div key={c.id} className="quarter-chip" title={c.title} aria-label={c.name}>
+          <i aria-hidden="true">◆</i>
+          <span>{c.name}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 

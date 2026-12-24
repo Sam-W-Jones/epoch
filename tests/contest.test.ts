@@ -2,26 +2,25 @@ import { describe, expect, it } from 'vitest';
 import { SPOILS_SHARE } from '../src/core/army';
 import { City, type CityState } from '../src/core/city';
 import {
-  FIRST_DAMAGE_ROUND, LEAST, LOSS_SHARE, MIN_STAKE_WEIGHT, STAKE, SUREST, aweFavour, beatChance, damageRoll, leanLines, lossesOf, sentLine, sentName, spoilsBy,
-  spoilsOf, stakeShare, tell, thingName, toldName, type Beat, type ContestRecord, type Sent, type Telling, type ThingRef,
+  FIRST_DAMAGE_ROUND, LEAST, LOSS_SHARE, MIN_STAKE_WEIGHT, STAKE, SUREST, WEIGHT_CLEAR, WEIGHT_RANK, WEIGHT_SPOILS, WEIGHT_TIMES, aweFavour, beatChance, damageRoll,
+  leanLines, lossesOf, overwhelming, sentLine, sentName, spoilsBy, spoilsOf, stakeShare, tell, thingName, toldName, weighty, type Beat, type ContestRecord, type Sent,
+  type Telling, type ThingRef,
 } from '../src/core/contest';
-import { figuresOf, themOf } from '../src/core/region';
+import { ORBIT, ORBIT_KEEP, figuresOf, kindOf, swayOf, themOf } from '../src/core/region';
 import { mix32 } from '../src/core/rng';
-import { choicesOf, type Choice } from '../src/core/round';
+import { choicesOf, fits, type Choice } from '../src/core/round';
+import { SAVE_VERSION, parseSave, serialize } from '../src/core/save';
 import { ASPECT_INFO, type AspectId } from '../src/data/cards/types';
 import { AEGEAN, HERITAGE_LIST, type Heritage } from '../src/data/heritages';
+import { QUARTERS, QUARTER_IDS, type QuarterId } from '../src/data/quarters';
 import { RESOURCES, type Bundle } from '../src/data/resources';
 import type { TechId } from '../src/data/techs';
 import { AT, CROSS } from '../src/data/telling';
 import type { UnitId } from '../src/data/units';
-import { YIELD } from '../src/data/ways';
-import { H, open } from './helpers';
+import { YIELD, type WayId } from '../src/data/ways';
+import { H, answerHand, open } from './helpers';
 
 const found = (h: Heritage = H, seed = 1): City => new City(h, City.found(h, seed));
-
-function pass(city: City): void {
-  while (city.state.fortune.hand) expect(city.passHand().ok).toBe(true);
-}
 
 function edit(city: City, change: (s: CityState) => void): City {
   change(city.state);
@@ -49,7 +48,7 @@ function host(h: Heritage, seed: number, units: UnitId[]): City {
     city.state.resources = { ...city.economy.caps };
     expect(city.muster(u), `muster ${u}`).toEqual({ ok: true });
   }
-  pass(city);
+  answerHand(city);
   return city;
 }
 
@@ -78,7 +77,7 @@ describe('a beat', () => {
     for (const h of HERITAGE_LIST) {
       for (let seed = 1; seed <= 30; seed++) {
         const city = found(h, seed);
-        pass(city);
+        answerHand(city);
         for (const way of ['awe', 'terms', 'arms'] as Choice[]) {
           const f = city.forecast(way);
           const ordinary = f.beats.filter((b) => !b.decisive), decisive = f.beats.filter((b) => b.decisive);
@@ -104,22 +103,30 @@ describe('a beat', () => {
       for (let seed = 1; seed <= 150; seed++) {
         for (const way of ['awe', 'terms'] as Choice[]) {
           const city = found(h, seed);
-          pass(city);
+          answerHand(city);
           const r = contend(city, way);
           const decisive = r.beats.find((b) => b.decisive)!;
           const ordinary = r.beats.filter((b) => !b.decisive);
           const mine = r.beats.reduce((n, b) => n + (b.result === 'won' ? b.weight : 0), 0);
           const theirs = r.beats.reduce((n, b) => n + (b.result === 'lost' ? b.weight : 0), 0);
           expect(r.points).toEqual([mine, theirs]);
-          expect(r.result).toBe(mine > theirs ? 'won' : mine < theirs ? 'lost' : 'even');
+          // A day won by weight was even on the points (section 3.6 of the open-city brief, and its own suite below).
+          if (r.byWeight) {
+            expect([mine, decisive.result, r.result, r.how]).toEqual([theirs, 'won', 'won', way]);
+          } else expect(r.result).toBe(mine > theirs ? 'won' : mine < theirs ? 'lost' : 'even');
           if (decisive.result === 'won') expect(r.result).not.toBe('lost');
           if (decisive.result === 'lost') expect(r.result).not.toBe('won');
           if (decisive.result === 'won' && ordinary.every((b) => b.result === 'lost')) {
             onlyDecisive++;
-            expect(r.result).toBe('even');
-            expect(r.how).toBeNull();
-            expect(r.spoils).toEqual({});
-            expect(r.losses).toEqual({});
+            if (r.byWeight) {
+              expect(r.result).toBe('won');
+              expect(r.how).toBe(way);
+            } else {
+              expect(r.result).toBe('even');
+              expect(r.how).toBeNull();
+              expect(r.spoils).toEqual({});
+              expect(r.losses).toEqual({});
+            }
           }
           expect(r.sweep).toBe(r.beats.every((b) => b.result === 'won'));
           expect(r.rout).toBe(r.beats.every((b) => b.result === 'lost'));
@@ -151,7 +158,7 @@ describe('a rout', () => {
     for (let seed = 1; seed <= 200; seed++) {
       for (let no = 1; no < FIRST_DAMAGE_ROUND; no++) {
         const city = built(seed, no);
-        pass(city);
+        answerHand(city);
         const r = contend(city, 'terms');
         if (!r.rout) continue;
         routs++;
@@ -168,7 +175,7 @@ describe('a rout', () => {
     for (let seed = 1; seed <= 200; seed++) {
       for (const no of [FIRST_DAMAGE_ROUND, 7]) {
         const city = built(seed, no);
-        pass(city);
+        answerHand(city);
         const r = contend(city, 'terms');
         if (!r.rout) {
           expect(r.damaged).toBeNull();
@@ -190,14 +197,14 @@ describe('a rout', () => {
     let routs = 0;
     for (let seed = 1; seed <= 100; seed++) {
       const bare = built(seed, 6, false);
-      pass(bare);
+      answerHand(bare);
       const r = contend(bare, 'terms');
       if (r.rout) {
         routs++;
         expect(r.damaged).toBeNull();
       }
       const city = built(seed, 6);
-      pass(city);
+      answerHand(city);
       const y = contend(city, 'yield');
       expect(y.beats).toEqual([]);
       expect(y.rout).toBe(false);
@@ -217,7 +224,7 @@ describe('forecast', () => {
       for (const h of HERITAGE_LIST) {
         for (let seed = 1; seed <= 200; seed++) {
           const city = found(h, seed);
-          pass(city);
+          answerHand(city);
           const f = city.forecast(way);
           expected += f.win;
           const r = contend(city, way);
@@ -257,7 +264,7 @@ describe('by arms', () => {
   it('is refused without soldiers, and forecast to fail', () => {
     for (const h of HERITAGE_LIST) {
       const city = found(h);
-      pass(city);
+      answerHand(city);
       const no = { ok: false, reason: 'The city has no soldiers fit to march.' };
       expect(city.canContend('arms')).toEqual(no);
       expect(city.contend('arms')).toEqual(no);
@@ -326,7 +333,7 @@ describe('spoils and losses', () => {
       for (let seed = 1; seed <= 120; seed++) {
         for (const way of ['awe', 'terms'] as Choice[]) {
           const city = found(h, seed);
-          pass(city);
+          answerHand(city);
           const caps = city.economy.caps;
           // Room for three of each, and none at all for food.
           edit(city, (s) => {
@@ -360,7 +367,7 @@ describe('spoils and losses', () => {
       for (let seed = 1; seed <= 60; seed++) {
         for (const [way, stores] of [['yield', 5000], ['terms', 5000], ['yield', 30]] as [Choice, number][]) {
           const city = found(h, seed);
-          pass(city);
+          answerHand(city);
           edit(city, (s) => {
             for (const r of RESOURCES) s.resources[r] = stores;
           });
@@ -422,7 +429,7 @@ describe('the telling', () => {
     const out: { record: ContestRecord; first: boolean }[] = [];
     for (let seed = 1; seed <= 8; seed++) {
       const fresh = found(h, seed);
-      pass(fresh);
+      answerHand(fresh);
       out.push({ record: contend(fresh, (['terms', 'awe', 'yield'] as Choice[])[seed % 3]!), first: true });
       for (const way of choicesOf(h)) {
         if (way === 'arms') {
@@ -430,10 +437,10 @@ describe('the telling', () => {
           continue;
         }
         const city = way === YIELD ? found(h, seed) : open(found(h, seed), way);
-        pass(city);
+        answerHand(city);
         out.push({ record: contend(city, way), first: false });
         city.nextRound();
-        pass(city);
+        answerHand(city);
         out.push({ record: contend(city, way), first: false });
       }
       // The way's own companies: heralds and singers.
@@ -444,7 +451,7 @@ describe('the telling', () => {
       for (const way of ['bounty', 'trade', 'works', 'learning']) open(grown, way);
       for (let day = 0; day < 4; day++) {
         if (day) grown.nextRound();
-        pass(grown);
+        answerHand(grown);
         out.push({ record: contend(grown, (['trade', 'works', 'bounty', 'learning', 'awe', 'terms'] as Choice[])[(seed + day) % 6]!), first: false });
       }
     }
@@ -508,7 +515,8 @@ describe('the telling', () => {
     const lacking = matter.aspects.filter((a) => ord(r).some((b) => b.aspect === a && b.thing.kind === 'none')).map((a) => ASPECT_INFO[a].name.toLowerCase());
     expect(t.teaching).toEqual(lacking.length ? [`The city has nothing yet that counts for ${orList(lacking)}.`] : []);
     expect(t.standstill !== '').toBe(dec.result === 'held');
-    expect(t.notes).toEqual(leanLines(h, way, r.leans, r.foe));
+    // A day won by weight has one note more, after these (its own test, below).
+    expect(r.byWeight ? t.notes.slice(0, -1) : t.notes).toEqual(leanLines(h, way, r.leans, r.foe));
     for (const line of [t.toldFor, t.toldAgainst, ...t.teaching, ...t.notes, t.standstill].filter((x) => x !== '')) expect(line).toMatch(SENTENCE);
 
     // Who went, in words.
@@ -631,7 +639,7 @@ describe('the telling', () => {
     ({ aspect, decisive, weight: 1, mine, theirs, chance: 0.5, held: 0, roll: 0.5, result, thing, line });
   function made(h: Heritage, change: Partial<ContestRecord>): ContestRecord {
     return {
-      round: 5, foe: h.rivalList[0]!.id, matter: h.matterList[0]!.id, choice: 'terms', how: null, beats: [], points: [0, 0], result: 'won', sweep: false, rout: false, first: false,
+      round: 5, foe: h.rivalList[0]!.id, matter: h.matterList[0]!.id, choice: 'terms', how: null, beats: [], points: [0, 0], result: 'won', sweep: false, byWeight: false, rout: false, first: false,
       spoils: {}, spilt: {}, losses: {}, favour: 0, settlers: 0, renown: 0, damaged: null, standing: null, battle: null, seed: 1,
       sent: { bands: [], bare: false, arms: [] }, leans: { home: false, proud: false }, knowledge: 0, ...change,
     };
@@ -692,6 +700,27 @@ describe('the telling', () => {
       'The barley was grazed to the stubble, and the herdsmen kept to their claim.',
     ]);
     expect([gave.toldFor, gave.toldAgainst, gave.standstill, gave.for, gave.against, gave.teaching]).toEqual(['', '', '', [], [], []]);
+  });
+
+  it('tells a day won by weight as a day won, with one note more, after what leaned on the day', () => {
+    const beats = [
+      beat('trade', false, 'lost', { kind: 'building', building: 'market', level: 1 }, 1, 4),
+      beat('order', false, 'lost', { kind: 'building', building: 'storehouse', level: 1 }, 1, 4),
+      { ...beat('faith', true, 'won', { kind: 'building', building: 'shrine', level: 2 }, 21.5, 6.5, 1), weight: 2 },
+    ];
+    const plainWon = made(H, { foe: 'sealords', matter: 'the-landing-toll', choice: 'awe', how: 'awe', result: 'won', beats, points: [2, 2], leans: { home: true, proud: false } });
+    const heavy = { ...plainWon, byWeight: true };
+    const t = tell(H, heavy), was = tell(H, plainWon);
+    // The passage is a won day's, three sentences, the last the matter's own ending for a win.
+    expect(t.passage).toEqual(was.passage);
+    expect(t.passage).toHaveLength(3);
+    expect(t.passage[2]).toBe(tell(H, { ...plainWon, beats: beats.map((b) => ({ ...b, result: 'won' as const })), points: [4, 0] }).passage[2]);
+    expect(t.notes).toEqual([H.ways.awe!.home, "The day stood even until the weight of the city's faith told."]);
+    expect(was.notes).toEqual([H.ways.awe!.home]);
+    expect({ ...t, notes: [] }).toEqual({ ...was, notes: [] });
+    // By terms the weight is of the city's order.
+    const terms = tell(H, { ...heavy, choice: 'terms', how: 'terms', leans: { home: false, proud: false } });
+    expect(terms.notes).toEqual(["The day stood even until the weight of the city's order told."]);
   });
 
   it('names no test the city had nothing for, and says what it lacked in one line', () => {
@@ -761,4 +790,254 @@ describe('the telling', () => {
   function h2(a: AspectId, b: AspectId, place: string): string {
     return H.matterList.find((m) => m.aspects.includes(a) && m.aspects.includes(b) && m.place === place)!.id;
   }
+});
+
+// ------------------------------------------------------------------ by weight
+
+describe('a day won by weight', () => {
+  /** A city of the second epoch with every plot cleared, its hand away, that knows the faith tree and what it needs, and nothing more. */
+  function blank(h: Heritage): City {
+    return edit(found(h, 1), (s) => {
+      s.fortune = { ...s.fortune, hand: null, effects: [], looming: [] };
+      s.epoch = 2;
+      for (const id of Object.keys(s.plots)) s.plots[id] = { building: null, level: 0 };
+      const learn = (id: TechId): void => {
+        if (s.techs[id]) return;
+        for (const need of h.techs[id].needs) learn(need);
+        s.techs[id] = h.techs[id].ranks;
+      };
+      for (const t of h.techList) if (t.tree === 'faith') learn(t.id);
+    });
+  }
+  /** Every hand at work. */
+  const staffed = (city: City): City => edit(city, (s) => (s.population = Object.values(city.economy.staff).reduce((n, st) => n + st.needed, 0)));
+  /** Shrines at a level on the first town lots, houses on the rest. */
+  function shrines(h: Heritage, n: number, level = 2): City {
+    const city = blank(h);
+    const lots = city.map.plots.filter((p) => p.kind === 'lot').map((p) => p.id);
+    return staffed(edit(city, (s) => lots.forEach((id, i) => (s.plots[id] = i < n ? { building: 'shrine', level } : { building: 'house', level: 2 }))));
+  }
+  /** So many of one lineage at a level, on the first sites in the map's order where it may stand. */
+  function holding(h: Heritage, id: QuarterId, n: number, level: number): City {
+    const city = blank(h);
+    const sites = city.map.plots.filter((p) => h.standsOn(id, p.kind)).slice(0, n);
+    expect(sites, id).toHaveLength(n);
+    return staffed(edit(city, (s) => sites.forEach((p) => (s.plots[p.id] = { building: id, level }))));
+  }
+  /** The same city on another day: meeting this neighbour over this matter, with another seed's draws. */
+  const on = (city: City, foe: string, matter: string, seed: number): City =>
+    edit(new City(city.heritage, structuredClone(city.state)), (s) => {
+      s.round.meets = { foe, matter };
+      s.seed = seed;
+    });
+  /** The trial won and every ordinary test lost: the one even day the edge can turn. */
+  const carried = (r: ContestRecord): boolean => r.beats.every((b) => (b.decisive ? b.result === 'won' : b.result === 'lost'));
+  const TOLL = 'the-landing-toll';
+
+  it("asks a figure three times the neighbour's and ten clear of it", () => {
+    expect([WEIGHT_TIMES, WEIGHT_CLEAR, WEIGHT_SPOILS, WEIGHT_RANK]).toEqual([3, 10, 0.5, 2]);
+    expect(overwhelming(12.5, 2.5)).toBe(true);
+    expect(overwhelming(12.4, 2.5)).toBe(false);
+    expect(overwhelming(22.5, 7.5)).toBe(true);
+    expect(overwhelming(22.4, 7.5)).toBe(false);
+  });
+
+  it('is open only to a city that holds the second rank of the quarter behind what the way throws', () => {
+    // Seven shrines for awe, eight storehouses for terms, six markets for trade, seven farms for bounty, fourteen houses for great works.
+    const behind: Partial<Record<QuarterId, [WayId, number]>> = { shrine: ['awe', 7], storehouse: ['terms', 8], market: ['trade', 6], farm: ['bounty', 7], house: ['works', 14] };
+    for (const h of HERITAGE_LIST) {
+      const awe = h.ways.awe!;
+      expect(weighty(shrines(h, 7), awe), h.id).toBe(true);
+      expect(weighty(shrines(h, 6), awe), h.id).toBe(false);
+      expect(weighty(shrines(h, 7, 1), awe), h.id).toBe(false);
+      for (const q of QUARTER_IDS) {
+        const [way, at] = behind[q] ?? [null, QUARTERS[q][QUARTERS[q].length - 1]!.at];
+        if (way) expect(QUARTERS[q][1]!.at, q).toBe(at);
+        const city = holding(h, q, at, 2);
+        expect(city.quarters().find((x) => x.id === q)!.rank, q).toBe(way ? 2 : 1);
+        // By arms and by learning there is none, whatever stands; the woodcutter's and the brickyard's quarters stand behind no way.
+        for (const w of h.wayList) expect(weighty(city, w), `${h.id}: ${at} ${q} by ${w.id}`).toBe(w.id === way);
+        if (!way) continue;
+        expect(weighty(holding(h, q, at - 1, 2), h.ways[way]!), `${at - 1} ${q}`).toBe(false);
+        expect(weighty(holding(h, q, at, 1), h.ways[way]!), `${at} ${q} at level 1`).toBe(false);
+      }
+    }
+  });
+
+  it('wins an even day whose trial was won, for a city that is one thing and overwhelming in it, at half the spoils and favour and with no settlers', () => {
+    const base = shrines(H, 7), brings = H.ways.awe!.brings;
+    let turned = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      const city = edit(on(base, 'sealords', TOLL, seed), (s) => (s.resources = { food: 0, timber: 0, brick: 0, favour: 0 }));
+      const f = city.forecast('awe'), people = city.state.population;
+      const r = contend(city, 'awe');
+      const dec = r.beats.find((b) => b.decisive)!;
+      expect(overwhelming(dec.mine, dec.theirs)).toBe(true);
+      expect(r.byWeight, `seed ${seed}`).toBe(carried(r));
+      if (!r.byWeight) continue;
+      turned++;
+      expect(r.points[0]).toBe(r.points[1]);
+      expect([r.result, r.how, r.sweep, r.rout, r.losses]).toEqual(['won', 'awe', false, false, {}]);
+      expect(city.drain().find((e) => e.type === 'contest')).toMatchObject({ result: 'won' });
+      expect(city.state.region.tally.sealords).toEqual({ met: 1, won: 1, lost: 0 });
+      expect(city.state.army.beaten.sealords).toBe(1);
+      expect(r.first).toBe(true);
+      expect(r.renown).toBe(H.foes.sealords!.renown);
+      // Half of what the forecast says a plain win brings: each good of the stake floored, and awe's own favour at half.
+      const w = figuresOf(H, city.state.region, 'sealords', city.state.round.no).weight;
+      const own = Math.round((brings.favour ?? 0) * w * WEIGHT_SPOILS);
+      expect(own).toBeLessThan(f.won.favour);
+      const want: Bundle = {};
+      for (const res of RESOURCES) {
+        const stake = (f.won.spoils[res] ?? 0) - (res === 'favour' ? f.won.favour : 0);
+        const n = Math.floor(stake * WEIGHT_SPOILS) + (res === 'favour' ? own : 0);
+        if (n > 0) want[res] = n;
+      }
+      expect(r.spoils).toEqual(want);
+      expect(r.spilt).toEqual({});
+      expect(r.favour).toBe(own);
+      expect(sum(r.spoils)).toBeLessThan(sum(f.won.spoils));
+      // A plain win would have brought settlers; this one brings none.
+      expect(f.won.settlers).toBeGreaterThan(0);
+      expect(r.settlers).toBe(0);
+      expect(city.state.population).toBe(people);
+    }
+    expect(turned).toBeGreaterThan(20);
+  });
+
+  it('leaves the same day even without the second rank or an overwhelming figure, and never wins a day whose trial was lost', () => {
+    const seven = shrines(H, 7), short = [shrines(H, 6), shrines(H, 7, 1)];
+    let turned = 0, lostTrial = 0, kesh = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const r = contend(on(seven, 'sealords', TOLL, seed), 'awe');
+      if (r.beats.find((b) => b.decisive)!.result !== 'won') {
+        lostTrial++;
+        expect([r.result === 'won', r.byWeight, r.how]).toEqual([false, false, null]);
+      }
+      if (!r.byWeight) continue;
+      turned++;
+      for (const other of short) {
+        const o = contend(on(other, 'sealords', TOLL, seed), 'awe');
+        expect(o.beats.map((b) => b.result), `seed ${seed}`).toEqual(r.beats.map((b) => b.result));
+        expect([o.result, o.byWeight, o.how, o.spoils, o.losses, o.settlers]).toEqual(['even', false, null, {}, {}, 0]);
+      }
+      // Keshur at the landing toll: 21.5 is not three times 7.5, and the same day stands even.
+      const k = contend(on(seven, 'kesh', TOLL, seed), 'awe'), dec = k.beats.find((b) => b.decisive)!;
+      expect(overwhelming(dec.mine, dec.theirs)).toBe(false);
+      if (!carried(k)) continue;
+      kesh++;
+      expect([k.result, k.byWeight, k.how]).toEqual(['even', false, null]);
+    }
+    expect([turned, lostTrial, kesh].every((n) => n > 10), `${turned} ${lostTrial} ${kesh}`).toBe(true);
+
+    // The other even day: every ordinary test won and the trial lost. The shrines learn every tree, so their ordinary tests are won as often as can be.
+    const learned = staffed(edit(new City(H, structuredClone(seven.state)), (s) => {
+      for (const t of H.techList) s.techs[t.id] = t.ranks;
+    }));
+    expect(weighty(learned, H.ways.awe!)).toBe(true);
+    let other = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const r = contend(on(learned, 'sealords', TOLL, seed), 'awe'), dec = r.beats.find((b) => b.decisive)!;
+      expect(overwhelming(dec.mine, dec.theirs)).toBe(true);
+      if (!r.beats.every((b) => (b.decisive ? b.result === 'lost' : b.result === 'won'))) continue;
+      other++;
+      expect(r.points[0], `seed ${seed}`).toBe(r.points[1]);
+      expect([r.result, r.byWeight, r.how, r.sweep, r.rout, r.spoils, r.settlers, r.standing]).toEqual(['even', false, null, false, false, {}, 0, null]);
+    }
+    expect(other).toBeGreaterThan(10);
+  });
+
+  it('brings a rival not yet held no nearer than one short of the orbit, and moves one already held as half a win does', () => {
+    const base = shrines(H, 7), rival = H.rivals.sealords!, brings = H.ways.awe!.brings;
+    const half = swayOf(rival, { ...brings, standing: brings.standing * WEIGHT_SPOILS });
+    let seed = 1;
+    while (!contend(on(base, 'sealords', TOLL, seed), 'awe').byWeight) seed++;
+    // A plain win from ten short would carry it in, and so would half of one.
+    expect(ORBIT - 10 + swayOf(rival, brings)).toBeGreaterThanOrEqual(ORBIT);
+    expect(ORBIT - 10 + half).toBeGreaterThan(ORBIT - 1);
+    expect(ORBIT_KEEP + half).toBeLessThan(ORBIT);
+    // Held at ten short, half a win carries it to the top, past where the cap for a rival not held would stop it.
+    for (const [before, hold] of [[ORBIT - 10, null], [ORBIT - 1, null], [0, null], [ORBIT_KEEP, 'awe'], [ORBIT - 10, 'awe']] as const) {
+      const city = edit(on(base, 'sealords', TOLL, seed), (s) => (s.region.rivals.sealords = { ...s.region.rivals.sealords!, standing: before, hold }));
+      const r = contend(city, 'awe');
+      expect(r.byWeight).toBe(true);
+      const st = city.state.region.rivals.sealords!;
+      expect(st.hold, `${before}`).toBe(hold);
+      expect(r.standing).toMatchObject({ before, entered: false, left: false });
+      if (hold === null) {
+        expect(st.standing).toBeLessThanOrEqual(ORBIT - 1);
+        expect(st.standing).toBeCloseTo(Math.min(ORBIT - 1, before + half), 9);
+      } else {
+        expect(st.standing).toBeCloseTo(Math.min(ORBIT, before + half), 9);
+        if (before === ORBIT - 10) expect(st.standing).toBe(ORBIT);
+      }
+      expect(r.standing!.after).toBe(st.standing);
+      expect(city.drain().some((e) => e.type === 'orbit')).toBe(false);
+    }
+  });
+
+  it('is forecast as the share of the leaves that City.contend turns, against every neighbour, and play agrees', () => {
+    for (const h of HERITAGE_LIST) {
+      const base = shrines(h, 7), six = shrines(h, 6);
+      let some = 0;
+      for (const foe of h.foeList) {
+        for (const m of h.matterList.filter((x) => fits(x, kindOf(h, foe.id), base.state.epoch))) {
+          const f = on(base, foe.id, m.id, 1).forecast('awe');
+          const dec = f.beats.find((b) => b.decisive)!, heavy = overwhelming(dec.mine, dec.theirs);
+          let win = 0, even = 0, lose = 0, turned = 0;
+          for (let mask = 0; mask < 1 << f.beats.length; mask++) {
+            let p = 1, mine = 0, theirs = 0, trial = false;
+            f.beats.forEach((b, i) => {
+              const won = (mask & (1 << i)) !== 0;
+              p *= won ? b.chance : 1 - b.chance;
+              if (won) mine += b.weight;
+              else theirs += b.weight;
+              if (b.decisive) trial = won;
+            });
+            if (mine > theirs) win += p;
+            else if (mine < theirs) lose += p;
+            else if (trial && heavy) turned += p;
+            else even += p;
+          }
+          const what = `${h.id}: ${foe.id} over ${m.id}`;
+          expect(f.byWeight, what).toBeCloseTo(turned, 12);
+          expect(f.win, what).toBeCloseTo(win + turned, 12);
+          expect(f.even, what).toBeCloseTo(even, 12);
+          expect(f.lose, what).toBeCloseTo(lose, 12);
+          if (turned > 0) some++;
+          // Without the second rank no leaf is turned.
+          expect(on(six, foe.id, m.id, 1).forecast('awe').byWeight, what).toBe(0);
+        }
+      }
+      expect(some, h.id).toBeGreaterThan(10);
+    }
+    // Over four hundred days, play wins by weight as often as the forecast says.
+    const seven = shrines(H, 7), f = on(seven, 'sealords', TOLL, 1).forecast('awe');
+    let byWeight = 0;
+    for (let seed = 1; seed <= 400; seed++) if (contend(on(seven, 'sealords', TOLL, seed), 'awe').byWeight) byWeight++;
+    expect(f.byWeight).toBeGreaterThan(0.5);
+    expect(Math.abs(byWeight / 400 - f.byWeight)).toBeLessThanOrEqual(0.05);
+  });
+
+  it('is kept in a save, and a record without it reads false', () => {
+    const base = shrines(H, 7);
+    let seed = 1, city = on(base, 'sealords', TOLL, seed);
+    while (!contend(city, 'awe').byWeight) city = on(base, 'sealords', TOLL, ++seed);
+    const file = JSON.parse(serialize(city.state, '')) as { version: number; city: { round: { contest: Record<string, unknown> } } };
+    expect(file.version).toBe(SAVE_VERSION);
+    expect(SAVE_VERSION).toBe(9);
+    const read = (text: string): ContestRecord => {
+      const back = parseSave(text);
+      if (!back.ok) throw new Error(back.reason);
+      return back.state.round.contest!;
+    };
+    expect(read(JSON.stringify(file))).toEqual(city.state.round.contest);
+    expect(read(JSON.stringify(file)).byWeight).toBe(true);
+    delete file.city.round.contest.byWeight;
+    expect(read(JSON.stringify(file))).toEqual({ ...city.state.round.contest, byWeight: false });
+    // Whatever its version.
+    expect(read(JSON.stringify({ ...file, version: 8 })).byWeight).toBe(false);
+    file.city.round.contest.byWeight = 'yes';
+    expect(read(JSON.stringify(file)).byWeight).toBe(false);
+  });
 });

@@ -1,8 +1,10 @@
 import type { City } from '../core/city';
+import { has } from '../core/contest';
 import { realise, type Realised } from '../core/fortune';
 import { ROUND_MINUTES, type DawnReport } from '../core/round';
 import { GRADE_NAMES, type Grade, type OptionDef, type Outcome } from '../data/cards/types';
-import type { BuildingDef, LevelDef } from '../data/buildings';
+import type { BuildingDef, BuildingId, LevelDef, PlotKind } from '../data/buildings';
+import { pairingOf } from '../data/ground';
 import type { Heritage } from '../data/heritage';
 import { RESOURCES, type Bundle } from '../data/resources';
 import type { GainId, Mods, TechDef } from '../data/techs';
@@ -17,19 +19,27 @@ export function perRound(perMinute: number): string {
   return n >= 10 ? Math.round(n).toString() : Number(n.toFixed(1)).toString();
 }
 
-/** What a level gives, as short phrases. */
+/** What a level gives, as short phrases, on its own ground. */
 export function effects(h: Heritage, def: LevelDef): string[] {
+  return effectsOn(h, def, 1);
+}
+
+/**
+ * What a level gives on ground where it yields `share` of its home yield, as short phrases. What it makes is scaled; a
+ * house's room, a store's room and a market's rate are not. `barter` is added to a market's own rate, for a pairing that has one.
+ */
+export function effectsOn(h: Heritage, def: LevelDef, share: number, barter?: number): string[] {
   const out: string[] = [];
   if (def.housing) out.push(`Houses ${def.housing}`);
   if (def.output) {
     for (const r of RESOURCES) {
       const n = def.output[r];
-      if (n) out.push(`${perRound(n)} ${h.resources[r].name.toLowerCase()} a round`);
+      if (n) out.push(`${perRound(n * share)} ${h.resources[r].name.toLowerCase()} a round`);
     }
   }
   if (def.storage) out.push(`Stores ${def.storage} more of each good`);
   if (def.favourCap) out.push(`Holds ${def.favourCap} more favour`);
-  if (def.barter) out.push(`Barter at ${Math.round(def.barter * 100)}%`);
+  if (def.barter) out.push(`Barter at ${Math.round((def.barter + (barter ?? 0)) * 100)}%`);
   if (def.growth) out.push(`People arrive ${Math.round(def.growth * 100)}% faster`);
   if (def.workers) out.push(`${def.workers} ${def.workers === 1 ? 'worker' : 'workers'}`);
   // What a legendary building does for the whole city while it stands.
@@ -101,20 +111,53 @@ export function modLines(h: Heritage, mods: Mods | undefined, times = 1): string
     if (n) out.push(`${def.many} ${def.unique ? 'costs' : 'cost'} ${pct(n)} ${n < 0 ? 'less' : 'more'}`);
   }
   if (k('eat')) out.push(`People eat ${pct(k('eat'))} ${k('eat') < 0 ? 'less' : 'more'}`);
-  if (k('barter')) out.push(`The market gives ${pct(k('barter'))} ${moreOrLess(k('barter'))} for every trade`);
+  if (k('barter')) out.push(`Markets give ${pct(k('barter'))} ${moreOrLess(k('barter'))} for every trade`);
   return out;
 }
 
 /**
  * The ways of meeting a neighbour that a thing opens or adds to, as phrases: a discovery, a building at one level, a kind of company.
  * Matching is exact, as the pack's `opensWith` and `addsTo` have it: the storehouse opens bounty at its first level only.
+ * Given the city, the lines are read against it: a thing the city already has opens nothing and adds nothing more, so it says nothing.
  */
-export function wayLines(h: Heritage, has: Has): string[] {
-  return [...h.opensWith(has).map((w) => `Opens a way: ${w.name}`), ...h.addsTo(has).map((w) => `Adds to a way: ${w.name}`)];
+export function wayLines(h: Heritage, thing: Has, city?: City): string[] {
+  if (city && has(city, thing)) return [];
+  return [...h.opensWith(thing).map((w) => `Opens a way: ${w.name}`), ...h.addsTo(thing).map((w) => `Adds to a way: ${w.name}`)];
 }
 
-/** The building levels a discovery opens, as phrases, and the ways it opens or adds to. */
-export function unlockLines(h: Heritage, def: TechDef): string[] {
+// -------------------------------------------------------------- ground
+
+/** A kind of ground in the middle of a sentence, with its article: "a field", "an olive grove". */
+const aGround = (name: string): string => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name.toLowerCase()}`;
+
+/**
+ * How a building does on this kind of ground, in one line; '' on its home ground.
+ * A named pairing says its name and words; otherwise the share it gives, or that it does as well as at home.
+ */
+export function groundLine(h: Heritage, id: BuildingId, kind: PlotKind): string {
+  const b = h.buildings[id];
+  if (!b || b.kind === kind) return '';
+  const pair = pairingOf(id, kind);
+  if (pair) {
+    const said = h.pairings[pair.id];
+    return `${said.name}. ${said.words}`;
+  }
+  const share = h.yieldOn(id, kind), home = aGround(h.grounds[b.kind].name);
+  if (share <= 0) return '';
+  return share < 1 ? `Here it gives ${Math.round(share * 100)}% of what it gives on its own ground, ${home}.` : `It does as well here as on ${home}.`;
+}
+
+/**
+ * Said of a building that gives less than it would at home and needs hands: staffing goes by order of work and not by what a
+ * building gives, so it takes its turn as any other of its kind does. '' when it gives all it would, or needs no hands.
+ */
+export function turnLine(h: Heritage, id: BuildingId, share: number, workers: number): string {
+  const b = h.buildings[id];
+  return b && share < 1 && workers > 0 ? `When hands are short it still takes its turn as any ${b.name.toLowerCase()} does, whatever it gives here.` : '';
+}
+
+/** The building levels a discovery opens, as phrases, and the ways it opens or adds to (read against the city when it is given). */
+export function unlockLines(h: Heritage, def: TechDef, city?: City): string[] {
   const out = (def.unlocks ?? []).map(([building, level]) => {
     const b = h.buildings[building] as BuildingDef;
     const name = h.level(building, level)?.name ?? b.name;
@@ -128,7 +171,7 @@ export function unlockLines(h: Heritage, def: TechDef): string[] {
     }
     for (const up of unit.upgrades) if (up.tech === def.id) out.push(`${unit.name}: ${up.text}`);
   }
-  out.push(...wayLines(h, { tech: def.id }));
+  out.push(...wayLines(h, { tech: def.id }, city));
   return out;
 }
 

@@ -115,6 +115,7 @@ Buildings are **recipes**: functions that take a level and a seed and return geo
 - Every recipe reports a `core` box, which is what the scaffolding wraps.
 - **Stay on the plot.** The core lies inside the plot and nothing but a palm crown or a banner reaches more than two metres past its edge (jetties over the water excepted). The tests check this for every building on every plot it can stand on.
 - A recipe may also report where its **smoke** rises and where its **lamp** burns at night.
+- **Off its home ground a building stands on something of its own.** On the bank a house, a store, a shrine or a market stands on a timber deck (the Two Rivers) or a stone terrace (the Middle Sea) built out over the water or the sand. On a field or a clay bed it stands in a yard of beaten earth or a paved court, so it never sits in a crop or a pit. The deck or yard is raised first on a new building and stands still on an addition. A trade off its own ground draws its smaller form (a quarry with no hill, a farm pulled in to fit a town lot) and never a cut one. The tests check every pair the rules allow.
 
 **Public works** are what discoveries add to the valley or the bay (they live in the kit beside the buildings). They follow the same rules as buildings, with four of their own:
 
@@ -205,6 +206,8 @@ The companies that do not fight (section 11.6 of the plan) are the same puppet i
 - **The founding screen** covers everything, once, before there is a city: a card for each heritage with a flat picture of its skyline in its own colours ([`src/game/ui/skylines.tsx`](../src/game/ui/skylines.tsx)), each under its own sky, so the choice is made by eye before a word is read.
 - Display type is a classical serif in capitals with wide tracking. Body type is a plain sans. (System fonts for now.)
 - Gold is for things you can press. Level is shown with pips.
+- **A site lists what it takes in three groups:** at home here (full cards), can also stand here (compact rows, each saying what it gives on this ground and what it stands on), and cannot stand here (a name and its reason, muted, with no button).
+- **A quarter is a banner, not a button.** Its chip in the top bar comes straight after the epoch chip and is not gold. It shows the rank's whole name, or a ◆ alone when the bar has no room, never a name cut short.
 - **Plots are drawn on the ground**: corner brackets joined by dashes, cream for empty ground, amber for a site waiting for a crew, gold for the selection. Ground that is not yet open is not drawn at all, so a new epoch visibly adds land.
 - Each good has one colour (barley yellow, timber brown, brick orange, lapis for favour), used for its icon and its bar and nowhere else.
 - Numbers that are a problem turn red; a store that is full says so in gold.

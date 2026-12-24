@@ -46,7 +46,7 @@ export function HandPanel({ game }: { game: Game }): ReactNode {
         <small className="eyebrow">{f.hand.extra ? 'A hand well earned' : f.hand.day === 1 ? 'The first morning' : `Dawn · round ${f.hand.day}`}</small>
         <h2>{f.hand.extra ? 'Fortune deals again' : f.hand.day === 1 ? 'The first hand' : 'What the day brings'}</h2>
         <p>
-          Play one card, one way, or none of them.
+          Play one card, one way.
           {looms ? ' What looms comes whether it is played or not.' : ' The rest go back into the deck.'}
         </p>
       </div>
@@ -57,7 +57,11 @@ export function HandPanel({ game }: { game: Game }): ReactNode {
         ))}
       </div>
       <div className="hand-foot">
-        <button onClick={() => game.passHand()}>Take none</button>
+        {city.canPass().ok && (
+          <button className="quiet" onClick={() => game.passHand()}>
+            The city can pay for none of these: let them go
+          </button>
+        )}
         <button className="quiet" onClick={close} title="The hand stays on the table. It must be answered before the city meets its neighbour.">
           Look at the city first
         </button>
@@ -335,6 +339,8 @@ export function Chronicle({ game }: { game: Game }): ReactNode {
   const standing = aspects(city);
   const most = Math.max(10, ...ASPECTS.map((a) => standing[a]));
   const held = h.legendIds.filter((id) => f.legends.includes(id) || city.count(id) > 0);
+  // A legend of the town may be raised on any ground that takes building but the bank; a water legend only on the bank.
+  const bank = h.grounds.river.name.toLowerCase();
   const entries = [...f.chronicle].reverse();
   return (
     <aside className="panel chronicle">
@@ -418,7 +424,7 @@ export function Chronicle({ game }: { game: Game }): ReactNode {
               <i>{EMBLEM[id]}</i>
               <div>
                 <b>{h.buildings[id]?.name}</b>
-                <small>{city.count(id) > 0 ? 'It stands in the city' : city.highest(id) === 0 && city.map.plots.some((p) => city.plot(p.id)?.building === id) ? 'Being raised' : `The right is held. Raise it on a ${h.grounds[h.buildings[id]?.kind ?? 'lot'].name.toLowerCase()}.`}</small>
+                <small>{city.count(id) > 0 ? 'It stands in the city' : city.highest(id) === 0 && city.map.plots.some((p) => city.plot(p.id)?.building === id) ? 'Being raised' : `The right is held. Raise it on ${h.buildings[id]?.kind === 'river' ? `a ${bank}` : `any building ground but the ${bank}`}.`}</small>
               </div>
             </div>
           ))}

@@ -224,7 +224,7 @@ export class Weather {
 
   /** A house to burn (for show): one that stands, or the founders' camp if none does. */
   private hearthOf(city: City): { x: number; y: number; z: number } {
-    const houses = this.map.plots.filter((p) => p.kind === 'lot' && (city.plot(p.id)?.level ?? 0) > 0);
+    const houses = this.map.plots.filter((p) => { const ps = city.plot(p.id); return ps?.building === 'house' && ps.level > 0; });
     const p = houses.length > 0 ? (houses[Math.floor(this.rng.next() * houses.length) % houses.length] as PlotDef) : null;
     const at = p ? { x: p.x, z: p.z } : this.map.camp;
     return { x: at.x, y: this.map.heightAt(at.x, at.z), z: at.z };

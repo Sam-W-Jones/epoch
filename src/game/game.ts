@@ -8,10 +8,12 @@ import type { BuildingId } from '../data/buildings';
 import { epochDef } from '../data/epochs';
 import { HERITAGES, heritageOf, type Heritage, type HeritageId } from '../data/heritages';
 import type { MapDef } from '../data/map';
+import { QUARTERS } from '../data/quarters';
 import type { ResourceId } from '../data/resources';
 import { HOLD_NAME } from '../data/rivals';
 import { TREE_INFO, masteryKey, type TechId, type TreeId } from '../data/techs';
 import type { Sector, Stance, UnitId, Wing } from '../data/units';
+import { modLines } from './describe';
 import { MARCH_MS, ui, type Before, type ContestShow, type Toast, type UiState } from './store';
 
 export type GameEvent =
@@ -501,6 +503,17 @@ export class Game {
       case 'built': {
         const name = this.levelName(e.building, e.level);
         this.toast(e.level === 1 ? `${name} built.` : `${name} improved.`, 'good');
+        break;
+      }
+      case 'quarter': {
+        // A rank gained is named with what it gives; a rank lost is named alone, as the rank it fell from.
+        const names = h.quarters[e.quarter].ranks;
+        if (e.rank > e.from) {
+          const lines = modLines(h, QUARTERS[e.quarter][e.rank - 1]?.mods);
+          this.toast(`${[names[e.rank - 1] ?? 'A quarter', ...lines].join('. ')}.`, 'good');
+        } else if (e.rank < e.from) {
+          this.toast(`Lost: ${names[e.from - 1] ?? 'a quarter'}.`, 'bad');
+        }
         break;
       }
       case 'mended':

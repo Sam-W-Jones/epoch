@@ -1,4 +1,3 @@
-import type { BuildingDef } from '../data/buildings';
 import { ASPECTS, type AspectId } from '../data/cards/types';
 import { LAST_PLAYABLE_EPOCH } from '../data/epochs';
 import type { Heritage } from '../data/heritage';
@@ -27,9 +26,11 @@ import { RECENT_MATTERS, isKnown, openMeetings, pickMeeting, type Choice, type D
  * are cities with nobody under arms. Saves from before the round (versions 1
  * to 6) ran on a clock, and are brought into the round they had reached.
  * Contests saved before the party that set out was kept (version 7) are read
- * with the party the rules would have sent.
+ * with the party the rules would have sent. Version 9 changes no shape: it is
+ * the first whose buildings may stand off their home ground, which an older
+ * build would drop, so an older build refuses it.
  */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 const SHARE_PREFIX = 'EPOCH1:';
 /** Seconds in a day of the old clock, and where on it a new city was founded: as `clock.ts` had them before the round. */
 const OLD_DAY = 300;
@@ -83,7 +84,7 @@ export function parseSave(text: string): LoadResult {
     plots[def.id] = { building: null, level: 0 };
     if (!isObject(p) || !heritage.has(p.building)) continue;
     const building = p.building;
-    if ((heritage.buildings[building] as BuildingDef).kind !== def.kind) continue;
+    if (!heritage.standsOn(building, def.kind)) continue;
     const top = heritage.maxLevel(building);
     let level = clampInt(num(p.level, 0), 0, top);
     // A building job in hand is finished.
@@ -538,7 +539,7 @@ function readContest(heritage: Heritage, v: unknown, map: ReadonlySet<string>): 
   const leans: Leans = isObject(v.leans) ? { home: v.leans.home === true, proud: v.leans.proud === true } : { home: false, proud: false };
   return {
     round: Math.max(1, Math.floor(num(v.round, 1))), foe: v.foe, matter: v.matter, choice, how, beats, points, result,
-    sweep: v.sweep === true, rout: v.rout === true, first: v.first === true,
+    sweep: v.sweep === true, byWeight: v.byWeight === true, rout: v.rout === true, first: v.first === true,
     spoils: readBundle(v.spoils), spilt: readBundle(v.spilt), losses: readBundle(v.losses),
     favour: Math.max(0, num(v.favour, 0)), settlers: Math.max(0, Math.floor(num(v.settlers, 0))), renown: Math.max(0, Math.floor(num(v.renown, 0))),
     damaged, standing: v.standing === null ? null : readShift(v.standing), battle, seed: Math.floor(num(v.seed, 0)),

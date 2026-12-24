@@ -2,7 +2,7 @@ import { Rng } from '../../core/rng';
 import { Geo, Surf } from '../geo';
 import { Pal, tint, vary } from '../palette';
 import { beamEnds, cart, cropRows, doorway, jarCluster, palm, parapet, sacks, slab, wattleFence, windowSlit } from '../parts';
-import { freshness, stageOf, type BuildingModel, type Fresh } from '../model';
+import { freshness, stageOf, type BuildingModel, type Fresh, type ModelSite } from '../model';
 
 /**
  * The farm, levels 1–4. It fills its whole field plot.
@@ -13,15 +13,33 @@ import { freshness, stageOf, type BuildingModel, type Fresh } from '../model';
  *   4  + grain bins, a cart, palms on the ditch   (stage B, adorned)
  *
  * The yard sits in the back-left corner so the barley is what the camera sees.
+ *
+ * On a town lot or the bank (`size.ground`) the farm is not on a field and the
+ * site is no bigger than the lot: whatever the recipe places by a constant is
+ * brought inside the rectangle, and a prop with no room is left off whole. On
+ * a field, in a wood and on a pit, and with no ground given, it is drawn as it
+ * always was.
  */
 interface Rect { x0: number; x1: number; z0: number; z1: number }
+/** The rectangle a farm that is off its field must keep inside. */
+interface Fit { w: number; d: number }
 
-export function buildFarm(level: number, seed: number, prevLevel = 0, size: { w: number; d: number } = { w: 18, d: 12 }): BuildingModel {
+/** A centre kept inside half a site's width, with `lo` of the prop to its left and `hi` to its right. */
+const clampTo = (v: number, half: number, lo: number, hi = lo): number => Math.min(half - hi, Math.max(-half + lo, v));
+
+/** Where the shaduf stands: on the ditch's side of the barley, and where the farm is off its field, inside the site. */
+function shadufSpot(hw: number, hd: number, fit: Fit | null): [number, number] {
+  const x = hw - 1.6;
+  return [fit ? clampTo(x, fit.w / 2, 1.8, 2.1) : x, hd - 0.4 - 0.75];
+}
+
+export function buildFarm(level: number, seed: number, prevLevel = 0, size: Pick<ModelSite, 'w' | 'd' | 'ground'> = { w: 18, d: 12 }): BuildingModel {
   const g = new Geo();
   const rng = new Rng(seed);
   const fresh = freshness(level, prevLevel);
   const stage = stageOf(level);
   const first = stage * 2 + 1;
+  const fit: Fit | null = size.ground === 'lot' || size.ground === 'river' ? size : null;
 
   const hw = size.w / 2 - 0.4, hd = size.d / 2 - 0.4;
   const yard: Rect = { x0: -hw, x1: -hw + 5.6, z0: -hd, z1: Math.min(hd - 2.6, -hd + 5.4) };
@@ -41,10 +59,11 @@ export function buildFarm(level: number, seed: number, prevLevel = 0, size: { w:
       g.box(0, -0.03, ditchZ, hw * 2, 0.06, 0.42, Pal.waterShallow, { surf: Surf.Glazed });
       g.box(yard.x1 + 0.25, -0.03, (yard.z1 + ditchZ) / 2 + 0.2, 0.3, 0.06, ditchZ - yard.z1 - 0.4, Pal.waterShallow, { surf: Surf.Glazed });
     }, fresh(since));
-    g.part(() => shaduf(g, hw - 1.6, ditchZ - 0.75), fresh(since));
+    const [sx, sz] = shadufSpot(hw, hd, fit);
+    g.part(() => shaduf(g, sx, sz), fresh(since));
   }
 
-  const core = stage === 0 ? shelterYard(g, rng, yx, yz, level, fresh) : farmstead(g, rng, yard, level, fresh);
+  const core = stage === 0 ? shelterYard(g, rng, yx, yz, level, fresh, fit) : farmstead(g, rng, yard, level, fresh, fit);
   return { geometry: g.build(), core, partCount: g.partCount, ...(stage === 1 ? { smoke: [[yx - 0.4, 3.1, yz - 0.5] as const] } : {}) };
 }
 
@@ -67,7 +86,7 @@ function shaduf(g: Geo, x: number, z: number): void {
 
 // ---------------------------------------------------------------- stage A
 
-function shelterYard(g: Geo, rng: Rng, yx: number, yz: number, level: number, fresh: Fresh): BuildingModel['core'] {
+function shelterYard(g: Geo, rng: Rng, yx: number, yz: number, level: number, fresh: Fresh, fit: Fit | null): BuildingModel['core'] {
   const sx = yx - 0.7, sz = yz - 0.6;
   // An open reed shelter: tall posts in front, a roof falling to the back.
   g.part(() => {
@@ -86,7 +105,8 @@ function shelterYard(g: Geo, rng: Rng, yx: number, yz: number, level: number, fr
   }, fresh(1));
   // A scarecrow out among the barley.
   g.part(() => {
-    const cx = yx + 6.4, cz = yz + 1.2;
+    // Its arms reach 0.76 m to either side.
+    const cx = fit ? clampTo(yx + 6.4, fit.w / 2, 0.76) : yx + 6.4, cz = yz + 1.2;
     g.strut([cx, 0, cz], [cx, 1.9, cz], 0.07, Pal.timber);
     g.strut([cx - 0.7, 1.4, cz], [cx + 0.7, 1.4, cz], 0.06, Pal.timber);
     g.box(cx, 0.85, cz, 0.6, 0.62, 0.1, Pal.madder, { surf: Surf.Cloth, taper: [1.25, 1] });
@@ -108,7 +128,7 @@ function shelterYard(g: Geo, rng: Rng, yx: number, yz: number, level: number, fr
 
 // ---------------------------------------------------------------- stage B
 
-function farmstead(g: Geo, rng: Rng, yard: Rect, level: number, fresh: Fresh): BuildingModel['core'] {
+function farmstead(g: Geo, rng: Rng, yard: Rect, level: number, fresh: Fresh, fit: Fit | null): BuildingModel['core'] {
   const W = rng.range(4.1, 4.5), D = rng.range(3.3, 3.6), H = 2.9;
   const wall = vary(Pal.mudbrick, 0.08, rng.next());
   const cx = yard.x0 + W / 2 + 0.3, cz = yard.z0 + D / 2 + 0.2;
@@ -153,8 +173,29 @@ function farmstead(g: Geo, rng: Rng, yard: Rect, level: number, fresh: Fresh): B
     g.part(() => g.box((cx + W / 2 + yard.x1) / 2 + 0.2, 0, yard.z0 + 0.15, yard.x1 - cx - W / 2 - 0.4, 1.0, 0.3, tint(wall, 0.95), { surf: Surf.Brick, grime: 1, taper: [1, 0.85] }), fresh(4));
     // Date palms along the ditch.
     const hw = -yard.x0, hd = -yard.z0;
-    for (const px of [-hw + 1.6, -hw * 0.3, hw * 0.35]) {
-      g.part(() => palm(g, px + more.range(-0.5, 0.5), 0, hd + 0.15, more.range(3.4, 4.6), more), fresh(4));
+    if (!fit) {
+      for (const px of [-hw + 1.6, -hw * 0.3, hw * 0.35]) {
+        g.part(() => palm(g, px + more.range(-0.5, 0.5), 0, hd + 0.15, more.range(3.4, 4.6), more), fresh(4));
+      }
+    } else {
+      // Off its field the farm plants them inside the site, on the near side of the ditch, and taller: a short palm's
+      // fronds hang below the fit rule's 2.6 m as far as 3 m from its trunk. A palm with no room left (on a bin, under
+      // the shaduf) is left off whole, and a site less than 8 m deep takes two at most. Each has a stream of its own,
+      // so that leaving one off moves nothing of the others.
+      const [sx, sz] = shadufSpot(hw, hd, fit);
+      const taken: Rect[] = [
+        { x0: sx - 1.8, x1: sx + 2.1, z0: sz - 0.6, z1: sz + 0.85 },
+        ...[0, 1].map((i) => ({ x0: bx + i * 1.75 - 0.8, x1: bx + i * 1.75 + 0.8, z0: bz - 0.8, z1: bz + 0.8 })),
+      ];
+      const room = fit.d < 8 ? 2 : 3, pz = fit.d / 2 - 1.2;
+      let planted = 0;
+      [-hw + 1.6, -hw * 0.3, hw * 0.35].forEach((px, k) => {
+        const x = clampTo(px + more.range(-0.5, 0.5), fit.w / 2, 1.2), height = more.range(4.2, 4.6), tree = more.fork(k);
+        const blocked = taken.some((r) => x > r.x0 - 0.45 && x < r.x1 + 0.45 && pz > r.z0 - 0.45 && pz < r.z1 + 0.45);
+        if (blocked || planted >= room) return;
+        planted++;
+        g.part(() => palm(g, x, 0, pz, height, tree), fresh(4));
+      });
     }
     return { x: cx + 0.4, z: cz + 0.9, w: W + 1.2, d: D + 2.4, h: H + 0.3 };
   }

@@ -1,14 +1,16 @@
 import type { BattleLog } from '../src/core/battle/types';
 import { City, type CityEvent, type CityState, type Result } from '../src/core/city';
-import type { ContestRecord } from '../src/core/contest';
+import type { ContestRecord, Forecast } from '../src/core/contest';
 import { judge, outcomeAt } from '../src/core/fortune';
 import { kindOf } from '../src/core/region';
 import { RECENT_MATTERS, fits, type Choice } from '../src/core/round';
-import type { BuildingDef, BuildingId, LegendId, LevelDef } from '../src/data/buildings';
+import type { BuildingDef, BuildingId, LegendId, LevelDef, PlotKind } from '../src/data/buildings';
 import type { CardDef, OptionDef, Outcome } from '../src/data/cards';
 import type { Heritage } from '../src/data/heritage';
 import { TWO_RIVERS } from '../src/data/heritages';
-import { RESOURCES } from '../src/data/resources';
+import type { PlotDef } from '../src/data/map';
+import { RESOURCES, type Bundle, type ResourceId } from '../src/data/resources';
+import { outlook } from '../src/game/odds';
 import { techCost, type Mods, type TechDef, type TechId, type TreeId } from '../src/data/techs';
 import type { WayId } from '../src/data/ways';
 
@@ -37,14 +39,31 @@ export const gateOf = (building: BuildingId, level: number): TechId | undefined 
 export const techsIn = (tree: TreeId, tier: number): TechDef[] => H.techsIn(tree, tier);
 
 /**
- * Play a city through some rounds, collecting what happens. Each round passes
- * any hand on the table, meets the neighbour by `choice` (giving way, unless
- * it says otherwise) and moves on to the next dawn.
+ * Answer any hand on the table: play the first answer the city can pay for, in the order of the cards and of their
+ * answers, or let the hand go when it can pay for none (the only time a hand may be let go).
+ */
+export function answerHand(city: City): void {
+  while (city.state.fortune.hand) {
+    const hand = city.hand;
+    let played: Result | null = null;
+    for (let i = 0; i < hand.length && !played; i++) {
+      const options = (hand[i] as { card: CardDef }).card.options;
+      for (let o = 0; o < options.length && !played; o++) if (city.canPlay(i, o).ok) played = city.playCard(i, o);
+    }
+    const done = played ?? city.passHand();
+    if (!done.ok) throw new Error(`A hand that could be neither played nor let go: ${done.reason}`);
+  }
+}
+
+/**
+ * Play a city through some rounds, collecting what happens. Each round answers
+ * any hand on the table (`answerHand`), meets the neighbour by `choice`
+ * (giving way, unless it says otherwise) and moves on to the next dawn.
  */
 export function rounds(city: City, n: number, choice: Choice = 'yield'): CityEvent[] {
   const events: CityEvent[] = [];
   for (let i = 0; i < n; i++) {
-    while (city.state.fortune.hand) city.passHand();
+    answerHand(city);
     const met = city.contend(choice);
     if (!met.ok) throw new Error(`Round ${city.state.round.no}: ${met.reason}`);
     events.push(...city.drain());
@@ -119,11 +138,12 @@ export function refill(city: City): void {
 //
 // What follows was added for the older tests, once they were ported to rounds.
 
-/** Answer any hand on the table by passing it. */
+/**
+ * Answer any hand on the table, as `answerHand` does. A hand can no longer be passed while the city can pay for one of
+ * its answers, so this plays one; the name is kept for the tests that call it.
+ */
 export function pass(city: City): void {
-  while (city.state.fortune.hand) {
-    if (!city.passHand().ok) throw new Error('A hand that could not be passed.');
-  }
+  answerHand(city);
 }
 
 /** Change the state by hand, then let the city work everything out again. */
@@ -155,7 +175,7 @@ export function meet(city: City, foe: string, matter?: string): City {
   });
 }
 
-/** Meet today's neighbour by a way, which must not be refused. The hand is passed first. */
+/** Meet today's neighbour by a way, which must not be refused. The hand is answered first (`answerHand`). */
 export function contendBy(city: City, choice: Choice): { record: ContestRecord; log: BattleLog | null } {
   pass(city);
   const met = city.contend(choice);
@@ -199,12 +219,21 @@ function raise(city: City, building: BuildingId, top: number): boolean {
 }
 
 export interface PaceOptions {
-  /** How it meets its neighbour, every round. By arms it musters spearmen as soon as it can; until then it meets by terms. */
-  way: Choice;
+  /**
+   * How it meets its neighbour, every round. By arms it musters spearmen as soon as it can; until then it meets by terms.
+   * 'best' (ruling 18 of the open-city brief): every day it sends the open way the forecast likes best, as the screen
+   * would tell it: the way whose outlook in words is the best (`outlook` of `src/game/odds.ts`), and of those with the
+   * same words the one with the higher win share (then the first in the registry's order). It builds nothing for it:
+   * it is the balanced player, and it has no soldiers, so arms is not among the ways open to it.
+   */
+  way: Choice | 'best';
   /** The last round it plays. */
   most?: number;
-  /** Whether it answers the hand by passing it, or plays the best card on the table. */
-  hands?: 'pass' | 'play';
+  /**
+   * How it answers the hand: it plays the best answer on the table that it can pay for, even one worth nothing to it,
+   * and lets the hand go only when it can pay for none. A hand can no longer be passed, so 'play' is the only answer.
+   */
+  hands?: 'play';
   /** Stop at the moment it enters the second epoch, as the pace test does; otherwise play on, building and learning whatever there is. */
   stopAtEpoch?: boolean;
   /**
@@ -222,6 +251,8 @@ export interface PaceOptions {
   lots?: 'balanced' | 'shrines';
   /** Companies of spearmen kept at strength from the second epoch on, whatever way it sends. */
   host?: number;
+  /** Called every round, once the day's building is done and just before it meets its neighbour. For measurements, which only look. */
+  watch?: (city: City, round: number) => void;
 }
 
 /** A day on which it chose among the open ways. */
@@ -279,6 +310,32 @@ function value(city: City, card: CardDef, o: number): number {
   return o === 0 ? braved + 0.01 : now - later;
 }
 
+/** Whether the forecast `a` looks better than `b` on the screen: better words, or the same words and a higher win share. */
+function likedBetter(a: Forecast, b: Forecast): boolean {
+  if (outlook(a).text !== outlook(b).text) return a.win + a.even / 2 > b.win + b.even / 2;
+  return a.win > b.win;
+}
+
+/** The best answer in the hand on the table that the city can pay for, by `value`, even when it is worth nothing or less; null when it can pay for none. */
+function bestAnswer(city: City): [number, number] | null {
+  let best = -Infinity, pick: [number, number] | null = null;
+  city.hand.forEach((held, i) => held.card.options.forEach((_, o) => {
+    if (!city.canPlay(i, o).ok) return;
+    const v = value(city, held.card, o);
+    if (v > best) [best, pick] = [v, [i, o]];
+  }));
+  return pick;
+}
+
+/** Answer any hand on the table as the scripted player does: the best answer it can pay for (`bestAnswer`), or let the hand go when it can pay for none. */
+export function playBest(city: City): void {
+  while (city.state.fortune.hand) {
+    const pick = bestAnswer(city);
+    const done = pick ? city.playCard(pick[0], pick[1]) : city.passHand();
+    if (!done.ok) throw new Error(`A hand that could be neither played nor let go: ${done.reason}`);
+  }
+}
+
 /**
  * A scripted player. It wants things in a fixed order, the way a focused
  * person plays: the gate's discoveries first, then food, timber, roofs for 44,
@@ -289,7 +346,7 @@ function value(city: City, card: CardDef, o: number): number {
  * can into more buildings and into whatever discovery is cheapest.
  */
 export function scriptedPlayer(h: Heritage, seed: number, options: PaceOptions): PaceRun {
-  const { way, most = 30, hands = 'pass', stopAtEpoch = true, spread = false, best, lots = 'balanced', host = 0 } = options;
+  const { way, most = 30, stopAtEpoch = true, spread = false, best, lots = 'balanced', host = 0, watch } = options;
   const city = new City(h, City.found(h, seed));
   const s = city.state;
   const run: PaceRun = { city, entered: null, starved: false, won: 0, fought: 0, fellBack: 0, refusals: [], grades: [0, 0, 0], seen: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], struck: [], records: [], events: [], people: [], sends: [] };
@@ -342,13 +399,9 @@ export function scriptedPlayer(h: Heritage, seed: number, options: PaceOptions):
     }
   };
 
-  /** Answer the hand, if one is waiting: the best thing on offer, or nothing. */
+  /** Answer the hand, if one is waiting: the best answer it can pay for, or nothing when it can pay for none. */
   const answer = (): void => {
     while (s.fortune.hand) {
-      if (hands === 'pass') {
-        refused('pass the hand', city.passHand());
-        continue;
-      }
       const hand = city.hand;
       // Everything on the table is counted, chosen or not: this is what the player is shown.
       const ten = Math.min(2, Math.floor((s.round.no - 1) / 10));
@@ -356,20 +409,19 @@ export function scriptedPlayer(h: Heritage, seed: number, options: PaceOptions):
         const v = judge(city, held.card, o);
         if (v) (run.seen[ten] as number[])[v.grade]++;
       }
-      let best = 0, pick: [number, number] | null = null;
-      hand.forEach((held, i) => held.card.options.forEach((_, o) => {
-        if (!city.canPlay(i, o).ok) return;
-        const v = value(city, held.card, o);
-        if (v > best) [best, pick] = [v, [i, o]];
-      }));
+      const pick = bestAnswer(city);
       if (!pick) {
-        refused('pass the hand', city.passHand());
+        const letGo = city.passHand();
+        refused('let the hand go', letGo);
+        if (!letGo.ok) break;
         continue;
       }
-      const [i, o] = pick as [number, number];
+      const [i, o] = pick;
       const card = (hand[i] as { card: CardDef }).card, verdict = judge(city, card, card.options[o] as OptionDef);
       if (verdict) run.grades[verdict.grade] = (run.grades[verdict.grade] ?? 0) + 1;
-      refused(`play ${card.id}`, city.playCard(i, o));
+      const played = city.playCard(i, o);
+      refused(`play ${card.id}`, played);
+      if (!played.ok) break;
     }
   };
 
@@ -439,8 +491,17 @@ export function scriptedPlayer(h: Heritage, seed: number, options: PaceOptions):
     drain();
 
     // Meet the neighbour.
-    let choice = way;
-    if (best !== undefined && s.round.no >= best) {
+    let choice: Choice = way === 'best' ? 'terms' : way;
+    if (way === 'best') {
+      const open = city.ways().filter((w) => w.can.ok);
+      let top = '', seen: Forecast | null = null;
+      for (const w of open) {
+        const f = city.forecast(w.def.id);
+        if (!seen || likedBetter(f, seen)) [top, seen] = [w.def.id, f];
+      }
+      run.sends.push({ round: s.round.no, open: open.map((w) => w.def.id), sent: top || 'terms', win: seen?.win ?? -1 });
+      if (top) choice = top;
+    } else if (best !== undefined && s.round.no >= best) {
       const open = city.ways().filter((w) => w.can.ok);
       let top = '', win = -1;
       for (const w of open) {
@@ -454,6 +515,7 @@ export function scriptedPlayer(h: Heritage, seed: number, options: PaceOptions):
       run.fellBack++;
     }
     if (choice === 'arms') run.fought++;
+    watch?.(city, s.round.no);
     const met = city.contend(choice);
     if (!met.ok) {
       refused(`contend by ${choice}`, met);
@@ -466,6 +528,203 @@ export function scriptedPlayer(h: Heritage, seed: number, options: PaceOptions):
   }
   } finally {
     lotRule = null;
+  }
+  return run;
+}
+
+// ------------------------------------------------------------- the odd cities (R2)
+
+/**
+ * One line of an odd city's plan. The step is met when at least `count` of `building` stand at `level` or above.
+ * Its action: while fewer than `count` stand, found one on the first open site, in the map's order, of the first kind
+ * of ground in `on` that has one; otherwise upgrade the lowest one that is below `level`, the first in the map's
+ * order. A step with no open site and nothing to upgrade is passed over that day, and is not a refusal.
+ */
+export interface OddStep { building: BuildingId; count: number; level: number; on: readonly PlotKind[] }
+
+/** A city that is built on a plan instead of by the balanced player's order. */
+export interface OddCity {
+  id: string;
+  name: string;
+  /** The ways it meets its neighbour by, the first that is open to it each day; by terms if none is. */
+  way: readonly WayId[];
+  /** Whether it buys the brick (and, for the entry, the food) it has no way to make. */
+  barter: boolean;
+  /** Worked before the second epoch is entered. */
+  steps: readonly OddStep[];
+  /** Worked once it is entered (when the run goes on past the entry). */
+  after: readonly OddStep[];
+}
+
+/** A refusal that only means "not yet", and is not reported. */
+const NOT_YET = /^(Not enough|Needs |The crews|It must be mended|This ground opens)/;
+
+/**
+ * A player of an odd city. It plays as `scriptedPlayer` does in everything but what it builds: it answers the hand as
+ * the scripted player does, enters the second epoch the moment it can, and goes on as it goes on (masteries, the cheapest
+ * discovery) when `stopAtEpoch` is off. What it builds is the plan's steps, each day the first that is not met and
+ * whose action is not refused, until nothing more can be done that day. What it wants to discover is the gate of
+ * every level of every step, in step order, then the cheapest open discovery until the epoch's gate is met in count
+ * and in spread (the `after` steps' gates only once the second epoch is entered). It meets its neighbour by the first
+ * of the plan's ways that is open to it. With `barter` it buys with timber the brick (and for the entry the food) that
+ * is all it lacks for a step, a discovery it wants or the entry, keeping 100 timber back. `host`, `best`, `spread` and
+ * `lots` mean nothing to it.
+ */
+export function oddPlayer(h: Heritage, seed: number, plan: OddCity, options: Omit<PaceOptions, 'way'>): PaceRun {
+  const { most = 30, stopAtEpoch = true, watch } = options;
+  const city = new City(h, City.found(h, seed));
+  const s = city.state;
+  const run: PaceRun = { city, entered: null, starved: false, won: 0, fought: 0, fellBack: 0, refusals: [], grades: [0, 0, 0], seen: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], struck: [], records: [], events: [], people: [], sends: [] };
+  const refused = (what: string, r: Result): void => {
+    if (!r.ok) run.refusals.push(`round ${s.round.no}: ${what}: ${r.reason}`);
+  };
+  const want = (id: TechId | undefined): void => {
+    if (!id || city.knows(id) || city.planned(id)) return;
+    for (const need of h.techs[id].needs) want(need);
+    city.want(id);
+  };
+  const drain = (): void => {
+    for (const e of city.drain()) {
+      run.events.push(e);
+      if (e.type === 'starving') run.starved = true;
+      if (e.type === 'card' && e.how === 'struck') run.struck.push(`${e.card}:${e.grade}`);
+    }
+  };
+  /** Answer the hand, if one is waiting, as the scripted player does. */
+  const answer = (): void => {
+    while (s.fortune.hand) {
+      const hand = city.hand;
+      const ten = Math.min(2, Math.floor((s.round.no - 1) / 10));
+      for (const held of hand) for (const o of held.card.options) {
+        const v = judge(city, held.card, o);
+        if (v) (run.seen[ten] as number[])[v.grade]++;
+      }
+      const pick = bestAnswer(city);
+      if (!pick) {
+        const letGo = city.passHand();
+        refused('let the hand go', letGo);
+        if (!letGo.ok) break;
+        continue;
+      }
+      const [i, o] = pick;
+      const card = (hand[i] as { card: CardDef }).card, verdict = judge(city, card, card.options[o] as OptionDef);
+      if (verdict) run.grades[verdict.grade] = (run.grades[verdict.grade] ?? 0) + 1;
+      const played = city.playCard(i, o);
+      refused(`play ${card.id}`, played);
+      if (!played.ok) break;
+    }
+  };
+
+  /** Buy with timber what is all the city lacks of a cost: only if it has everything else, and only if 100 timber is left after the cost. */
+  const topUp = (cost: Bundle, buy: readonly ResourceId[], extra = true): void => {
+    const rate = city.economy.barter;
+    if (!plan.barter || rate <= 0 || !extra) return;
+    for (const r of RESOURCES) if (!buy.includes(r) && (cost[r] ?? 0) > s.resources[r] + 1e-6) return;
+    for (const r of buy) {
+      const lack = (cost[r] ?? 0) - s.resources[r];
+      if (lack <= 1e-6) continue;
+      const give = Math.ceil(lack / rate - 1e-9);
+      if (s.resources.timber - give < (cost.timber ?? 0) + 100) return;
+      refused(`barter timber for ${r}`, city.barter('timber', r, give));
+    }
+  };
+
+  const steps = (): readonly OddStep[] => (s.epoch >= 2 ? [...plan.steps, ...plan.after] : plan.steps);
+  type Acted = 'met' | 'none' | 'did' | 'refused';
+  const attempt = (what: string, r: Result): Acted => {
+    if (r.ok) return 'did';
+    if (!NOT_YET.test(r.reason)) refused(what, r);
+    return 'refused';
+  };
+  const act = (step: OddStep): Acted => {
+    if (city.finished(step.building, step.level) >= step.count) return 'met';
+    const name = h.buildings[step.building].name.toLowerCase();
+    if (city.count(step.building) < step.count) {
+      for (const kind of step.on) {
+        const site = city.map.plots.find((p) => p.kind === kind && city.unlocked(p.id) && !s.plots[p.id]!.building && h.standsOn(step.building, kind));
+        if (!site) continue;
+        topUp(city.cost(step.building, 1), ['brick']);
+        return attempt(`found a ${name} on ${site.id}`, city.build(site.id, step.building));
+      }
+    }
+    let lowest: PlotDef | undefined;
+    for (const p of city.map.plots) {
+      const ps = s.plots[p.id]!;
+      if (ps.building !== step.building || ps.level >= step.level) continue;
+      if (!lowest || ps.level < s.plots[lowest.id]!.level) lowest = p;
+    }
+    if (!lowest) return 'none';
+    topUp(city.cost(step.building, s.plots[lowest.id]!.level + 1), ['brick']);
+    return attempt(`raise the ${name} on ${lowest.id}`, city.upgrade(lowest.id));
+  };
+  const known = (t: TechDef): number => techCost(t, city.techRank(t.id) + 1).knowledge;
+
+  while (s.round.no <= most) {
+    run.people[s.round.no] = Math.floor(s.population);
+    answer();
+    drain();
+    for (const step of steps()) for (let l = 1; l <= step.level; l++) want(h.gateOf(step.building, l));
+    // Then the cheapest open discovery, until the gate is met in count and in spread (the queue counts).
+    const gate = city.nextEpoch?.gate?.techs;
+    if (gate) {
+      const have = new Set<string>(h.techList.filter((t) => city.knows(t.id) || city.planned(t.id)).map((t) => t.id));
+      const trees = new Set(h.techList.filter((t) => have.has(t.id)).map((t) => t.tree));
+      if (have.size < gate.count || trees.size < gate.trees) {
+        const open = h.techList.filter((t) => city.canWant(t.id).ok).sort((a, b) => known(a) - known(b));
+        if (open[0]) want(open[0].id);
+      }
+    }
+    for (const id of [...s.queue]) {
+      const { knowledge, cost } = techCost(h.techs[id], city.techRank(id) + 1);
+      topUp(cost, ['brick'], s.insight + 1e-9 >= knowledge);
+      if (city.canResearch(id).ok) refused(`research ${id}`, city.research(id));
+    }
+
+    for (let tries = 0; tries < 40 && city.economy.crewsLeft > 0; tries++) {
+      let did = false;
+      for (const step of steps()) if (act(step) === 'did') { did = true; break; }
+      if (!did) break;
+    }
+
+    const next = city.nextEpoch;
+    if (next?.gate) {
+      const checks = city.epochChecks();
+      const plain = checks.length - RESOURCES.filter((r) => (next.gate!.cost[r] ?? 0) > 0).length;
+      if (checks.slice(0, plain).every((c) => c.met)) topUp(next.gate.cost, ['brick', 'food']);
+    }
+    if (city.canAdvance().ok) {
+      refused('advance the epoch', city.advanceEpoch());
+      run.entered ??= s.round.no;
+      if (stopAtEpoch) break;
+    }
+
+    if (!stopAtEpoch && s.epoch >= 2) {
+      for (const open of city.masteryOpen()) refused('choose mastery', city.chooseMastery(open.tree, open.tier, 0));
+      const cheapest = h.techList.filter((t) => city.canResearch(t.id).ok).sort((x, y) => known(x) - known(y));
+      if (cheapest[0]) refused(`research ${cheapest[0].id}`, city.research(cheapest[0].id));
+      for (let tries = 0; tries < 40 && city.economy.crewsLeft > 0; tries++) {
+        let did = false;
+        for (const step of steps()) if (act(step) === 'did') { did = true; break; }
+        if (!did) break;
+      }
+    }
+    answer();
+    drain();
+
+    // Meet the neighbour by the first of its ways that is open to it, else by terms.
+    let choice: Choice = 'terms';
+    for (const w of plan.way) if (city.canContend(w).ok) { choice = w; break; }
+    if (choice === 'arms') run.fought++;
+    watch?.(city, s.round.no);
+    const met = city.contend(choice);
+    if (!met.ok) {
+      refused(`contend by ${choice}`, met);
+      break;
+    }
+    run.records.push(met.record);
+    if (met.record.result === 'won' && s.round.no <= 10) run.won++;
+    refused('go on to the next round', city.nextRound());
+    drain();
   }
   return run;
 }

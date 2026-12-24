@@ -1,4 +1,5 @@
 import type { BufferGeometry } from 'three';
+import type { PlotKind } from '../data/buildings';
 import type { V3 } from './geo';
 
 /** What every building recipe returns. */
@@ -50,6 +51,11 @@ export interface ModelSite {
   water?: number;
   /** How far out the far bank's waterline is, along the plot's own z, for what is built across a river. */
   far?: number;
+  /** The kind of ground the plot is. Left out, the building is drawn as on its home ground. */
+  ground?: PlotKind;
+  /** The centre of the plot's rectangle in the plot's own frame: 0, 0 unless the map says otherwise. */
+  cx?: number;
+  cz?: number;
 }
 
 /** A public work is drawn the same way a building is. */

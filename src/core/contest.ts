@@ -14,7 +14,7 @@ import { AWE_FAVOUR, SPOILS_SHARE, canMarch, companyName, isReady, type BattleRe
 import { simulate } from './battle/sim';
 import type { BattleSetup } from './battle/types';
 import type { City } from './city';
-import { ASPECT_OF, aspectOf, aspects } from './fortune';
+import { ASPECT_OF, aspectOf, aspects, standingWorths } from './fortune';
 import { figuresOf, lost as lostTo, resistanceOf, themOf, won as wonOver, worthOf, type NeighbourFigures, type Shift } from './region';
 import { Rng, mix32 } from './rng';
 import type { Choice, Meeting } from './round';
@@ -63,6 +63,28 @@ export const MIN_STAKE_WEIGHT = 2;
 export const MOST_VOICES = 3;
 /** What a way's own trial is lifted by in a matter it is at home in. */
 export const HOME = 1.5;
+/** A trial is overwhelming when the city's figure is this many times the neighbour's... */
+export const WEIGHT_TIMES = 3;
+/** ...and also leads it by this much. */
+export const WEIGHT_CLEAR = 10;
+/** What a day won by weight brings, as a share of what a day won brings. */
+export const WEIGHT_SPOILS = 0.5;
+/** The rank of a quarter a city must hold to be "one thing". */
+export const WEIGHT_RANK = 2;
+
+export function overwhelming(mine: number, theirs: number): boolean {
+  return mine >= WEIGHT_TIMES * theirs && mine - theirs >= WEIGHT_CLEAR;
+}
+
+/** Whether the city is one thing in the aspect this way throws: it holds rank WEIGHT_RANK of the quarter whose buildings count toward it. */
+export function weighty(city: City, way: WayDef): boolean {
+  if (way.throws.kind !== 'aspect') return false;
+  const aspect = way.throws.aspect;
+  return city.quarters().some((q) => {
+    const def = city.heritage.buildings[q.id];
+    return q.rank >= WEIGHT_RANK && !!def && aspectOf(def)[0] === aspect;
+  });
+}
 /** What each band of townsfolk beyond the first adds to a party's throw. */
 export const BAND = 1;
 /** Heads in a band of townsfolk. */
@@ -148,6 +170,8 @@ export interface ContestRecord {
   points: [number, number];
   result: 'won' | 'lost' | 'even' | 'yielded';
   sweep: boolean;
+  /** Won by weight: the day stood even, its trial won, and the city was one thing in what the way throws and overwhelming in it (`weighty`, `overwhelming`). What it brought is at WEIGHT_SPOILS. */
+  byWeight: boolean;
   rout: boolean;
   /** The first time this neighbour has been bested. */
   first: boolean;
@@ -191,6 +215,8 @@ export interface Forecast {
   lose: number;
   /** Part of win. */
   sweep: number;
+  /** Part of win: the days that would stand even with the trial won, carried by the city's weight. 0 unless the city is `weighty` and its trial `overwhelming`. */
+  byWeight: number;
   /** Part of lose: the loss that can damage a building. */
   rout: number;
   /** By arms, how many trial battles the figure rests on; 0 otherwise. */
@@ -267,14 +293,7 @@ export function thingsFor(city: City, aspect: AspectId): { thing: ThingRef; weig
     const rank = city.techRank(t.id);
     if (rank > 0 && ASPECT_OF[t.tree] === aspect) out.push({ thing: { kind: 'tech', tech: t.id }, weight: 1 + 0.5 * (rank - 1) });
   }
-  for (const p of city.map.plots) {
-    const ps = city.state.plots[p.id];
-    if (!ps?.building || ps.level < 1) continue;
-    const def = city.heritage.buildings[ps.building];
-    if (!def) continue;
-    const [a, worth] = aspectOf(def);
-    if (a === aspect && worth > 0) out.push({ thing: { kind: 'building', building: ps.building, level: ps.level }, weight: worth * ps.level });
-  }
+  for (const w of standingWorths(city)) if (w.aspect === aspect) out.push({ thing: { kind: 'building', building: w.building, level: w.level }, weight: w.weight });
   return out;
 }
 
@@ -522,29 +541,35 @@ export function lossesOf(matter: MatterDef, weight: number, stores: Readonly<Rec
  */
 export function forecastOf(city: City, plan: Plan): Forecast {
   const s = city.state, heritage = city.heritage;
-  let win = 0, even = 0, lose = 0, sweep = 0, rout = 0;
+  let win = 0, even = 0, lose = 0, sweep = 0, byWeight = 0, rout = 0;
   if (plan.choice === YIELD) {
     lose = 1;
   } else {
     const fall = plan.beats.map((b): [number, BeatResult][] =>
       b.decisive && plan.way?.throws.kind === 'host' ? [[b.chance, 'won'], [b.held, 'held'], [Math.max(0, 1 - b.chance - b.held), 'lost']] : [[b.chance, 'won'], [1 - b.chance, 'lost']],
     );
-    const walk = (i: number, p: number, mine: number, theirs: number, all: boolean, none: boolean): void => {
+    // An even day with the trial won is carried by weight exactly when City.contend would carry it.
+    const trial = plan.beats.find((b) => b.decisive);
+    const heavy = !!plan.way && weighty(city, plan.way) && !!trial && overwhelming(trial.mine, trial.theirs);
+    const walk = (i: number, p: number, mine: number, theirs: number, all: boolean, none: boolean, carried: boolean): void => {
       if (p <= 0) return;
       if (i === plan.beats.length) {
         if (mine > theirs) win += p;
         else if (mine < theirs) lose += p;
-        else even += p;
+        else if (carried && heavy) {
+          win += p;
+          byWeight += p;
+        } else even += p;
         if (all) sweep += p;
         if (none) rout += p;
         return;
       }
-      const w = (plan.beats[i] as PlannedBeat).weight;
+      const b = plan.beats[i] as PlannedBeat, w = b.weight;
       for (const [q, r] of fall[i] as [number, BeatResult][]) {
-        walk(i + 1, p * q, mine + (r === 'won' ? w : 0), theirs + (r === 'lost' ? w : 0), all && r === 'won', none && r === 'lost');
+        walk(i + 1, p * q, mine + (r === 'won' ? w : 0), theirs + (r === 'lost' ? w : 0), all && r === 'won', none && r === 'lost', carried || (b.decisive && r === 'won'));
       }
     };
-    walk(0, 1, 0, 0, true, true);
+    walk(0, 1, 0, 0, true, true, false);
   }
 
   const w = plan.figures.weight, rival = heritage.rivals[plan.meeting.foe], st = rival ? s.region.rivals[rival.id] : undefined;
@@ -567,7 +592,7 @@ export function forecastOf(city: City, plan: Plan): Forecast {
     way: plan.choice, sent: plan.sent, leans: plan.leans,
     hears: way && way.answers.kind !== 'host' ? resistanceOf(way.answers, plan.figures) : null,
     wants: way ? way.party.more.filter((h) => !has(city, h)) : [],
-    win, even, lose, sweep, rout, trials: plan.trials,
+    win, even, lose, sweep, byWeight, rout, trials: plan.trials,
     won, lost: { losses: lossesOf(plan.matter, w, s.resources), standing: fell ? fell.after - fell.before : null },
   };
 }
@@ -611,7 +636,7 @@ export interface Telling {
   teaching: string[];
   /** A drawn battle: "Your host and theirs fought to a standstill." Otherwise ''. */
   standstill: string;
-  /** `leanLines` for this record. */
+  /** `leanLines` for this record, then for a day won by weight one more: "The day stood even until the weight of the city's faith told." */
   notes: string[];
 }
 
@@ -821,6 +846,9 @@ export function tell(heritage: Heritage, record: ContestRecord): Telling {
       : lacked ? 'Told against you: only what the city lacks.' : 'Nothing told against you.',
     teaching: lacking.length ? [`The city has nothing yet that counts for ${list(lacking, 'or')}.`] : [],
     standstill: dec?.result === 'held' ? 'Your host and theirs fought to a standstill.' : '',
-    notes: leanLines(heritage, way, record.leans, record.foe),
+    notes: [
+      ...leanLines(heritage, way, record.leans, record.foe),
+      ...(record.byWeight && way.throws.kind === 'aspect' ? [`The day stood even until the weight of the city's ${ASPECT_INFO[way.throws.aspect].name.toLowerCase()} told.`] : []),
+    ],
   };
 }

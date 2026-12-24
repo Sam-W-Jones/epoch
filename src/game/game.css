@@ -366,6 +366,50 @@ button.danger:hover:not(:disabled) {
   color: var(--gold);
 }
 
+/* The quarters a city holds: told, not pressed, so in the round chip's glass and without gold. */
+.quarters {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.quarter-chip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  background: var(--glass);
+  border: 1px solid var(--line-soft);
+  border-radius: 3px;
+  backdrop-filter: blur(8px);
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.quarter-chip i {
+  flex: none;
+  font-style: normal;
+  font-size: 8px;
+  color: var(--ink-faint);
+}
+
+/* When the bar has no room for the names (Hud.tsx measures it), each chip is its mark alone; the name stays in its title. */
+.quarters.mini .quarter-chip {
+  padding: 3px 7px;
+}
+
+.quarters.mini .quarter-chip i {
+  font-size: 10px;
+}
+
+.quarters.mini .quarter-chip span {
+  display: none;
+}
+
 /* A crew's day: nothing is left of it. */
 .store.crews.spent .store-line b {
   color: var(--ink-faint);
@@ -506,6 +550,97 @@ button.danger:hover:not(:disabled) {
 
 .effects li.warn::before {
   background: var(--bad);
+}
+
+/* An empty site: what stands at home here, what may also stand, and what may not. */
+.panel h4.group {
+  margin: 16px 0 0;
+  padding-bottom: 4px;
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.panel h4.group + .card {
+  margin-top: 8px;
+}
+
+.card.away {
+  padding: 9px 11px 11px;
+}
+
+.card.away h3 {
+  font-size: 16px;
+}
+
+.card.away .effects {
+  margin: 3px 0 6px;
+  font-size: 12.5px;
+}
+
+.panel p.ground {
+  margin: 0 0 5px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.closed-row {
+  margin-top: 8px;
+  padding: 5px 2px 5px 11px;
+  border-left: 2px solid var(--line-soft);
+}
+
+.closed-row b {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.panel .closed-row p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-faint);
+}
+
+/* The quarter a building's lineage makes. */
+.quarter {
+  margin: 10px 0 4px;
+  padding: 9px 11px;
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 2px solid var(--line-soft);
+}
+
+.quarter.held {
+  border-left-color: var(--line);
+}
+
+.panel .quarter h4 {
+  margin: 0 0 2px;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.panel .quarter p {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+}
+
+.panel .quarter p.progress {
+  margin: 4px 0 0;
+  color: var(--ink-faint);
+}
+
+.quarter .effects {
+  margin: 4px 0 6px;
+  font-size: 12.5px;
 }
 
 .effects.now {
@@ -974,6 +1109,11 @@ button.danger:hover:not(:disabled) {
   .menu-btn { width: 36px; }
   .panel { top: 60px; max-height: calc(100vh - 80px); }
   .hint { display: none; }
+}
+
+@media (max-width: 1280px) {
+  .quarters { gap: 4px; }
+  .quarter-chip { padding: 3px 8px; font-size: 12px; }
 }
 
 @media (max-width: 1140px) {

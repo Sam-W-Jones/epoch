@@ -80,10 +80,10 @@ const TABLE = {
     ],
   },
   market: {
-    id: 'market', name: 'Market', many: 'Markets', kind: 'lot', staffOrder: 7, unique: true,
+    id: 'market', name: 'Market', many: 'Markets', kind: 'lot', staffOrder: 7,
     blurb: 'Lets you barter one good for another. Better markets give better terms.',
     levels: [
-      { name: 'Market stalls', adds: 'Two shaded stalls and their wares.', cost: { timber: 60, brick: 20 }, seconds: 14, epoch: 1, workers: 2, barter: 0.5 },
+      { name: 'Market stalls', adds: 'Two shaded stalls and their wares.', cost: { timber: 80 }, seconds: 14, epoch: 1, workers: 2, barter: 0.5 },
       { name: 'Market day', adds: 'Four stalls round a boundary stone.', cost: { timber: 70, brick: 50 }, seconds: 12, epoch: 1, workers: 2, barter: 0.6 },
       { name: 'Stoa', adds: 'A long colonnade with shops behind it.', cost: { timber: 80, brick: 130 }, seconds: 22, epoch: 2, rebuild: true, workers: 3, barter: 0.7 },
       { name: 'Great stoa', adds: 'A second wing, a paved court and a weighing table.', cost: { timber: 100, brick: 190 }, seconds: 18, epoch: 2, workers: 3, barter: 0.8 },

@@ -105,6 +105,7 @@ function resultLine(h: Heritage, rec: ContestRecord): { text: string; tone: Tone
   const them = themOf(h, rec.foe);
   switch (rec.result) {
     case 'won':
+      if (rec.byWeight) return { text: `Won by weight against ${them}`, tone: 'good' };
       return { text: rec.sweep ? `Won outright against ${them}` : `Won against ${them}`, tone: 'good' };
     case 'lost':
       return { text: rec.rout ? `Routed by ${them}` : `Lost to ${them}`, tone: 'bad' };
@@ -581,6 +582,10 @@ function WayPane({ row, n, h, city, game, later, hand, round }: PaneProps): Reac
   const goes = f ? sentLine(h, def, f.sent) : '';
   const hears = f && def.hears && f.hears !== null ? hearsWords(def.hears, f.hears) : null;
   const leans = f ? leanLines(h, def, f.leans, n.id) : [];
+  // Words about what the city has built, not a chance: the day it would win by weight, were the rest to go against it.
+  const weight = f && f.byWeight > 0 && def.throws.kind === 'aspect'
+    ? `Should the rest go against you, the weight of your ${ASPECT_INFO[def.throws.aspect].name.toLowerCase()} will still carry the day, for half the spoils.`
+    : null;
   const wants = f ? f.wants.map((w) => hasName(h, w)) : [];
   return (
     <article className={`rd-way ${kind}${off ? ' off' : ''}`}>
@@ -599,11 +604,12 @@ function WayPane({ row, n, h, city, game, later, hand, round }: PaneProps): Reac
                 <p>{hears}</p>
               </div>
             )}
-            {leans.length > 0 && (
+            {(leans.length > 0 || weight) && (
               <div className="rd-leans">
                 {leans.map((line, i) => (
                   <p key={i}>{line}</p>
                 ))}
+                {weight && <p>{weight}</p>}
               </div>
             )}
             {wants.length > 0 && <p className="rd-wants">Would also count: {listOf(wants)}.</p>}
@@ -755,6 +761,9 @@ function Verdict({ record, them, host, fresh }: { record: ContestRecord; them: s
   if (record.result === 'yielded') {
     word = 'You gave way';
     note = `The city gave way to ${them} and was spared the trial.`;
+  } else if (record.result === 'won' && record.byWeight) {
+    word = 'Won by weight';
+    note = 'The day itself was even. The spoils are halved.';
   } else if (record.result === 'won') {
     word = record.sweep ? 'Won outright' : 'Won';
     note = record.sweep ? `Everything went the city's way, and the spoils are ${Math.round((SWEEP - 1) * 100)}% greater.` : 'The city had the better of it.';
@@ -793,6 +802,13 @@ function Told({ telling, fresh }: { telling: Telling; fresh: boolean }): ReactNo
   );
 }
 
+/** Who went, as the ledger says it: "your singers", or "your elders" where they went in the singers' place. */
+function whoWent(h: Heritage, record: ContestRecord): string {
+  const party = wayOf(h, record.choice)?.party;
+  if (!party) return 'the city';
+  return record.sent.bare ? (party.calledBare ?? party.called) : party.called;
+}
+
 /** What changed hands and what it did to the city and the neighbour. */
 function Ledger({ game, record, fresh }: { game: Game; record: ContestRecord; fresh: boolean }): ReactNode {
   const city = game.city, h = game.heritage;
@@ -806,7 +822,7 @@ function Ledger({ game, record, fresh }: { game: Game; record: ContestRecord; fr
       body: (
         <>
           <Chips bundle={record.spoils} h={h} sign="+" />
-          {record.favour > 0 && <p>{record.favour} of the favour is the goodwill your singers won.</p>}
+          {record.favour > 0 && <p>{record.favour} of the favour is the goodwill {whoWent(h, record)} won.</p>}
         </>
       ),
     });
@@ -831,10 +847,9 @@ function Ledger({ game, record, fresh }: { game: Game; record: ContestRecord; fr
     });
   }
   if (record.knowledge > 0) {
-    const who = wayOf(h, record.choice)?.party.called ?? 'the city';
     rows.push({
       key: 'learned', label: 'Learned', tone: 'good',
-      body: <p>{capital(who)} brought home {record.knowledge >= 0.5 ? `+${whole(record.knowledge)}` : 'a little'} knowledge.</p>,
+      body: <p>{capital(whoWent(h, record))} brought home {record.knowledge >= 0.5 ? `+${whole(record.knowledge)}` : 'a little'} knowledge.</p>,
     });
   }
   if (record.renown > 0) {

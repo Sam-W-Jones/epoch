@@ -30,7 +30,7 @@ export type BuildingId = LineageId | LegendId;
 /** Every building id there is, whichever heritage it belongs to. */
 export const BUILDING_IDS: readonly BuildingId[] = [...LINEAGE_IDS, ...LEGEND_IDS];
 
-/** What kind of ground a plot is, which decides what can stand on it. */
+/** What kind of ground a plot is. What can stand on it, and what it gives there, is in ground.ts. */
 export type PlotKind = 'lot' | 'field' | 'river' | 'grove' | 'clay' | 'wall' | 'monument';
 
 export interface LevelDef {
@@ -66,6 +66,7 @@ export interface BuildingDef {
   name: string;
   /** How a sentence about all of them begins: "Farms", or "The wall" for something there is one of. */
   many: string;
+  /** The ground it is at home on. Where else it may stand, and what it gives there, is in ground.ts. */
   kind: PlotKind;
   blurb: string;
   /** Lower numbers are staffed first when workers are short. */

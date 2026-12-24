@@ -8,7 +8,7 @@ import { SAVE_VERSION, parseSave, serialize } from '../src/core/save';
 import { AEGEAN, HERITAGE_LIST } from '../src/data/heritages';
 import type { TechId } from '../src/data/techs';
 import { SECTOR_ROOM, VETERANCY, rankOf, type UnitId } from '../src/data/units';
-import { H, calm, contendBy, edit, know, meet, pass, refill, rounds } from './helpers';
+import { H, answerHand, calm, contendBy, edit, know, meet, pass, refill, rounds } from './helpers';
 
 /**
  * The army as the city keeps it: soldiers are people taken from work, a
@@ -262,6 +262,8 @@ describe('going to war', () => {
     for (let seed = 1; seed <= 40 && won < 3; seed++) {
       const city = townAt(seed, 120, 'shields');
       for (const u of ['spear', 'spear', 'spear', 'skirmish', 'skirmish'] as UnitId[]) raise(city, u);
+      // The day's hand is answered first, before the stores are set: it is a choice of one card and cannot be passed.
+      answerHand(city);
       city.state.resources = { food: 10, timber: 10, brick: 10, favour: 0 };
       meet(city, 'herders');
       const people = city.state.population, soldiers = city.soldiers, before = city.state.army.fought;
@@ -336,6 +338,8 @@ describe('going to war', () => {
   it('gets nothing for losing a battle but the survivors', () => {
     const city = town(60);
     const c = raise(city, 'skirmish');
+    // The day's hand is answered before the stores are counted.
+    answerHand(city);
     meet(city, 'marsh');
     const stores = { ...city.state.resources };
     const { record, log } = contendBy(city, 'arms');

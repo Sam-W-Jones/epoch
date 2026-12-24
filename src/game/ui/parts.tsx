@@ -43,6 +43,20 @@ export function Bar({ value, tone = '' }: { value: number; tone?: string }): Rea
  * contest's own sheet (the way on is the next dawn), otherwise the bare city.
  * It is what the shell's Escape key does, so the close buttons do the same.
  */
+/** Room, in pixels, that the bar must keep free before a chip group shows its names, and what it must gain before names come back. */
+export const CHIP_KEEP = 16;
+export const CHIP_REGAIN = 32;
+
+/**
+ * Whether a group of chips shows only its marks. `room` is the free width left in the bar, `now` the group's width as it is,
+ * `full` its width with the names. Names go when the bar has less than CHIP_KEEP to spare, and come back only when the room
+ * that coming back takes is there with CHIP_REGAIN over, so a group sitting on the edge does not flicker.
+ */
+export function chipsMini(mini: boolean, room: number, now: number, full: number): boolean {
+  if (!mini) return room < CHIP_KEEP;
+  return !(full > 0 && room >= full - now + CHIP_REGAIN);
+}
+
 export function homePanel(game: Game): UiState['panel'] {
   return game.city.state.round.phase === 'reckoning' && ui.getState().contest ? 'contest' : 'none';
 }

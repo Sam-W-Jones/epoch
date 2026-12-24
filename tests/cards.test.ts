@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { City } from '../src/core/city';
-import { BUILDING_BONUS, TECH_BONUS, aspectOf, firstEpoch, judge, legendsOf, marksFor } from '../src/core/fortune';
+import { BUILDING_BONUS, FURTHER_MARKET, TECH_BONUS, aspectOf, firstEpoch, judge, legendsOf, marksFor } from '../src/core/fortune';
 import type { BuildingId } from '../src/data/buildings';
 import { ASPECTS, ASPECT_INFO, EMBLEMS, SKIES, type AspectId, type CardDef, type Outcome } from '../src/data/cards';
 import { LAST_PLAYABLE_EPOCH } from '../src/data/epochs';
+import { GROUND } from '../src/data/ground';
 import { RESOURCES } from '../src/data/resources';
 import type { Mods } from '../src/data/techs';
 import type { BuildingDef, LegendId } from '../src/data/buildings';
@@ -37,8 +38,12 @@ function worth(o: Outcome): number {
   return sum(o.gain) - sum(o.lose) + (o.people ?? 0) * 3 + (o.knowledge ?? 0) * 0.08 + modWorth(o.mods) * (o.days ?? 0) + (o.legend ? 5 : 0);
 }
 
-/** The most a city could score in an aspect by the end of an epoch. */
-function aspectCeiling(aspect: AspectId, epoch: number): number {
+/**
+ * The most a city could score in an aspect by the end of an epoch. A building counts on every site it may stand on
+ * (`GROUND`), a market beyond the first for a third (`FURTHER_MARKET`). With `home` the buildings count on their home
+ * ground only, and a market once: what the rest of a city has to show when a site cannot hold two buildings.
+ */
+function aspectCeiling(aspect: AspectId, epoch: number, home = false): number {
   const tree = ASPECT_INFO[aspect].tree;
   let total = 2 * epoch;
   for (const t of TECH_LIST) if (t.tree === tree && t.tier <= epoch) total += 1 + 0.5 * (t.ranks - 1);
@@ -47,8 +52,12 @@ function aspectCeiling(aspect: AspectId, epoch: number): number {
     if (a !== aspect) continue;
     const def = BUILDINGS[id];
     const top = def.levels.filter((l) => l.epoch <= epoch).length;
-    const plots = MAP.plots.filter((p) => p.kind === def.kind && p.epoch <= epoch).length;
-    total += each * top * (def.unique ? 1 : plots);
+    if (home) {
+      total += each * top * (id === 'market' || def.unique ? 1 : MAP.plots.filter((p) => p.kind === def.kind && p.epoch <= epoch).length);
+      continue;
+    }
+    const plots = MAP.plots.filter((p) => p.epoch <= epoch && typeof GROUND[id][p.kind] === 'number').length;
+    total += each * top * (id === 'market' ? 1 + FURTHER_MARKET * (plots - 1) : def.unique ? 1 : plots);
   }
   return total;
 }
@@ -240,7 +249,9 @@ describe('what cards do', () => {
           for (const a of j.aspects) ceiling += aspectCeiling(a, epoch);
           for (const t of j.techs ?? []) if (TECHS[t].tier <= epoch) ceiling += TECH_BONUS;
           for (const b of j.buildings ?? []) ceiling += BUILDING_BONUS * BUILDINGS[b].levels.filter((l) => l.epoch <= epoch).length;
-          const standing = ASPECTS.reduce((sum, a) => sum + aspectCeiling(a, epoch) * (j.aspects.includes(a) ? 1 : 0.4), 0) / ASPECTS.length;
+          // A site holds one building, so the open ground is spent on what the judge names; the rest of the city is
+          // less than half grown on its home ground.
+          const standing = ASPECTS.reduce((sum, a) => sum + (j.aspects.includes(a) ? aspectCeiling(a, epoch) : aspectCeiling(a, epoch, true) * 0.4), 0) / ASPECTS.length;
           const need = marksFor(c, j, standing)[1];
           expect(need, `${c.id} "${o.label}" in epoch ${epoch}: best grade needs ${need.toFixed(1)} of a possible ${ceiling.toFixed(1)}`).toBeLessThanOrEqual(ceiling);
         }

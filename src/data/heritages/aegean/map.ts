@@ -85,8 +85,8 @@ const PLOTS: readonly PlotDef[] = [
   plot('grove-3', 'grove', 36.6, -28.5, 10, 9, 2),
 
   // Stone, west of the upper town.
-  plot('clay-1', 'clay', -41.4, 4.5, 10, 7.5, 1),
-  plot('clay-2', 'clay', -53.8, 4.5, 10, 7.5, 1),
+  plot('clay-1', 'clay', -41.4, 4.5, 10, 9.75, 1, { cz: -1.125 }),
+  plot('clay-2', 'clay', -53.8, 4.5, 10, 9.75, 1, { cz: -1.125 }),
 ];
 
 const ROADS: readonly RoadDef[] = [

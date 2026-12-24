@@ -13,7 +13,7 @@ export const LEGENDARY: readonly CardDef[] = [
     when: { epoch: [2, 2], people: 40 },
     options: [{
       label: 'Buy the plan', price: { favour: 0.25 },
-      outcomes: [{ text: 'The plan was bought and laid up in the shrine. The Hanging Garden can be raised on any town lot.', legend: 'garden' }],
+      outcomes: [{ text: 'The plan was bought and laid up in the shrine. The Hanging Garden can be raised on any building ground but the river bank.', legend: 'garden' }],
     }],
   },
   {
@@ -22,7 +22,7 @@ export const LEGENDARY: readonly CardDef[] = [
     when: { epoch: [2, 2], day: 4 },
     options: [{
       label: 'Bring the stone home', price: { food: 0.1 },
-      outcomes: [{ text: 'Forty men dragged the star-stone down on a sledge. A tower will stand over it: the Star Tower can be raised on any town lot.', legend: 'tower', knowledge: 1, days: 0.6, sky: 'star' }],
+      outcomes: [{ text: 'Forty men dragged the star-stone down on a sledge. A tower will stand over it: the Star Tower can be raised on any building ground but the river bank.', legend: 'tower', knowledge: 1, days: 0.6, sky: 'star' }],
     }],
   },
   {

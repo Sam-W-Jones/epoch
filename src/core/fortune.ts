@@ -141,6 +141,39 @@ export function aspectOf(def: BuildingDef): readonly [AspectId, number] {
   return def.aspect ?? LINEAGE_ASPECT[def.id as LineageId] ?? ['works', 0];
 }
 
+/** What a building with nobody in it counts for, as a share of what it would. */
+export const IDLE_WORTH = 0.5;
+/** What every market but the city's best counts for, as a share of what the best does. */
+export const FURTHER_MARKET = 1 / 3;
+
+/**
+ * What each standing building counts toward its aspect, in the map's order: its worth a level, by its level, by its
+ * hands and, for a market that is not the city's best, by FURTHER_MARKET. A building that needs no hands, or is
+ * damaged, counts in full. The best market is the one of the highest level; of several, the first in the map's order.
+ */
+export function standingWorths(city: City): { plot: string; building: BuildingId; level: number; aspect: AspectId; weight: number }[] {
+  const plots = city.map.plots, staff = city.economy.staff;
+  let best: string | null = null, top = 0;
+  for (const p of plots) {
+    const ps = city.state.plots[p.id];
+    if (ps?.building === 'market' && ps.level > top) [best, top] = [p.id, ps.level];
+  }
+  const out: { plot: string; building: BuildingId; level: number; aspect: AspectId; weight: number }[] = [];
+  for (const p of plots) {
+    const ps = city.state.plots[p.id];
+    if (!ps?.building || ps.level < 1) continue;
+    const def = city.heritage.buildings[ps.building];
+    if (!def) continue;
+    const [aspect, worth] = aspectOf(def);
+    if (!(worth > 0)) continue;
+    const st = staff[p.id];
+    const hands = st ? IDLE_WORTH + ((1 - IDLE_WORTH) * st.assigned) / st.needed : 1;
+    const rank = ps.building === 'market' && p.id !== best ? FURTHER_MARKET : 1;
+    out.push({ plot: p.id, building: ps.building, level: ps.level, aspect, weight: worth * ps.level * hands * rank });
+  }
+  return out;
+}
+
 /**
  * A city's standing in each of the seven aspects: one for every discovery
  * made in its tree (and a half for each further rank), two for each mastery
@@ -156,13 +189,7 @@ export function aspects(city: City): Record<AspectId, number> {
     const tree = key.split(':')[0] as TreeId;
     if (tree in ASPECT_OF) out[ASPECT_OF[tree]] += 2;
   }
-  for (const p of Object.values(city.state.plots)) {
-    if (!p.building || p.level < 1) continue;
-    const def = city.heritage.buildings[p.building];
-    if (!def) continue;
-    const [aspect, worth] = aspectOf(def);
-    out[aspect] += worth * p.level;
-  }
+  for (const w of standingWorths(city)) out[w.aspect] += w.weight;
   return out;
 }
 

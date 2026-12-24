@@ -1,9 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import type { BuildingId } from '../../data/buildings';
+import type { BuildingId, LevelDef } from '../../data/buildings';
 import { epochDef } from '../../data/epochs';
-import type { Result } from '../../core/city';
+import { MAX_BARTER, type City, type GroundOption, type Result } from '../../core/city';
+import { aspectOf } from '../../core/fortune';
+import { pairingOf, underOf } from '../../data/ground';
+import { QUARTERS, QUARTER_IDS } from '../../data/quarters';
 import type { ResourceId } from '../../data/resources';
-import { effects, wayLines, whole } from '../describe';
+import { effectsOn, groundLine, modLines, turnLine, wayLines, whole } from '../describe';
 import type { Game } from '../game';
 import { ICON } from './icons';
 import { Cost } from './parts';
@@ -36,42 +39,34 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
   }
 
   if (!ps.building) {
-    // A legendary building is offered here only once fortune has given the right to raise it, and only once.
-    const rights = city.state.fortune.legends;
-    const options = h.buildingsFor(def.kind)
-      .filter((id) => !h.buildings[id].legend || (rights.some((r) => r === id) && city.count(id) === 0 && !city.map.plots.some((p) => city.plot(p.id)?.building === id)))
-      .sort((a, b) => Number(!!h.buildings[b].legend) - Number(!!h.buildings[a].legend));
+    // Everything that could be asked for here, in three groups: at home, allowed, and not allowed with the reason.
+    const options = city.options(plotId);
+    const group = (g: GroundOption['group']): GroundOption[] => options.filter((o) => o.group === g);
+    const home = group('home'), away = group('away'), closed = group('closed');
+    // The wall's and the monument's sites take nothing else.
+    const kept = def.kind === 'wall' || def.kind === 'monument';
     return (
       <aside className="panel side">
         {close}
         <small className="eyebrow">Empty ground</small>
         <h2>{ground.name}</h2>
         <p>{ground.blurb}</p>
-        {options.map((id) => {
-          const b = h.buildings[id], first = h.level(id, 1);
-          if (!first) return null;
-          const can = city.canBuild(plotId, id);
-          return (
-            <section key={id} className={`card${b.legend ? ' legend' : ''}`}>
-              {b.legend && <small className="eyebrow">Legend · there can be only one, and it stands for good</small>}
-              <h3>{first.name}</h3>
-              <p>{b.blurb}</p>
-              <ul className="effects">
-                {effects(h, first).map((e) => (
-                  <li key={e}>{e}</li>
-                ))}
-                {wayLines(h, { building: id, level: 1 }).map((w) => (
-                  <li key={w} className="way">{w}</li>
-                ))}
-              </ul>
-              <Cost cost={city.cost(id, 1)} city={city} crew />
-              <button className="primary" disabled={!can.ok} onClick={() => game.build(plotId, id)}>
-                {noCrew ? 'No crew free' : 'Build'}
-              </button>
-              <Reason game={game} can={can} />
-            </section>
-          );
-        })}
+        {home.length > 0 && <h4 className="group">At home here</h4>}
+        {home.map((o) => (
+          <HomeCard key={o.building} game={game} plotId={plotId} option={o} noCrew={noCrew} />
+        ))}
+        {kept && <p className="note">Nothing else can stand here.</p>}
+        {away.length > 0 && <h4 className="group">Can also stand here</h4>}
+        {away.map((o) => (
+          <AwayRow key={o.building} game={game} plotId={plotId} option={o} noCrew={noCrew} />
+        ))}
+        {closed.length > 0 && <h4 className="group">Cannot stand here</h4>}
+        {closed.map((o) => (
+          <section key={o.building} className="closed-row">
+            <b>{h.buildings[o.building]?.name ?? o.building}</b>
+            <p>{o.reason}</p>
+          </section>
+        ))}
       </aside>
     );
   }
@@ -86,12 +81,25 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
   const canDemolish = city.canDemolish(plotId);
   const boost = cur?.output ? city.mods.output[id] : 0;
   const damaged = !!ps.damaged;
+  // How much of its home yield it gives on this ground, and what the ground adds to a market's rate.
+  const share = h.yieldOn(id, def.kind), pairBarter = pairingOf(id, def.kind)?.barter;
+  const under = underOf(id, def.kind);
+  const off = b.kind !== def.kind;
+  const needsHands = ((cur ?? h.level(id, 1))?.workers ?? 0);
+  const standing = under ? h.standing[under] : '';
 
   return (
     <aside className="panel side">
       {close}
       <small className="eyebrow">{b.name}</small>
       <h2>{cur ? cur.name : b.name}</h2>
+      {off && (
+        <>
+          <p className="ground">{groundLine(h, id, def.kind)}</p>
+          {standing && <p className="ground">{standing}</p>}
+          {turnLine(h, id, share, needsHands) && <p className="ground">{turnLine(h, id, share, needsHands)}</p>}
+        </>
+      )}
       <div className="pips" title={`Level ${ps.level} of ${top}`}>
         {Array.from({ length: top }, (_, i) => (
           <i key={i} className={i < ps.level ? 'on' : ''} />
@@ -108,22 +116,25 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
 
       {cur && (
         <ul className={`effects now${damaged ? ' damaged' : ''}`}>
-          {effects(h, cur)
+          {effectsOn(h, cur, share, pairBarter)
             .filter((e) => !staff || !/ workers?$/.test(e))
             // A damaged building still houses and stores, but what it makes and who it employs wait for the mending.
             .filter((e) => !damaged || !(e.endsWith(' a round') || / workers?$/.test(e)))
             .map((e) => (
               <li key={e}>{e}</li>
             ))}
-          {boost > 0 && !damaged && <li>Discoveries add {Math.round(boost * 100)}% to what it produces</li>}
+          {boost > 0 && !damaged && <li>Discoveries and quarters add {Math.round(boost * 100)}% to what it produces</li>}
           {staff && !damaged && (
             <li className={staff.assigned < staff.needed ? 'warn' : ''}>
               {staff.assigned} of {staff.needed} {staff.needed === 1 ? 'worker' : 'workers'} at their posts
               {staff.assigned < staff.needed ? '. The city needs more people.' : ''}
             </li>
           )}
+          {staff && !damaged && staff.assigned < staff.needed && aspectOf(b)[1] > 0 && <li>With too few hands it counts for less in the city's name.</li>}
         </ul>
       )}
+
+      <Quarter game={game} id={id} />
 
       {id === 'market' && ps.level > 0 && <Barter game={game} />}
 
@@ -133,10 +144,10 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
           <h3>{next.name}</h3>
           <p>{next.adds}</p>
           <ul className="effects">
-            {effects(h, next).map((e) => (
+            {effectsOn(h, next, share, pairBarter).map((e) => (
               <li key={e}>{e}</li>
             ))}
-            {wayLines(h, { building: id, level: ps.level + 1 }).map((w) => (
+            {wayLines(h, { building: id, level: ps.level + 1 }, city).map((w) => (
               <li key={w} className="way">{w}</li>
             ))}
           </ul>
@@ -151,6 +162,106 @@ export function SidePanel({ game, plotId }: { game: Game; plotId: string }): Rea
 
       {canDemolish.ok && <Demolish key={plotId} onConfirm={() => game.demolish(plotId)} />}
     </aside>
+  );
+}
+
+/** What a market would say of a rate that can go no higher, when another is being thought of. */
+function capLine(city: City, first: LevelDef): string {
+  return first.barter && city.economy.barter >= MAX_BARTER
+    ? `The rate is as good as it gets: ${Math.round(MAX_BARTER * 100)}%. Another market adds to the city's trade, not to its rate.`
+    : '';
+}
+
+/** A building at home on this ground: its full card, as it has always been. */
+function HomeCard({ game, plotId, option, noCrew }: { game: Game; plotId: string; option: GroundOption; noCrew: boolean }): ReactNode {
+  const h = game.heritage, city = game.city;
+  const id = option.building, b = h.buildings[id], first = h.level(id, 1);
+  if (!b || !first) return null;
+  const cap = capLine(city, first);
+  return (
+    <section className={`card${b.legend ? ' legend' : ''}`}>
+      {b.legend && <small className="eyebrow">Legend · there can be only one, and it stands for good</small>}
+      <h3>{first.name}</h3>
+      <p>{b.blurb}</p>
+      <ul className="effects">
+        {effectsOn(h, first, option.share).map((e) => (
+          <li key={e}>{e}</li>
+        ))}
+        {wayLines(h, { building: id, level: 1 }, city).map((w) => (
+          <li key={w} className="way">{w}</li>
+        ))}
+      </ul>
+      {cap && <p className="ground">{cap}</p>}
+      <Cost cost={city.cost(id, 1)} city={city} crew />
+      <button className="primary" disabled={!option.can.ok} onClick={() => game.build(plotId, id)}>
+        {noCrew ? 'No crew free' : 'Build'}
+      </button>
+      <Reason game={game} can={option.can} />
+    </section>
+  );
+}
+
+/** A building that may stand here but is not at home: what it gives here, and what it stands on, with no blurb. */
+function AwayRow({ game, plotId, option, noCrew }: { game: Game; plotId: string; option: GroundOption; noCrew: boolean }): ReactNode {
+  const h = game.heritage, city = game.city;
+  const id = option.building, b = h.buildings[id], first = h.level(id, 1);
+  const kind = city.plotDef(plotId)?.kind;
+  if (!b || !first || !kind) return null;
+  const pairBarter = pairingOf(id, kind)?.barter;
+  const turn = turnLine(h, id, option.share, first.workers ?? 0), cap = capLine(city, first);
+  return (
+    <section className={`card away${b.legend ? ' legend' : ''}`}>
+      {b.legend && <small className="eyebrow">Legend · there can be only one, and it stands for good</small>}
+      <h3>{first.name}</h3>
+      <ul className="effects">
+        {effectsOn(h, first, option.share, pairBarter).map((e) => (
+          <li key={e}>{e}</li>
+        ))}
+        {wayLines(h, { building: id, level: 1 }, city).map((w) => (
+          <li key={w} className="way">{w}</li>
+        ))}
+      </ul>
+      <p className="ground">{groundLine(h, id, kind)}</p>
+      {turn && <p className="ground">{turn}</p>}
+      {cap && <p className="ground">{cap}</p>}
+      {option.under && <p className="ground">{h.standing[option.under]}</p>}
+      <Cost cost={city.cost(id, 1)} city={city} crew />
+      <button className="primary" disabled={!option.can.ok} onClick={() => game.build(plotId, id)}>
+        {noCrew ? 'No crew free' : 'Build'}
+      </button>
+      <Reason game={game} can={option.can} />
+    </section>
+  );
+}
+
+/** The quarter a building's lineage makes: what it is called now and what it gives, and how far the city is from the next rank. */
+function Quarter({ game, id }: { game: Game; id: BuildingId }): ReactNode {
+  const h = game.heritage, city = game.city;
+  const qid = QUARTER_IDS.find((q) => q === id);
+  const held = qid && city.quarters().find((q) => q.id === qid);
+  if (!qid || !held || held.count === 0) return null;
+  const words = h.quarters[qid], b = h.buildings[id];
+  const lines = held.rank > 0 ? modLines(h, QUARTERS[qid][held.rank - 1]?.mods) : [];
+  const next = held.next !== null ? words.ranks[held.rank] : null;
+  const count = held.count === 1 ? `1 ${b.name.toLowerCase()} past its first level.` : `${held.count} ${b.many.toLowerCase()} past their first level.`;
+  return (
+    <section className={`quarter${held.rank > 0 ? ' held' : ''}`}>
+      {held.rank > 0 && (
+        <>
+          <h4>{words.ranks[held.rank - 1]}</h4>
+          <p>{words.words}</p>
+          <ul className="effects">
+            {lines.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="progress">
+        {count}
+        {next ? ` At ${held.next} they are called ${next.replace(/^The /, 'the ')}.` : ''}
+      </p>
+    </section>
   );
 }
 
@@ -204,6 +315,9 @@ function Barter({ game }: { game: Game }): ReactNode {
   const [get, setGet] = useState<ResourceId>('brick');
   const rate = city.economy.barter;
   const have = city.state.resources[give];
+  // Several markets trade at the best one's rate and add a little for each of the others with its hands; the rate stops at a cap.
+  const markets = city.finished('market');
+  const capped = rate >= MAX_BARTER;
   // Why trading is shut, if it is: the day is done, nothing is to be given, or the same good is on both sides.
   const check = city.canBarter(give, get, 1);
   const trade = (amount: number): void => {
@@ -221,6 +335,8 @@ function Barter({ game }: { game: Game }): ReactNode {
   return (
     <section className="card barter">
       <small className="eyebrow">Barter</small>
+      {markets > 1 && <p>{markets} markets. They trade at the best one's rate, and give 3% more for every trade for each of the others that has its hands.</p>}
+      {capped && <p>The rate is as good as it gets: {Math.round(MAX_BARTER * 100)}%.</p>}
       <div className="barter-row">
         <span>Give</span>
         {pick(give, setGive, 'Give')}

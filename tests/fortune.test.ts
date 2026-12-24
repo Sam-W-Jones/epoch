@@ -3,7 +3,7 @@ import { City, type CityEvent } from '../src/core/city';
 import { FIRST_TROUBLE_DAY, HAND_SIZE, LOOM_DAYS, aspects, firstEpoch, inDeck, judge, markRef, marksFor, newFortune, priceOf, roundOfDay, standingOf } from '../src/core/fortune';
 import { parseSave, serialize } from '../src/core/save';
 import { ASPECT_INFO, type CardDef, type OptionDef } from '../src/data/cards';
-import { ALL_TECHS, CARDS, H, PURE_GATES, TECH_LIST, edit, know, refill, rounds } from './helpers';
+import { ALL_TECHS, CARDS, H, PURE_GATES, TECH_LIST, answerHand, edit, know, refill, rounds } from './helpers';
 
 const card = (id: string): CardDef => CARDS[id] as CardDef;
 
@@ -58,7 +58,10 @@ describe('the hand at dawn', () => {
     // The city cannot meet its neighbour until the hand has been answered.
     const waiting = city.canContend('yield');
     expect(waiting.ok ? '' : waiting.reason).toMatch(/hand/i);
-    expect(city.passHand().ok).toBe(true);
+    // A hand is a choice of one card: it cannot be let go while the city can pay for an answer, so one is played.
+    expect(city.canPass().ok).toBe(false);
+    answerHand(city);
+    expect(city.state.fortune.hand).toBeNull();
     expect(city.canContend('yield').ok).toBe(true);
     const first = rounds(city, 1);
     expect(of(first, 'hand').length).toBe(1);
@@ -81,7 +84,7 @@ describe('the hand at dawn', () => {
           expect(round, `seed ${seed}: ${h.card.id}`).toBeGreaterThanOrEqual(FIRST_TROUBLE_DAY);
           troubles++;
         }
-        city.passHand();
+        answerHand(city);
         city.dawn();
       }
     }
@@ -94,7 +97,7 @@ describe('the hand at dawn', () => {
       const seen: string[] = [];
       for (let day = 0; day < 6; day++) {
         seen.push(city.hand.map((h) => `${h.card.id}@${h.roll.toFixed(4)}`).join(','));
-        city.passHand();
+        answerHand(city);
         toDawn(city);
       }
       return seen.join(' | ');
@@ -147,14 +150,31 @@ describe('playing a card', () => {
     expect(city.playCard(2, 0).ok).toBe(false);
     expect(city.playCard(0, 5).ok).toBe(false);
     expect(city.state.fortune.hand).not.toBeNull();
+    // It can pay for no answer, so the hand may be let go (once).
+    expect(city.canPass().ok).toBe(true);
     expect(city.passHand().ok).toBe(true);
     expect(city.passHand().ok).toBe(false);
+  });
+
+  // Ruling 15 of the open-city brief: a hand is a choice of one card, and it is let go only when nothing can be paid for.
+  it('cannot be let go while the city can pay for an answer, and passes the other cards over when one is played', () => {
+    const city = new City(H);
+    give(city, 'river-in-flood', 'soft-rains');
+    refill(city);
+    const kept = city.passHand();
+    expect(kept.ok).toBe(false);
+    expect(kept.ok ? '' : kept.reason).toMatch(/choose one/i);
+    expect(city.state.fortune.hand).not.toBeNull();
+    // Played, one card answers the hand; the trouble left on the table is on its way.
+    expect(city.playCard(1, 0).ok).toBe(true);
+    expect(city.state.fortune.hand).toBeNull();
+    expect(of(city.drain(), 'looms').map((e) => e.card)).toEqual(['river-in-flood']);
   });
 
   // New with the round: the day's choices are over once the city has met its neighbour.
   it('is refused once the day is done', () => {
     const city = new City(H);
-    expect(city.passHand().ok).toBe(true);
+    answerHand(city);
     expect(city.contend('yield').ok).toBe(true);
     give(city, 'soft-rains');
     const late = city.playCard(0, 0);
@@ -217,15 +237,16 @@ describe('what looms', () => {
     // A city plainly below the flood's marks, so that what strikes is the worst of it.
     const city = plainFor(card('river-in-flood').options[0]);
     give(city, 'river-in-flood', 'soft-rains');
-    expect(city.passHand().ok).toBe(true);
+    // The other card is played, which passes the flood over.
+    expect(city.playCard(1, 0).ok).toBe(true);
     expect(of(city.drain(), 'looms')).toEqual([{ type: 'looms', card: 'river-in-flood', due: 1 + LOOM_DAYS }]);
     // It cannot be dealt again while it is on its way.
     expect(inDeck(city, card('river-in-flood'), 2)).toBe(false);
     expect(city.passHand().ok).toBe(false);
     expect(of(toDawn(city), 'card').length).toBe(0);
-    city.passHand();
+    answerHand(city);
     city.state.resources.food = 100;
-    const struck = of(toDawn(city), 'card');
+    const struck = of(toDawn(city), 'card').filter((e) => e.how === 'struck');
     expect(struck.length).toBe(1);
     expect(struck[0]).toMatchObject({ card: 'river-in-flood', how: 'struck', grade: 0 });
     expect(struck[0]!.result.lose.food).toBeGreaterThan(20);
@@ -310,7 +331,7 @@ describe('stories', () => {
     city.playCard(0, 1);
     for (let i = 0; i < 2; i++) toDawn(city);
     expect(city.hand.map((h) => h.card.id)).toContain('stranger-asked-after');
-    city.passHand();
+    // Left unanswered, the hand lapses at the dawn and the story comes back.
     toDawn(city);
     expect(city.hand.map((h) => h.card.id)).toContain('stranger-asked-after');
   });
@@ -369,7 +390,10 @@ describe('legends', () => {
     expect(city.chooseMastery(open.tree, open.tier, 0).ok).toBe(true);
     expect(city.state.fortune.owed).toBe(1);
     expect(city.state.fortune.hand?.extra).toBe(false);
-    city.passHand();
+    // Answer this hand and no other (answerHand would go on to answer the extra one as well).
+    const answers = city.hand.flatMap((held, i) => held.card.options.map((_, o) => [i, o] as const));
+    const [i, o] = answers.find(([i, o]) => city.canPlay(i, o).ok)!;
+    expect(city.playCard(i, o).ok).toBe(true);
     expect(city.state.fortune.owed).toBe(0);
     expect(city.state.fortune.hand).toMatchObject({ extra: true });
   });
@@ -396,8 +420,8 @@ describe('saving the deck', () => {
     expect(loaded.state.fortune).toEqual(f);
     // And the loaded city is dealt the same hands from then on.
     const again = new City(H, loaded.state);
-    city.passHand();
-    again.passHand();
+    answerHand(city);
+    answerHand(again);
     toDawn(city);
     toDawn(again);
     expect(again.state.fortune.hand).toEqual(city.state.fortune.hand);

@@ -24,11 +24,18 @@ type Out = Pick<BuildingModel, 'core' | 'smoke' | 'lamp'>;
 /** Stone fresh from the cut: paler and cleaner than the weathered rock round it. */
 const FRESH = blend(Pal.bayRock, Pal.marble, 0.45);
 
-export function buildQuarry(level: number, seed: number, prevLevel: number): BuildingModel {
+/**
+ * @param away the quarry is not on its own outcrop (R2): it has no hill to cut into, so it is drawn as a stonecutters'
+ *   yard, working stone carted in. Everything that is rock, that is cut into rock or that rests on rock is drawn into a
+ *   sink and thrown away, so that the random stream, and with it every colour of what stays, is the quarry's own.
+ *   A part left with nothing in it is not made (`Geo.part`), so the count of parts is smaller.
+ */
+export function buildQuarry(level: number, seed: number, prevLevel: number, away = false): BuildingModel {
   const g = new Geo();
   const rng = new Rng(seed);
   const fresh = freshness(level, prevLevel);
-  const out = stageOf(level) === 0 ? stonePit(g, rng, level, fresh) : ashlarQuarry(g, rng, level, fresh);
+  const sink = away ? new Geo() : g;
+  const out = stageOf(level) === 0 ? stonePit(g, sink, rng, level, fresh, away) : ashlarQuarry(g, sink, rng, level, fresh, away);
   return { geometry: g.build(), partCount: g.partCount, ...out };
 }
 
@@ -88,30 +95,30 @@ function tools(g: Geo, x: number, y: number, z: number): void {
 
 // ---------------------------------------------------------------- stage A
 
-function stonePit(g: Geo, rng: Rng, level: number, fresh: Fresh): Out {
+function stonePit(g: Geo, sink: Geo, rng: Rng, level: number, fresh: Fresh, away: boolean): Out {
   // The hill: high on the left, a ridge along the back, and between them the cut.
-  g.part(() => crag(g, -4.6, -2.4, -3.35, -1.25, 0, 3.0, rng), fresh(1));
+  g.part(() => crag(sink, -4.6, -2.4, -3.35, -1.25, 0, 3.0, rng), fresh(1));
   g.part(() => {
-    crag(g, -4.6, -2.75, -1.25, 1.6, 0, 2.0, rng);
-    crag(g, -4.6, -3.3, 1.6, 2.8, 0, 0.75, rng, 1);
+    crag(sink, -4.6, -2.75, -1.25, 1.6, 0, 2.0, rng);
+    crag(sink, -4.6, -3.3, 1.6, 2.8, 0, 0.75, rng, 1);
   }, fresh(1));
   g.part(() => {
-    crag(g, 0.75, 4.6, -3.35, -2.1, 0, 2.3, rng);
-    crag(g, 1.2, 4.2, -2.1, -1.3, 0, 0.85, rng, 1);
+    crag(sink, 0.75, 4.6, -3.35, -2.1, 0, 2.3, rng);
+    crag(sink, 1.2, 4.2, -2.1, -1.3, 0, 0.85, rng, 1);
   }, fresh(1));
   // The cut: a straight face at the back, straight sides, the hill's skin left on top.
   g.part(() => {
-    cutBlock(g, -2.4, 0.7, -3.35, -2.4, -0.2, 2.7, FRESH);
-    crag(g, -2.35, 0.65, -3.35, -2.7, 2.45, 0.35, rng, 1);
-    g.box(-2.48, -0.1, -2.425, 0.18, 2.75, 1.85, tint(FRESH, 0.97), { surf: Surf.Stone, grime: 0.4 });
-    g.box(0.78, -0.1, -2.725, 0.16, 2.4, 1.25, tint(FRESH, 0.97), { surf: Surf.Stone, grime: 0.4 });
+    cutBlock(sink, -2.4, 0.7, -3.35, -2.4, -0.2, 2.7, FRESH);
+    crag(sink, -2.35, 0.65, -3.35, -2.7, 2.45, 0.35, rng, 1);
+    sink.box(-2.48, -0.1, -2.425, 0.18, 2.75, 1.85, tint(FRESH, 0.97), { surf: Surf.Stone, grime: 0.4 });
+    sink.box(0.78, -0.1, -2.725, 0.16, 2.4, 1.25, tint(FRESH, 0.97), { surf: Surf.Stone, grime: 0.4 });
   }, fresh(1));
   // The floor of the cut, a block half split from it, and the wedge holes for the next.
   g.part(() => {
-    cutBlock(g, -2.4, 0.7, -2.4, -1.5, -0.1, 0.55, tint(FRESH, 0.95));
-    roughBlock(g, -1.5, 0.45, -1.95, 1.1, 0.55, 0.62, rng, 0.05);
-    wedges(g, -2.1, 0.4, 1.5, -2.38);
-    g.box(-0.85, 1.64, -2.385, 3.0, 0.035, 0.03, tint(FRESH, 0.78));
+    cutBlock(sink, -2.4, 0.7, -2.4, -1.5, -0.1, 0.55, tint(FRESH, 0.95));
+    roughBlock(sink, -1.5, 0.45, -1.95, 1.1, 0.55, 0.62, rng, 0.05);
+    wedges(sink, -2.1, 0.4, 1.5, -2.38);
+    sink.box(-0.85, 1.64, -2.385, 3.0, 0.035, 0.03, tint(FRESH, 0.78));
   }, fresh(1));
   // Rough blocks lying where they were levered out.
   g.part(() => {
@@ -136,8 +143,8 @@ function stonePit(g: Geo, rng: Rng, level: number, fresh: Fresh): Out {
   // Chippings heaped out of the way, a pick and a lever, a basket and a water jar.
   g.part(() => {
     chips(g, 3.0, -0.5, 0.75, 0.45, rng);
-    g.strut([-0.05, 0.45, -1.62], [0.5, 1.25, -1.3], 0.05, Pal.timberLight);
-    g.box(-0.1, 0.45, -1.68, 0.36, 0.06, 0.07, Pal.bronze, { surf: Surf.Glazed });
+    sink.strut([-0.05, 0.45, -1.62], [0.5, 1.25, -1.3], 0.05, Pal.timberLight);
+    sink.box(-0.1, 0.45, -1.68, 0.36, 0.06, 0.07, Pal.bronze, { surf: Surf.Glazed });
     g.strut([0.4, 0.0, 0.3], [1.8, 0.02, 0.5], 0.07, Pal.timber);
     basket(g, -0.6, 0, 1.5, 0.9, tint(FRESH, 0.9));
     jar(g, 2.4, 0, 1.4, 1.0, rng);
@@ -149,15 +156,15 @@ function stonePit(g: Geo, rng: Rng, level: number, fresh: Fresh): Out {
   const more = rng.fork(3);
   // The face cut deeper: the hill rises higher behind it, and fresh stone shows the full height.
   g.part(() => {
-    crag(g, -2.5, 0.85, -3.35, -2.85, 2.4, 0.85, more, 1);
-    crag(g, 0.85, 2.6, -3.35, -2.3, 0, 3.0, more, 1);
+    crag(sink, -2.5, 0.85, -3.35, -2.85, 2.4, 0.85, more, 1);
+    crag(sink, 0.85, 2.6, -3.35, -2.3, 0, 3.0, more, 1);
   }, fresh(2));
   g.part(() => {
-    g.box(-0.85, 2.35, -2.65, 3.0, 1.0, 0.5, FRESH, { surf: Surf.Stone, grime: 0.2 });
-    g.box(-0.85, 0.45, -2.375, 3.04, 2.9, 0.05, tint(FRESH, 1.04), { surf: Surf.Stone, grime: 0.3 });
-    g.box(-2.5, -0.1, -2.4, 0.22, 3.45, 1.9, tint(FRESH, 0.99), { surf: Surf.Stone, grime: 0.4 });
-    g.box(0.79, -0.1, -2.7, 0.22, 3.35, 1.3, tint(FRESH, 0.99), { surf: Surf.Stone, grime: 0.4 });
-    wedges(g, -2.1, 0.4, 2.75, -2.34);
+    sink.box(-0.85, 2.35, -2.65, 3.0, 1.0, 0.5, FRESH, { surf: Surf.Stone, grime: 0.2 });
+    sink.box(-0.85, 0.45, -2.375, 3.04, 2.9, 0.05, tint(FRESH, 1.04), { surf: Surf.Stone, grime: 0.3 });
+    sink.box(-2.5, -0.1, -2.4, 0.22, 3.45, 1.9, tint(FRESH, 0.99), { surf: Surf.Stone, grime: 0.4 });
+    sink.box(0.79, -0.1, -2.7, 0.22, 3.35, 1.3, tint(FRESH, 0.99), { surf: Surf.Stone, grime: 0.4 });
+    wedges(sink, -2.1, 0.4, 2.75, -2.34);
   }, fresh(2));
   // Shear-legs over the cut: three poles lashed at the top, a block slung from them.
   const apex: [number, number, number] = [-0.9, 3.85, -1.3];
@@ -170,6 +177,8 @@ function stonePit(g: Geo, rng: Rng, level: number, fresh: Fresh): Out {
     g.strut([apex[0], apex[1] - 0.1, apex[2]], [apex[0], 1.78, apex[2]], 0.035, rope);
     for (const s of [-1, 1]) g.strut([apex[0], 1.8, apex[2]], [apex[0] + s * 0.32, 1.63, apex[2]], 0.03, rope);
     roughBlock(g, apex[0], 1.15, apex[2], 0.85, 0.5, 0.55, more);
+    // Away from the hill the cut floor is not there: a block lies under the hook, where the one it lifted was set down.
+    if (away) roughBlock(g, apex[0], 0, apex[2], 0.95, 0.5, 0.6, more.fork(7), 0.1);
     // The hauling rope down to a stake, and its coil.
     g.strut([apex[0], apex[1] - 0.05, apex[2]], [0.15, 0.3, 1.05], 0.03, rope);
     g.strut([0.15, -0.05, 1.05], [0.17, 0.4, 1.05], 0.08, Pal.timberDark);
@@ -207,26 +216,26 @@ function stonePit(g: Geo, rng: Rng, level: number, fresh: Fresh): Out {
 
 // ---------------------------------------------------------------- stage B
 
-function ashlarQuarry(g: Geo, rng: Rng, level: number, fresh: Fresh): Out {
+function ashlarQuarry(g: Geo, sink: Geo, rng: Rng, level: number, fresh: Fresh, away: boolean): Out {
   const cut = tint(FRESH, 1.01);
   // The hill: a high mass on the left, a brow along the back, a shoulder on the right.
-  g.part(() => crag(g, -4.6, -2.6, -3.35, -0.4, 0, 3.2, rng), fresh(3));
-  g.part(() => crag(g, -2.7, 3.1, -3.35, -2.2, 0, 3.05, rng), fresh(3));
-  g.part(() => crag(g, 3.0, 4.6, -3.35, -0.8, 0, 2.3, rng), fresh(3));
+  g.part(() => crag(sink, -4.6, -2.6, -3.35, -0.4, 0, 3.2, rng), fresh(3));
+  g.part(() => crag(sink, -2.7, 3.1, -3.35, -2.2, 0, 3.05, rng), fresh(3));
+  g.part(() => crag(sink, 3.0, 4.6, -3.35, -0.8, 0, 2.3, rng), fresh(3));
   // The benches, each cut square and marked out in courses.
-  g.part(() => cutBlock(g, -2.6, 3.0, -2.6, -1.95, -0.2, 2.75, cut, 2), fresh(3));
-  g.part(() => cutBlock(g, -2.6, 3.0, -1.95, -1.3, -0.2, 1.9, tint(cut, 0.98), 1), fresh(3));
-  g.part(() => cutBlock(g, -2.6, 3.0, -1.3, -0.65, -0.2, 1.05, tint(cut, 0.96), 1), fresh(3));
+  g.part(() => cutBlock(sink, -2.6, 3.0, -2.6, -1.95, -0.2, 2.75, cut, 2), fresh(3));
+  g.part(() => cutBlock(sink, -2.6, 3.0, -1.95, -1.3, -0.2, 1.9, tint(cut, 0.98), 1), fresh(3));
+  g.part(() => cutBlock(sink, -2.6, 3.0, -1.3, -0.65, -0.2, 1.05, tint(cut, 0.96), 1), fresh(3));
   // Blocks being split from the benches, and the wedges in a row.
   g.part(() => {
-    ashlarBlock(g, -1.6, 2.55, -2.25, 1.0, 0.45, 0.55, rng);
-    ashlarBlock(g, 1.6, 1.7, -1.62, 1.0, 0.45, 0.55, rng, 0.04);
-    wedges(g, -0.6, 1.5, 1.4, -1.28);
-    for (let i = 0; i < 5; i++) g.box(-0.4 + i * 0.32, 0.85, -0.95, 0.07, 0.2, 0.07, Pal.timberDark, { surf: Surf.Wood });
+    ashlarBlock(sink, -1.6, 2.55, -2.25, 1.0, 0.45, 0.55, rng);
+    ashlarBlock(sink, 1.6, 1.7, -1.62, 1.0, 0.45, 0.55, rng, 0.04);
+    wedges(sink, -0.6, 1.5, 1.4, -1.28);
+    for (let i = 0; i < 5; i++) sink.box(-0.4 + i * 0.32, 0.85, -0.95, 0.07, 0.2, 0.07, Pal.timberDark, { surf: Surf.Wood });
   }, fresh(3));
   // The chippings, heaped on the left.
   g.part(() => {
-    crag(g, -4.5, -3.1, 0.0, 2.3, 0, 0.5, rng, 1);
+    crag(sink, -4.5, -3.1, 0.0, 2.3, 0, 0.5, rng, 1);
     chips(g, -3.4, 1.0, 0.55, 0.35, rng);
   }, fresh(3));
   // The yard, paved with flags of the quarry's own stone.
@@ -267,15 +276,15 @@ function ashlarQuarry(g: Geo, rng: Rng, level: number, fresh: Fresh): Out {
   const more = rng.fork(4);
   // A second face, cut into the spur of rock on the left: a high face and a bench below it.
   g.part(() => {
-    cutBlock(g, -4.6, -3.4, -0.4, 2.6, -0.2, 2.5, cut);
-    crag(g, -4.6, -3.55, -0.4, 2.5, 2.25, 0.45, more, 1);
+    cutBlock(sink, -4.6, -3.4, -0.4, 2.6, -0.2, 2.5, cut);
+    crag(sink, -4.6, -3.55, -0.4, 2.5, 2.25, 0.45, more, 1);
     // Its working face looks east: courses and joints on that side.
-    for (const y of [1.45, 2.0]) g.box(-3.4, y, 1.1, 0.03, 0.035, 2.95, tint(cut, 0.78));
-    wedges2(g, -3.38, 1.7, -0.1, 2.3);
+    for (const y of [1.45, 2.0]) sink.box(-3.4, y, 1.1, 0.03, 0.035, 2.95, tint(cut, 0.78));
+    wedges2(sink, -3.38, 1.7, -0.1, 2.3);
   }, fresh(4));
   g.part(() => {
-    cutBlock(g, -3.4, -2.5, -0.4, 2.6, -0.2, 1.3, tint(cut, 0.97));
-    ashlarBlock(g, -2.95, 1.1, 1.6, 0.55, 0.45, 1.0, more);
+    cutBlock(sink, -3.4, -2.5, -0.4, 2.6, -0.2, 1.3, tint(cut, 0.97));
+    ashlarBlock(sink, -2.95, 1.1, 1.6, 0.55, 0.45, 1.0, more);
   }, fresh(4));
 
   // The treadwheel crane: a wheel a man walks in, turning a drum that winds the rope over the jib.
@@ -314,6 +323,8 @@ function ashlarQuarry(g: Geo, rng: Rng, level: number, fresh: Fresh): Out {
     g.strut([top[0], top[1] - 0.25, top[2]], [top[0], 2.68, top[2]], 0.035, rope);
     for (const s of [-1, 1]) g.strut([top[0], 2.7, top[2]], [top[0] + s * 0.38, 2.53, top[2]], 0.03, rope);
     ashlarBlock(g, top[0], 2.05, top[2], 1.0, 0.48, 0.55, more);
+    // Away from the hill there is no bench under the jib: a block lies under the hook, on the ground.
+    if (away) ashlarBlock(g, top[0], 0, top[2], 1.0, 0.48, 0.55, more.fork(8));
     g.strut([top[0], top[1] - 0.05, top[2]], [-0.9, 0.35, 1.75], 0.03, rope);
     g.strut([-0.9, 0.02, 1.75], [-0.88, 0.5, 1.75], 0.08, dark);
   }, fresh(4));

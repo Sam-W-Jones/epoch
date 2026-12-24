@@ -13,7 +13,7 @@ export const LEGENDARY: readonly CardDef[] = [
     when: { epoch: [2, 2], people: 40 },
     options: [{
       label: 'Shelter him', price: { favour: 0.25 },
-      outcomes: [{ text: 'He drew the plan with a stick in the sand, and the elders paid him in oil and silence. The Labyrinth can be raised on any town lot.', legend: 'labyrinth' }],
+      outcomes: [{ text: 'He drew the plan with a stick in the sand, and the elders paid him in oil and silence. The Labyrinth can be raised on any building ground but the beach.', legend: 'labyrinth' }],
     }],
   },
   {
@@ -31,7 +31,7 @@ export const LEGENDARY: readonly CardDef[] = [
     when: { epoch: [2, 2], day: 4, techs: ['tombs'] },
     options: [{
       label: 'Raise a great tomb', price: { food: 0.12 },
-      outcomes: [{ text: 'The body was laid in the shrine under flowers, and the masons were sent for. The Beehive Tomb can be raised on any town lot.', legend: 'tholos', knowledge: 1 }],
+      outcomes: [{ text: 'The body was laid in the shrine under flowers, and the masons were sent for. The Beehive Tomb can be raised on any building ground but the beach.', legend: 'tholos', knowledge: 1 }],
     }],
   },
 

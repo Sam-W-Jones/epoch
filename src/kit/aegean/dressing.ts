@@ -2,11 +2,12 @@ import type { Mesh } from 'three';
 import { fbm2 } from '../../core/noise';
 import { Rng } from '../../core/rng';
 import { HIGH, ISLET, ROCK, STEP_X, STEP_Z, rockInside, shoreZ } from '../../data/heritages/aegean/map';
-import { plotDistance, workGap, type MapDef } from '../../data/map';
+import { plotDistance, workGap, worldToPlot, type MapDef } from '../../data/map';
 import { Geo, Surf } from '../geo';
 import { kitMesh } from '../material';
 import { Pal, blend, tint, vary } from '../palette';
 import { logX, rock, shrub } from '../parts';
+import { DECK, DECK_SIDE } from '../seat';
 import { boat, cypress, olive, pine } from './parts';
 
 /**
@@ -22,10 +23,16 @@ export function buildDressing(map: MapDef): Mesh {
   const rng = new Rng(20261221);
   const S = map.slab;
 
-  /** Distance to the nearest plot's edge (negative inside one). */
+  /** Distance to the nearest plot's edge (negative inside one). A bank site claims the ground a terrace may one day cover. */
   const plotGap = (x: number, z: number): number => {
     let best = Infinity;
-    for (const p of map.plots) best = Math.min(best, plotDistance(p, x, z));
+    for (const p of map.plots) {
+      best = Math.min(best, plotDistance(p, x, z));
+      if (p.kind !== 'river') continue;
+      const [lx, lz] = worldToPlot(p, x, z);
+      const ax = Math.abs(lx - p.cx) - p.w / 2 - DECK_SIDE, az = Math.abs(lz - p.cz - p.d / 2 - DECK / 2) - DECK / 2;
+      best = Math.min(best, ax <= 0 && az <= 0 ? Math.max(ax, az) : Math.hypot(Math.max(ax, 0), Math.max(az, 0)));
+    }
     return best;
   };
   /** Distance to the nearest public work or terrace, built or not. */
@@ -173,7 +180,7 @@ export function buildDressing(map: MapDef): Mesh {
 
   // ---- The wrack: weed and driftwood left along the top of the tide.
   for (let x = S.x0 + 2; x < S.x1 - 2; x += rng.range(0.5, 1.3)) {
-    if (shorePlots.some((p) => Math.abs(x - p.x) < p.w / 2 + 0.6) || Math.abs(x - map.landing.x) < 1.8) continue;
+    if (shorePlots.some((p) => Math.abs(x - p.x) < p.w / 2 + DECK_SIDE + 0.8) || Math.abs(x - map.landing.x) < 1.8) continue;
     const z = shoreZ(x) - rng.range(0.7, 1.5);
     if (z > S.z1 - 1 || worksGap(x, z) < 0.4 || map.waterDistance(x, z) < 0.4) continue;
     const y = map.heightAt(x, z);

@@ -2,8 +2,10 @@ import type { Goal } from '../core/goals';
 import type { BuildingDef, BuildingId, LegendId, LevelDef, PlotKind } from './buildings';
 import type { CardDef } from './cards/types';
 import { epochDef } from './epochs';
+import { GROUND, PAIRING_IDS, type PairingId, type Under } from './ground';
 import type { MapDef } from './map';
 import type { MatterDef, Things } from './matters';
+import { QUARTER_IDS, QUARTERS, type QuarterId, type QuarterWords } from './quarters';
 import { RESOURCE_INFO, type ResourceId } from './resources';
 import type { Perk, TechDef, TechId, TreeId } from './techs';
 import type { BandDef, RegionDef, RivalDef } from './rivals';
@@ -24,6 +26,9 @@ import type { WorkId, WorkInfo } from './works';
  */
 export const HERITAGE_IDS = ['two-rivers', 'aegean'] as const;
 export type HeritageId = (typeof HERITAGE_IDS)[number];
+
+/** Every kind of footing, each of which every people has words for. A record, so that a new kind cannot be left out. */
+const UNDERS: Readonly<Record<Under, true>> = { deck: true, yard: true };
 
 /** What a pack supplies. */
 export interface HeritagePack {
@@ -46,6 +51,12 @@ export interface HeritagePack {
   resources?: Partial<Record<ResourceId, { name: string; blurb: string }>>;
   /** All ten lineages, and its legends. */
   buildings: readonly BuildingDef[];
+  /** What it calls its quarters. Every QuarterId, with one name a rank. */
+  quarters: Readonly<Record<QuarterId, QuarterWords>>;
+  /** What it calls the pairings that have a name. */
+  pairings: Readonly<Record<PairingId, { name: string; words: string }>>;
+  /** What a building stands on where the ground will not do, each as one sentence. */
+  standing: Readonly<Record<Under, string>>;
   techs: readonly TechDef[];
   /** Two perks for every tier of every tree, by `tree:tier`. */
   mastery: Readonly<Record<string, readonly [Perk, Perk]>>;
@@ -83,6 +94,12 @@ export class Heritage {
   readonly buildings: Readonly<Record<string, BuildingDef>>;
   readonly buildingIds: readonly BuildingId[];
   readonly legendIds: readonly LegendId[];
+  /** What it calls its quarters. Every QuarterId, with one name a rank. */
+  readonly quarters: HeritagePack['quarters'];
+  /** What it calls the pairings that have a name. */
+  readonly pairings: HeritagePack['pairings'];
+  /** What a building stands on where the ground will not do, each as one sentence. */
+  readonly standing: HeritagePack['standing'];
   /** By id. */
   readonly techs: Readonly<Record<TechId, TechDef>>;
   /** Every discovery, in the order the trees list them. */
@@ -132,6 +149,9 @@ export class Heritage {
     this.buildings = Object.fromEntries(pack.buildings.map((b) => [b.id, b]));
     this.buildingIds = pack.buildings.map((b) => b.id);
     this.legendIds = pack.buildings.filter((b) => b.legend).map((b) => b.id as LegendId);
+    this.quarters = pack.quarters;
+    this.pairings = pack.pairings;
+    this.standing = pack.standing;
     this.techs = Object.fromEntries(pack.techs.map((t) => [t.id, t]));
     this.techList = pack.techs;
     this.lastTier = pack.techs.reduce((best, t) => Math.max(best, t.tier), 1);
@@ -169,6 +189,14 @@ export class Heritage {
       for (const h of asks) if (!this.knowsOf(h)) throw new Error(`The way ${w.id} of ${pack.id} asks for ${JSON.stringify(h)}, which it does not have.`);
     }
     for (const f of pack.foes) if (f.faith === undefined || f.order === undefined) throw new Error(`Foe ${f.id} of ${pack.id} has no faith or no order.`);
+    // Every building is at home on its own ground, every quarter has a name for each rank, and every pairing and every kind of footing has its words.
+    for (const b of pack.buildings) if (GROUND[b.id][b.kind] !== 1) throw new Error(`Building ${b.id} of ${pack.id} is not at home on its own ground, ${b.kind}.`);
+    for (const q of QUARTER_IDS) {
+      const ranks = Object.hasOwn(pack.quarters, q) ? pack.quarters[q].ranks.length : 0;
+      if (ranks !== QUARTERS[q].length) throw new Error(`The ${q} quarter of ${pack.id} has ${ranks} names for ${QUARTERS[q].length} ranks.`);
+    }
+    for (const id of PAIRING_IDS) if (!Object.hasOwn(pack.pairings, id)) throw new Error(`The pairing ${id} of ${pack.id} has no words.`);
+    for (const u of Object.keys(UNDERS)) if (!Object.hasOwn(pack.standing, u)) throw new Error(`What a building stands on, ${u}, has no words in ${pack.id}.`);
     this.looks = pack.looks;
     for (const t of pack.techs) for (const [building, level] of t.unlocks ?? []) this.gates.set(`${building}:${level}`, t.id);
   }
@@ -187,9 +215,37 @@ export class Heritage {
     return this.buildings[id]?.levels.length ?? 0;
   }
 
-  /** Buildings that may be founded on a plot of this kind. */
+  /** Buildings that may be founded on a plot of this kind: those at home on it first, then the rest, each in the pack's order. */
   buildingsFor(kind: PlotKind): BuildingId[] {
-    return this.buildingIds.filter((id) => (this.buildings[id] as BuildingDef).kind === kind);
+    const may = this.buildingIds.filter((id) => this.standsOn(id, kind));
+    const home = (id: BuildingId): boolean => (this.buildings[id] as BuildingDef).kind === kind;
+    return [...may.filter(home), ...may.filter((id) => !home(id))];
+  }
+
+  /** May this building be founded on this kind of ground? */
+  standsOn(id: BuildingId, kind: PlotKind): boolean {
+    return this.has(id) && typeof GROUND[id][kind] === 'number';
+  }
+
+  /** The share of its home yield a building gives on this kind of ground: 1 at home, 0 where it may not stand. */
+  yieldOn(id: BuildingId, kind: PlotKind): number {
+    const cell = this.has(id) ? GROUND[id][kind] : 0;
+    return typeof cell === 'number' ? cell : 0;
+  }
+
+  /** Why a building may not be founded on a kind of ground, as the player is told it; null where it may. */
+  refusal(id: BuildingId, kind: PlotKind): string | null {
+    const b = this.buildings[id];
+    if (!b) return 'These people build no such thing.';
+    const cell = GROUND[id][kind];
+    if (typeof cell === 'number') return null;
+    const subject = b.legend ? b.name : `A ${b.name.toLowerCase()}`;
+    const bank = this.grounds.river.name.toLowerCase();
+    if (cell === 'water') return `${subject} needs water. It can stand only on a ${bank}.`;
+    if (cell === 'deck') return `${subject} needs more room than a ${bank} has. Only a house, a store, a shrine or a market is built out from it on a platform.`;
+    if (b.kind === 'wall' || b.kind === 'monument') return `${b.many} keeps its own site.`;
+    const own = this.buildingIds.map((x) => this.buildings[x] as BuildingDef).find((x) => x.kind === kind && !x.legend);
+    return own ? `Nothing but ${own.many.toLowerCase()} can stand here.` : 'Nothing can be built here.';
   }
 
   isLegend(id: unknown): id is LegendId {

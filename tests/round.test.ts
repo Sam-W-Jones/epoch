@@ -1,22 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { City, type CityState } from '../src/core/city';
+import { LOOM_DAYS } from '../src/core/fortune';
 import { kindOf } from '../src/core/region';
 import { RECENT_MATTERS, ROUND_MINUTES, choicesOf, fits, isKnown, pickMeeting, type Choice, type Meeting } from '../src/core/round';
 import { SAVE_VERSION, parseSave, serialize } from '../src/core/save';
 import type { BuildingId } from '../src/data/buildings';
 import { LAST_PLAYABLE_EPOCH } from '../src/data/epochs';
-import { AEGEAN, HERITAGE_LIST, type Heritage } from '../src/data/heritages';
+import { Heritage, type HeritagePack } from '../src/data/heritage';
+import { AEGEAN, HERITAGE_LIST } from '../src/data/heritages';
+import type { CardDef } from '../src/data/cards';
 import { RESOURCES } from '../src/data/resources';
 import { techCost, type TechId } from '../src/data/techs';
-import { H, know, rounds } from './helpers';
+import { H, answerHand, know, playBest, rounds } from './helpers';
 
 /** A newly founded city of a people. */
 const found = (h: Heritage = H, seed = 1): City => new City(h, City.found(h, seed));
-
-/** Answer any hand by passing it. */
-function pass(city: City): void {
-  while (city.state.fortune.hand) expect(city.passHand().ok).toBe(true);
-}
 
 /** Change the state by hand, then let the city work everything out again. */
 function edit(city: City, change: (s: CityState) => void): City {
@@ -175,7 +173,7 @@ describe('the dawn', () => {
 describe('the day and the reckoning', () => {
   it('will not move on before the neighbour is met', () => {
     const city = found();
-    pass(city);
+    answerHand(city);
     expect(city.nextRound()).toEqual({ ok: false, reason: 'The city has not yet met its neighbour.' });
     expect(city.state.round.no).toBe(1);
   });
@@ -194,7 +192,7 @@ describe('the day and the reckoning', () => {
       s.plots['lot-a1'] = { building: 'house', level: 1 };
       s.plots['lot-a2'] = { building: 'market', level: 1 };
     });
-    pass(city);
+    answerHand(city);
     expect(city.muster('spear').ok).toBe(true);
     const company = city.state.army.companies[0]!;
     company.men -= 2;
@@ -220,6 +218,81 @@ describe('the day and the reckoning', () => {
     expect(city.state.round.phase).toBe('reckoning');
     expect(city.nextRound()).toEqual({ ok: true });
     expect(city.state.round.phase).toBe('day');
+  });
+});
+
+// ------------------------------------------------------------------- the hand
+
+describe('the hand', () => {
+  /** Does an answer ask anything of the city's stores? */
+  const priced = (o: CardDef['options'][number]): boolean => Object.values(o.price ?? {}).some((n) => (n ?? 0) > 0);
+  const free = H.cardList.find((c) => !c.looms && c.options.some((o) => !priced(o)))!;
+  const dear = H.cardList.filter((c) => c.options.every(priced));
+  const looming = H.cardList.find((c) => c.looms && c.options.some((o) => !priced(o)))!;
+  // No card of either pack looms with a price on every answer, so one is made here: a looming card whose every answer asks timber.
+  const dearly = (o: CardDef['options'][number]): CardDef['options'][number] => ({ ...o, price: { timber: 0.25 } });
+  const lo = looming.options;
+  const dearLooming: CardDef = { ...looming, id: 'dear-looming', options: lo.length === 2 ? [dearly(lo[0]), dearly(lo[1])] : [dearly(lo[0])] };
+  const withDear = ((): Heritage => {
+    const pack: HeritagePack = {
+      id: H.id, name: H.name, people: H.people, follows: H.follows, blurb: H.blurb, facts: H.facts, favoured: H.favoured, map: H.map, grounds: H.grounds,
+      buildings: H.buildingIds.map((id) => H.buildings[id]!), quarters: H.quarters, pairings: H.pairings, standing: H.standing, techs: H.techList, mastery: H.mastery,
+      works: H.works, cards: [...H.cardList, dearLooming], goals: H.goals, units: H.unitList, foes: H.foeList, region: H.region, matters: H.matterList, things: H.things, looks: {},
+    };
+    return new Heritage(pack);
+  })();
+  /** A city in its day with nothing of fortune about it but the hand it is given. */
+  const dealt = (ids: string[], broke = false, h: Heritage = H): City => edit(found(h), (s) => {
+    s.fortune = { ...s.fortune, effects: [], looming: [], hand: { day: s.fortune.day, extra: false, cards: ids.map((id) => ({ id, roll: 0.5 })) } };
+    if (broke) s.resources = { food: 0, timber: 0, brick: 0, favour: 0 };
+  });
+
+  it('cannot be let go while the city can pay for one of its answers', () => {
+    expect(free && looming && dear.length > 0).toBeTruthy();
+    const city = dealt([dear[0]!.id, free.id]);
+    expect(city.canPass()).toEqual({ ok: false, reason: 'Choose one of the cards.' });
+    expect(city.passHand()).toEqual({ ok: false, reason: 'Choose one of the cards.' });
+    expect(city.state.fortune.hand?.cards.map((c) => c.id)).toEqual([dear[0]!.id, free.id]);
+  });
+
+  it('can be let go when the city can pay for none of its answers, and a looming card in it is then on its way', () => {
+    expect(H.cardList.some((c) => c.looms && c.options.every(priced))).toBe(false);
+    const ids = [dearLooming.id, ...dear.slice(0, 2).map((c) => c.id)];
+    const city = dealt(ids, true, withDear);
+    expect(city.hand.map((x) => x.card.id)).toEqual(ids);
+    for (let i = 0; i < ids.length; i++) for (let o = 0; o < city.hand[i]!.card.options.length; o++) expect(city.canPlay(i, o).ok).toBe(false);
+    expect(city.canPass()).toEqual({ ok: true });
+    expect(city.passHand()).toEqual({ ok: true });
+    expect(city.state.fortune.hand).toBeNull();
+    expect(city.state.fortune.looming).toEqual([{ card: dearLooming.id, due: city.state.fortune.day + LOOM_DAYS }]);
+    expect(city.canPass()).toEqual({ ok: false, reason: 'There is no hand to pass.' });
+  });
+
+  it('is answered by playing one card: the others are passed over, and a looming one is on its way', () => {
+    const city = dealt([free.id, looming.id]);
+    const o = free.options.findIndex((x) => !priced(x));
+    expect(city.playCard(0, o)).toEqual({ ok: true });
+    expect(city.state.fortune.hand).toBeNull();
+    expect(city.state.fortune.looming).toContainEqual({ card: looming.id, due: city.state.fortune.day + LOOM_DAYS });
+  });
+
+  it('is answered by answerHand with the first answer the city can pay for, or let go when there is none', () => {
+    const city = dealt([dear[0]!.id, free.id]);
+    // The first answer, in the order of the cards and of their answers, that the city can pay for.
+    let want: { card: string; option: number } | null = null;
+    for (const [i, held] of city.hand.entries()) {
+      for (let o = 0; o < held.card.options.length && !want; o++) if (city.canPlay(i, o).ok) want = { card: held.card.id, option: o };
+    }
+    expect(want).not.toBeNull();
+    city.drain();
+    answerHand(city);
+    expect(city.state.fortune.hand).toBeNull();
+    expect(city.drain().find((e) => e.type === 'card')).toMatchObject({ how: 'chosen', ...want });
+    const broke = dealt([dear[0]!.id], true);
+    broke.drain();
+    answerHand(broke);
+    expect(broke.state.fortune.hand).toBeNull();
+    expect(broke.drain().some((e) => e.type === 'card')).toBe(false);
   });
 });
 
@@ -401,7 +474,8 @@ function raise(city: City, building: BuildingId, top: number): boolean {
 /**
  * A player who builds what the gate asks: it wants the gate's discoveries,
  * feeds and houses the people it needs, raises the keystone, and enters the
- * next epoch the moment it can. It answers every hand by passing it.
+ * next epoch the moment it can. It answers every hand as the scripted player
+ * of the helpers does: the best answer the city can pay for (`playBest`).
  */
 function scripted(h: Heritage, seed: number, way: Choice, most = 30): { entered: number | null; starved: boolean; won: number } {
   const city = new City(h, City.found(h, seed));
@@ -414,7 +488,7 @@ function scripted(h: Heritage, seed: number, way: Choice, most = 30): { entered:
   const food = (): boolean => raise(city, 'farm', 2) || raise(city, 'fishery', 2);
   let starved = false, won = 0;
   while (s.round.no <= most) {
-    pass(city);
+    playBest(city);
     for (const [b, level] of GATE) want(h.gateOf(b, level));
     for (const id of [...s.queue]) city.research(id);
     for (let tries = 0; tries < 12 && city.economy.crewsLeft > 0; tries++) {
@@ -433,7 +507,7 @@ function scripted(h: Heritage, seed: number, way: Choice, most = 30): { entered:
       if (!raised) break;
     }
     if (city.advanceEpoch().ok) return { entered: s.round.no, starved, won };
-    pass(city);
+    playBest(city);
     const met = city.contend(way);
     if (!met.ok) throw new Error(met.reason);
     if (met.record.result === 'won' && s.round.no <= 10) won++;
@@ -470,7 +544,7 @@ describe('saves', () => {
   it('keep a city in the middle of its day', () => {
     const city = found(H, 6);
     rounds(city, 3, 'terms');
-    pass(city);
+    answerHand(city);
     edit(city, (s) => {
       s.plots['lot-a1'] = { building: 'house', level: 1, damaged: true };
       s.round.built = 1;
@@ -537,7 +611,7 @@ describe('saves', () => {
     for (const way of ['terms', 'awe', 'yield'] as Choice[]) {
       const city = found(H, 11);
       rounds(city, 2, 'awe');
-      pass(city);
+      answerHand(city);
       expect(city.contend(way).ok).toBe(true);
       const state = roundTrip(city.state);
       expect(state).toEqual(plain(city.state));
@@ -588,7 +662,7 @@ describe('saves', () => {
     if (!back.ok) return;
     const s = back.state, no = 1 + Math.floor(1000 / 300 + 0.13142857);
     expect(no).toBe(4);
-    expect(SAVE_VERSION).toBe(8);
+    expect(SAVE_VERSION).toBe(9);
     const r = s.round;
     expect(r.no).toBe(no);
     expect(r.phase).toBe('day');
@@ -644,7 +718,7 @@ describe('saves', () => {
 
     // And the city plays on.
     const city = new City(H, s);
-    pass(city);
+    answerHand(city);
     expect(city.contend('terms').ok).toBe(true);
     expect(city.nextRound()).toEqual({ ok: true });
     expect(city.state.round.no).toBe(no + 1);
